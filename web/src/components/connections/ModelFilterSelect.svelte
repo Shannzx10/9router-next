@@ -4,18 +4,9 @@
   interface Props {
     filter: ModelListFilter
     onChange: (next: ModelListFilter) => void
-    /**
-     * Capabilities at least one visible row actually has. A cap whose
-     * capability no row carries is hidden: on a compatible node whose
-     * imported models declare no flags, "Vision" would filter everything
-     * out and read as a bug rather than as "none of these have it".
-     * Undefined means "not computed yet" — show everything until the
-     * caller knows.
-     */
-    availableCaps?: { thinking: boolean; vision: boolean; search: boolean; free: boolean; jailbreak: boolean }
   }
 
-  let { filter, onChange, availableCaps }: Props = $props()
+  let { filter, onChange }: Props = $props()
 
   // Every order is offered. The earlier build hid the latency orders until
   // something had been probed, which meant the control changed shape between
@@ -42,8 +33,14 @@
 
   type CapKey = (typeof CAP_DEFS)[number]['key']
 
+  // Every cap is always offered. Hiding the ones no current row carries
+  // made the Caps group vanish entirely on a compatible node whose
+  // imported models declare no flags — the operator read the missing
+  // group as a broken control, not as "none of these have it". A cap no
+  // row carries simply filters to an empty list, like any other filter
+  // with no matches.
   let capOptions = $derived(
-    CAP_DEFS.filter((cap) => !availableCaps || availableCaps[cap.key]).map((cap) => ({
+    CAP_DEFS.map((cap) => ({
       ...cap,
       on: filter.caps[cap.key],
     })),
@@ -84,11 +81,9 @@
       <option value={mode}>{label}</option>
     {/each}
   </optgroup>
-  {#if capOptions.length > 0}
-    <optgroup label="Caps">
-      {#each capOptions as cap (cap.key)}
-        <option value={`cap:${cap.key}`} title={cap.title}>{cap.on ? '✓ ' : ''}{cap.label}</option>
-      {/each}
-    </optgroup>
-  {/if}
+  <optgroup label="Caps">
+    {#each capOptions as cap (cap.key)}
+      <option value={`cap:${cap.key}`} title={cap.title}>{cap.on ? '✓ ' : ''}{cap.label}</option>
+    {/each}
+  </optgroup>
 </select>

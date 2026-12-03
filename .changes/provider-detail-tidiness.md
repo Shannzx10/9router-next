@@ -207,3 +207,14 @@ changes:
   button disables on a node too. Permanent removal stays
   available through the batch bar's Delete selected, which
   already knew how to remove a node's custom rows and aliases.
+- Model tiles are uniform now: every tile in the Models grid
+  takes the same column width (full row on phones, half at sm,
+  a third at xl) instead of sizing to its content, so a short id
+  like syn-pro no longer shrinks its card. The Add Model tile
+  follows the same widths. A failed probe's message moves out of
+  the tile's flex row — where it crushed the id chip and wrecked
+  the layout — onto its own full-width line under the row. And
+  the Filters dropdown always offers the full Caps group: hiding
+  the caps no row carries made the group vanish on nodes whose
+  imported models declare no flags, which read as a broken
+  control; a cap with no matches now just filters to empty.

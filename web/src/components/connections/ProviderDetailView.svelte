@@ -509,17 +509,6 @@
       )
   })
   let currentSelection = $derived(selectionState(selectedModelIds, filteredRows))
-  // Which capabilities the current rows actually carry, so the chips can
-  // hide the ones that would empty the list. Computed from toolbarRows —
-  // the unfiltered set — so turning a chip on never makes its siblings
-  // disappear mid-interaction.
-  let availableCaps = $derived({
-    thinking: toolbarRows.some((r) => r.caps.reasoning || r.thinkingLevels.length > 0),
-    vision: toolbarRows.some((r) => r.caps.vision),
-    search: toolbarRows.some((r) => r.caps.search),
-    free: toolbarRows.some((r) => r.caps.free),
-    jailbreak: toolbarRows.some((r) => r.caps.jailbreak),
-  })
   let selectedRowsHaveCustom = $derived(
     toolbarRows.some((r) => selectedModelIds.has(r.id) && r.source !== 'registry')
   )
@@ -4674,7 +4663,7 @@
           <span class="material-symbols-outlined text-[16px] text-text-muted">tune</span>
           <span class="text-xs font-semibold text-text-main">Filters</span>
         </div>
-        <ModelFilterSelect filter={modelListFilter} onChange={(f) => (modelListFilter = f)} {availableCaps} />
+        <ModelFilterSelect filter={modelListFilter} onChange={(f) => (modelListFilter = f)} />
       </div>
       <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
       <ModelBatchBar
@@ -4701,7 +4690,7 @@
         {@const isTestingThis = testStatus === 'testing'}
         {@const isSessionActive = checkIsActiveSession(model.id)}
         <div
-          class="group min-w-0 max-w-full rounded-lg border px-3 py-2 {testStatus === 'ok' ? 'border-green-500/40' : testStatus === 'blocked' ? 'border-amber-500/40' : testStatus === 'error' ? 'border-red-500/40' : 'border-border'} hover:bg-sidebar/50 transition-colors"
+          class="group w-full min-w-0 rounded-lg border px-3 py-2 sm:w-[calc(50%-0.375rem)] xl:w-[calc(33.333%-0.5rem)] {testStatus === 'ok' ? 'border-green-500/40' : testStatus === 'blocked' ? 'border-amber-500/40' : testStatus === 'error' ? 'border-red-500/40' : 'border-border'} hover:bg-sidebar/50 transition-colors"
         >
           <div class="flex min-w-0 items-start gap-2 sm:items-center">
             <input
@@ -4755,11 +4744,6 @@
                 </span>
               </span>
             </div>
-              {#if modelTestErrors[model.id]}
-                <span class="text-[9px] {testStatus === 'blocked' ? 'text-amber-500 dark:text-amber-400' : 'text-red-500 dark:text-red-400'} font-medium pl-1 truncate max-w-[280px]" title={modelTestErrors[model.id]}>
-                  {modelTestErrors[model.id]}
-                </span>
-              {/if}
 
             <!-- Test button -->
             <div class="relative shrink-0 group/btn">
@@ -4878,6 +4862,14 @@
               </button>
             {/if}
           </div>
+          <!-- The probe verdict gets its own full-width line under the
+               row: as a flex child of the row it competed with the id
+               chip for width and crushed the tile's layout on error. -->
+          {#if modelTestErrors[model.id]}
+            <p class="mt-1.5 break-words text-[10px] font-medium leading-snug {testStatus === 'blocked' ? 'text-amber-500 dark:text-amber-400' : 'text-red-500 dark:text-red-400'}">
+              {modelTestErrors[model.id]}
+            </p>
+          {/if}
         </div>
       {/each}
 
@@ -4888,7 +4880,7 @@
           editingModel = null
           showAddCustomModelModal = true
         }}
-        class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 py-2 text-xs text-primary transition-colors hover:border-primary hover:bg-primary/5 sm:w-auto cursor-pointer"
+        class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 py-2 text-xs text-primary transition-colors hover:border-primary hover:bg-primary/5 sm:w-[calc(50%-0.375rem)] xl:w-[calc(33.333%-0.5rem)] cursor-pointer"
       >
         <span class="material-symbols-outlined text-sm">add</span>
         Add Model
