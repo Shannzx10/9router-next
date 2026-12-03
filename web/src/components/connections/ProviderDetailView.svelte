@@ -3849,8 +3849,8 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="grid w-full shrink-0 grid-cols-3 gap-2 sm:w-auto">
+        <div class="flex items-center gap-3">
+          <div class="grid flex-1 grid-cols-3 gap-2 lg:w-80 lg:flex-none">
             {#each [{ value: String(providerConnections.length), label: 'Connections', danger: false }, { value: String(tabCounts.error), label: 'Errors', danger: tabCounts.error > 0 }, { value: String(headerModelCount), label: 'Models', danger: false }] as stat (stat.label)}
               <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
                 <div class="text-sm font-bold {stat.danger ? 'text-error' : 'text-text-main'}">
@@ -3927,11 +3927,11 @@
               : `${isResponsesNode ? 'Responses API' : 'Chat Completions'} · ${(selectedNode.baseUrl || '').replace(/\/$/, '')}/${isResponsesNode ? 'responses' : 'chat/completions'}`}
           </p>
         </div>
-        <div class="grid grid-cols-1 gap-2 sm:flex sm:items-center">
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
           <button
             type="button"
             onclick={openAddKeyModal}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] col-span-2 w-full sm:w-auto"
           >
             <span class="material-symbols-outlined text-[18px]">add</span>
             Add API Key
@@ -3973,7 +3973,7 @@
       <!-- Status only: the policy is edited in the node's dialog (the same fields as
            Name and Base URL there), so this line answers "what is this node allowed"
            without turning the page into a form. -->
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border-subtle bg-surface-2/40 px-3 py-2 text-xs text-text-muted">
         <span class="font-medium text-text-main">Capacity</span>
         <span class="font-mono">{nodeLimitsSummary(nodeLimitsDraftOf(selectedNode.limits ?? null))}</span>
         {#if selectedNode.limits}
@@ -4110,7 +4110,7 @@
           <p class="text-[11px] text-text-subtle">Accounts and keys serving this provider, in routing order.</p>
         </div>
       </div>
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
         {#if selectedConnIds.length > 0}
           <button
             type="button"
@@ -4383,7 +4383,7 @@
           {#if tabMatches(conn)}
           <div class="flex min-w-0 items-stretch">
             <!-- Multi-select checkbox -->
-            <div class="flex shrink-0 items-center pl-1 sm:pl-2">
+            <div class="flex shrink-0 items-start pl-1 pt-3 sm:pl-2">
               <input
                 type="checkbox"
                 checked={isSelected}
@@ -4630,13 +4630,13 @@
                 </div>
 
                 <!-- Right actions -->
-                <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+                <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
                   <!-- The proxy picker stays a control of its own: it is a
                        two-tap choice between pools, not a verb. Everything that
                        runs and is done moved into one menu, because four to five
                        labelled buttons in a row left the connection name almost
                        no width (issue #224). -->
-                  <div class="grid flex-1 grid-flow-col auto-cols-fr gap-1 sm:flex sm:flex-none">
+                  <div class="flex items-center gap-1">
                     <!-- Proxy dropdown -->
                     <div class="relative">
                       <button
@@ -5036,7 +5036,7 @@
             {@const tStatus = compatibleTestResults[row.id]}
             {@const tError = compatibleTestErrors[row.id]}
             {@const isTestingRow = compatibleTesting[row.id]}
-            <div class="flex items-start gap-3 p-3 rounded-lg border {tStatus === 'ok' ? 'border-green-500/40' : tStatus === 'blocked' ? 'border-amber-500/40' : tStatus === 'error' ? 'border-red-500/40' : 'border-border'} hover:bg-sidebar/50">
+            <div class="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 {tStatus === 'ok' ? 'border-green-500/40' : tStatus === 'blocked' ? 'border-amber-500/40' : tStatus === 'error' ? 'border-red-500/40' : 'border-border'} hover:bg-sidebar/50">
               <input
                 type="checkbox"
                 checked={selectedModelIds.has(row.id)}
@@ -5052,8 +5052,8 @@
               </span>
               <div class="flex-1 min-w-0">
                 <p class="text-sm font-medium truncate">{row.id}</p>
-                <div class="flex items-center gap-1 mt-1 flex-wrap">
-                  <code class="max-w-[72vw] truncate text-xs text-text-muted font-mono bg-sidebar px-1.5 py-0.5 rounded sm:max-w-[360px]">{fullModelId}</code>
+                <div class="mt-1 flex items-center gap-1">
+                  <code class="min-w-0 flex-1 truncate text-xs text-text-muted font-mono bg-sidebar px-1.5 py-0.5 rounded">{fullModelId}</code>
                   <!-- Capability icons, mirroring the registered grid's row:
                        the same model id can be imported into a compatible
                        node, and a row that shows nothing there reads as a

@@ -1,0 +1,23 @@
+# Provider detail: mobile tidiness pass
+
+Owner feedback on the redesigned detail page was that it still did
+not read as tidy on a phone. Class-level layout fixes, no behaviour
+changes:
+
+- Head card: the provider toggle no longer drops to its own row under
+  the stat boxes; it sits on the same line as the Connections /
+  Errors / Models boxes.
+- Compatible-node actions: Add API Key spans the row and the other
+  four actions (Export Keys, Share, Edit, Delete) form a two-column
+  grid instead of five full-width stacked buttons.
+- The capacity summary is now a bordered inner box instead of a
+  loose wrapping line.
+- Connections toolbar controls wrap to content width instead of
+  stacking as full-width rows.
+- Connection rows: the multi-select checkbox aligns to the row's
+  first line instead of floating mid-row, and the Proxy / menu /
+  toggle actions group at the right instead of spreading across the
+  row with justify-between.
+- Compatible model rows are tighter, and the model-id chip now flexes
+  and truncates so the copy / test / visibility actions stay on the
+  same line instead of wrapping underneath it.
