@@ -38,7 +38,7 @@ Everyone whose commit lands in the repository is credited on this page.
       <p class="contrib-name"><a href="https://github.com/Shannzx10">Shannz</a></p>
       <p class="contrib-login">@Shannzx10</p>
       <p class="contrib-count">Creator & maintainer of 9router-next</p>
-      <p class="contrib-count">2 commits · repository owner</p>
+      <p class="contrib-count">60 commits · repository owner</p>
     </div>
   </div>
 
@@ -47,4 +47,4 @@ Everyone whose commit lands in the repository is credited on this page.
 
 ## Not listed
 
-No bot accounts appear in the commit history.
+`github-actions[bot]` appears in the repository's commit history. The GitHub API reports that account's type as `Bot`: it compresses images and keeps the dependency graph current, and is not a person, so it is not listed among the contributors.
