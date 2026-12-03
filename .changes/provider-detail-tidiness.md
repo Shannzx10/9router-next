@@ -33,7 +33,13 @@ changes:
   duplicate Get API Key link beside the provider name is hidden
   whenever the notice box carries its own button for the same URL;
   the title link still appears for signup / website URLs that have
-  no notice button.
+  no notice button. (The compact button was itself walked back in a
+  later round: the operator preferred the full-width button, so it
+  is full-width on phones again at h-9, content-width on desktop.)
+- Under the Connections list, Export Keys and Share sit side by
+  side (two columns) on phones instead of stacking full-width;
+  an sm:contents wrapper dissolves the pair back into the desktop
+  flex row.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

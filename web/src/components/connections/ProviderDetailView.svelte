@@ -3952,7 +3952,7 @@
           href={providerNoticeApiKeyUrl}
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-lg bg-blue-500 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600 sm:self-center"
+          class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-blue-500 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600 sm:w-auto sm:shrink-0"
         >
           Get API Key
           <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
@@ -4816,22 +4816,26 @@
         </button>
       {/if}
       {#if providerConnections.length > 0}
-        <button
-          type="button"
-          onclick={() => (showExportKeysModal = true)}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">download</span>
-          Export Keys
-        </button>
-        <button
-          type="button"
-          onclick={() => (showShareProviderModal = true)}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">link</span>
-          Share
-        </button>
+        <!-- Export and Share share one row on phones (left / right);
+             sm:contents dissolves the pair back into the flex row. -->
+        <div class="grid grid-cols-2 gap-2 sm:contents">
+          <button
+            type="button"
+            onclick={() => (showExportKeysModal = true)}
+            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          >
+            <span class="material-symbols-outlined text-[18px]">download</span>
+            Export Keys
+          </button>
+          <button
+            type="button"
+            onclick={() => (showShareProviderModal = true)}
+            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          >
+            <span class="material-symbols-outlined text-[18px]">link</span>
+            Share
+          </button>
+        </div>
       {/if}
     </div>
     {/if}
