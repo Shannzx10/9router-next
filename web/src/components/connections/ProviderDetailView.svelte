@@ -1309,6 +1309,17 @@
   // Load models, settings, proxy pools
   async function loadData() {
     const pid = providerId
+    // The caps gate below reads PROVIDER_CATALOG_MAP, which the shared
+    // catalog fetch fills asynchronously. On a direct URL load loadData
+    // used to win that race: the map was still empty, the gate read as
+    // "not a catalog provider", and the caps were never fetched — the
+    // Thinking picker and every capability chip stayed empty until the
+    // operator navigated away and back into the page. Wait for the
+    // shared load first; it is idempotent and shares its inflight
+    // promise, so repeat calls cost nothing. A failed fetch falls
+    // through with the empty map, exactly the old fallback.
+    await loadProviderCatalog().catch(() => {})
+    if (pid !== providerId) return
     try {
       const [modelsData, settingsData, poolsData, aliasesData, capsData] = await Promise.all([
         fetchProviderModelsData(providerId, storageAlias),
