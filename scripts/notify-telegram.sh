@@ -19,6 +19,9 @@ TAG=""
 NOTES_FILE=""
 DRY_RUN=0
 ENTRIES=10
+# The release link must point at the repository that actually published the
+# tag. CI sets GITHUB_REPOSITORY; local runs fall back to this edition's repo.
+REPO="${GITHUB_REPOSITORY:-Shannzx10/9router-next}"
 
 usage() {
   sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'
@@ -94,7 +97,7 @@ if [ -z "$entries" ]; then
   entries="$(grep -E '^[-*] ' "$NOTES_FILE" | head -"$ENTRIES" || true)"
 fi
 
-release_url="https://github.com/luqman-v1/9router-go/releases/tag/${TAG}"
+release_url="https://github.com/${REPO}/releases/tag/${TAG}"
 docker_image="${DOCKER_IMAGE:-luqmenul/9router-go}"
 
 # A prerelease must not read like a stable install: it is absent from `latest`,

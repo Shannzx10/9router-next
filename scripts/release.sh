@@ -19,6 +19,10 @@ set -euo pipefail
 DRY_RUN=false
 ASSUME_YES=false
 VER=""
+# Release pages live under the repository this edition publishes from, not the
+# upstream it was forked out of. Overridable for a fork that publishes under
+# another owner without editing the script.
+REPO="${REPO:-Shannzx10/9router-next}"
 
 for arg in "$@"; do
   case "$arg" in
@@ -156,5 +160,5 @@ git push origin "$TAG"
 
 echo ""
 echo "Done. $TAG pushed — release.yml is running."
-echo "  release:  https://github.com/luqman-v1/9router-go/releases/tag/$TAG"
-echo "  actions:  https://github.com/luqman-v1/9router-go/actions"
+echo "  release:  https://github.com/$REPO/releases/tag/$TAG"
+echo "  actions:  https://github.com/$REPO/actions"
