@@ -389,7 +389,7 @@
       style="left: 0px; top: 0px; transform: translate(-50%, -50%);"
     >
       <img
-        src="/favicon.svg?v=full"
+        src="/favicon.svg?v=black"
         alt="9router-next"
         class="w-6 h-6 mr-2 object-contain {activeCount > 0 ? 'topology-router-icon' : ''}"
         loading="lazy"

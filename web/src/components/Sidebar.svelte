@@ -45,7 +45,7 @@
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
   const displayBrandName = $derived(brandName || '9router-next')
-  const displayBrandLogo = $derived(brandLogo || '/favicon.svg?v=full')
+  const displayBrandLogo = $derived(brandLogo || '/favicon.svg?v=black')
   const INSTALL_CMD = '9router-go update'
   let copied = $state(false)
 
@@ -211,12 +211,12 @@
       title={iconRail ? displayBrandName : undefined}
     >
       <div
-        class="flex items-center justify-center size-9 rounded-[10px] bg-surface-2 border border-border-subtle shadow-[var(--shadow-warm)] flex-shrink-0 group-hover:scale-105 transition-transform overflow-hidden p-1.5"
+        class="flex items-center justify-center size-9 rounded-[10px] bg-black flex-shrink-0 group-hover:scale-105 transition-transform overflow-hidden"
       >
         <img
           src={displayBrandLogo}
           alt={displayBrandName}
-          class="w-full h-full object-contain"
+          class="w-full h-full object-cover"
         />
       </div>
       {#if !iconRail}

@@ -45,7 +45,7 @@
   let loginLogo = $state('')
   let appTagline = $state('')
   const displayBrandName = $derived(appName || '9router-next')
-  const displayBrandLogo = $derived(loginLogo || '/favicon.svg?v=full')
+  const displayBrandLogo = $derived(loginLogo || '/favicon.svg?v=black')
 
   // Countdown for rate-limit lockout (upstream retryAfter).
   $effect(() => {
@@ -296,8 +296,8 @@
       </div>
     {:else}
       <div class="text-center mb-8 flex flex-col items-center">
-        <div class="size-14 rounded-2xl bg-surface border border-border-subtle shadow-[var(--shadow-warm)] flex items-center justify-center p-2.5 mb-4">
-          <img src={displayBrandLogo} alt={displayBrandName} class="w-full h-full object-contain" />
+        <div class="size-14 rounded-2xl bg-black flex items-center justify-center overflow-hidden mb-4">
+          <img src={displayBrandLogo} alt={displayBrandName} class="w-full h-full object-cover" />
         </div>
         <h1 class="text-3xl font-bold text-primary mb-2">{displayBrandName}</h1>
         {#if appTagline}
