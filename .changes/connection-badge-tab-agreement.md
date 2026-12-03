@@ -20,3 +20,14 @@ cooldown pill speak for it; the cooldown pill is a single nowrap
 line; and the raw lastError snippet only renders on rows that are
 actually in the error state (the full error block below the row is
 unchanged).
+
+Follow-up, same day, on the operator's call: the "correctly in
+Active" stance above did not survive contact with the operator —
+a key that cannot serve until its quota resets does not read as
+active to the person watching the page. The detail page's tab
+partition now files quota-exhausted connections under Error (and
+the header Errors count follows, since it reads tabCounts), via a
+page-local isTabErrorConnection that widens isConnectionError with
+the exhausted half of getCooldownInfo. Short rate-limit locks stay
+in Active. The shared isConnectionError keeps its test-verdict
+meaning for the overview cards.

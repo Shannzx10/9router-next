@@ -226,13 +226,24 @@
   let isProviderActive = $derived(providerConnections.some((c) => c.isActive === 1))
 
   // Connection tab partition: every connection appears in exactly one tab.
+  // A quota-exhausted connection (the 429 cooldown pill) files under Error
+  // on this page even though its persisted test verdict is still "active":
+  // it cannot serve until the quota resets, so counting it as Active made
+  // the tabs read as if nothing was wrong. Short rate-limit locks (the ⏱
+  // countdown) stay in Active — they clear in seconds. The shared
+  // isConnectionError in types.ts keeps its test-verdict meaning for the
+  // overview cards; this widening is local to the detail page's tabs and
+  // the header Errors count, which reads tabCounts.
+  function isTabErrorConnection(c: ProviderConnection): boolean {
+    return isConnectionError(c) || getCooldownInfo(c)?.isExhausted === true
+  }
   let connTab = $state<'active' | 'error' | 'banned'>('active')
   let bannedConnections = $derived(providerConnections.filter(isBannedConnection))
   let errorConnections = $derived(
-    providerConnections.filter((c) => !isBannedConnection(c) && isConnectionError(c))
+    providerConnections.filter((c) => !isBannedConnection(c) && isTabErrorConnection(c))
   )
   let activeConnections = $derived(
-    providerConnections.filter((c) => !isBannedConnection(c) && !isConnectionError(c))
+    providerConnections.filter((c) => !isBannedConnection(c) && !isTabErrorConnection(c))
   )
   let tabConnections = $derived(
     connTab === 'banned'
@@ -248,8 +259,8 @@
   })
   function tabMatches(c: ProviderConnection): boolean {
     if (connTab === 'banned') return isBannedConnection(c)
-    if (connTab === 'error') return !isBannedConnection(c) && isConnectionError(c)
-    return !isBannedConnection(c) && !isConnectionError(c)
+    if (connTab === 'error') return !isBannedConnection(c) && isTabErrorConnection(c)
+    return !isBannedConnection(c) && !isTabErrorConnection(c)
   }
 
   // Risk notice is driven by the connection's auth type (OAuth / subscription
