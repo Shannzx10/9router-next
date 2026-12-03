@@ -4408,6 +4408,12 @@
                connection's persisted testStatus; the markup below only renders
                the verdict it returns. -->
           {@const connBadge = badgeFor(status, conn.testStatus, lastErr)}
+          <!-- The badge must agree with the tab the row is filed under: a
+               connection the classifier calls an error (unset testStatus
+               plus a stored lastError) used to keep a green "active" badge
+               on the Error tab, and a quota-cooldown row on the Active tab
+               showed the same green badge next to its error text. -->
+          {@const displayBadge = connBadge === 'active' && isConnectionError(conn) ? 'error' : connBadge}
           {#if tabMatches(conn)}
           <div class="flex min-w-0 items-stretch">
             <!-- Multi-select checkbox -->
@@ -4479,7 +4485,7 @@
                       <p class="truncate text-xs text-text-muted">{formatEmailLabel(secondaryConnLabel(conn), $emailPrivacy)}</p>
                     {/if}
                     <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-                      {#if connBadge === 'queued'}
+                      {#if displayBadge === 'queued'}
                         <span
                           class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-[10px]"
                           title="Waiting for its turn"
@@ -4487,12 +4493,12 @@
                           <span class="size-1.5 rounded-full bg-text-muted/50"></span>
                           queued
                         </span>
-                      {:else if connBadge === 'testing'}
+                      {:else if displayBadge === 'testing'}
                         <span class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 text-[10px]">
                           <span class="material-symbols-outlined text-[10px] animate-spin">progress_activity</span>
                           testing
                         </span>
-                      {:else if connBadge === 'error'}
+                      {:else if displayBadge === 'error'}
                         <span
                           class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-red-500/10 text-red-600 dark:text-red-400 px-2 py-0.5 text-[10px]"
                           title={status?.state === 'failed' && status.error ? `failed: ${status.error}` : undefined}
@@ -4500,7 +4506,7 @@
                           <span class="size-1.5 rounded-full bg-red-500"></span>
                           error
                         </span>
-                      {:else}
+                      {:else if !cooldownInfo}
                         <span
                           class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-green-500/10 text-green-600 dark:text-green-400 px-2 py-0.5 text-[10px]"
                           title={status?.state === 'success' ? 'last probe passed' : undefined}
@@ -4517,7 +4523,7 @@
                           </span>
                         {:else}
                           <span
-                            class="inline-flex items-center gap-1 rounded-full font-semibold px-2 py-0.5 text-[10px] border {cooldownInfo.isExhausted
+                            class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-semibold px-2 py-0.5 text-[10px] border {cooldownInfo.isExhausted
                               ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
                               : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'}"
                             title={cooldownInfo.title}
@@ -4597,9 +4603,9 @@
                         </span>
                       {/if}
                       <!-- Last error tooltip -->
-                      {#if lastErr && lastErr !== 'Provider test not supported'}
+                      {#if displayBadge === 'error' && lastErr && lastErr !== 'Provider test not supported'}
                         {@const isModelScoped = Boolean(conn.lastErrorModel)}
-                        {@const isHealthy = connBadge !== 'error'}
+                        {@const isHealthy = displayBadge !== 'error'}
                         <div
                           class="flex items-center gap-1 min-w-0 max-w-full sm:max-w-[360px]"
                           title={isModelScoped ? `[${conn.lastErrorModel}] ${lastErr}` : lastErr}
