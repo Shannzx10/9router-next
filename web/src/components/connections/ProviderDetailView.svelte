@@ -457,8 +457,8 @@
         // from /v1/models (see models_list.go appendConnectionModels); this
         // flag is what makes them selectable and filterable in the UI.
         disabled: disabledModelIds.includes(r.id),
-        testStatus: compatibleTestResults[r.id],
-        latencyMs: compatibleTestLatency[r.id],
+        testStatus: modelTestStatuses[r.id],
+        latencyMs: modelTestLatency[r.id],
         addedAt: r.addedAt,
       }
     })
@@ -470,27 +470,44 @@
   // asking to see disabled or unavailable ones.
   let toolbarRows = $derived<ModelRowView[]>(isCompatibleNode ? compatibleRowViews : registeredRows)
   let filteredRows = $derived(applyModelListFilter(toolbarRows, modelListFilter))
-  // The compatible list follows the registered grid's rule: a disabled row
-  // leaves the list and collects in the pills section below it, where a click
-  // re-enables it — there is no per-row eye toggle.
-  let compatibleListRows = $derived(filteredRows.filter((r) => !r.disabled))
-  let disabledCompatibleRows = $derived(compatibleRowViews.filter((r) => r.disabled))
   // The grid iterates in the toolbar's order — a Set would silently fall
   // back to registry order and the A–Z / Z–A pick would do nothing. The
   // grid keeps its own membership rule (visible = not disabled) unless the
   // operator asked to see the unusable ones, and still iterates ModelItem
   // because its template reads isCustom and the static caps.
-  let gridModels = $derived<ModelItem[]>(
-    filteredRows
+  // A compatible node has no registry behind it: its rows are its own
+  // custom models of every kind plus legacy aliases, none of which live in
+  // allAvailableModels (chat-only), so its grid items are built from the
+  // row views instead. Custom rows stay custom (edit/delete); an alias row
+  // wears isCustom false, so its × disables like a registry row's, while
+  // the batch Delete can still remove the alias itself.
+  let gridModels = $derived.by<ModelItem[]>(() => {
+    const showDisabled =
+      modelListFilter.status.disabled || modelListFilter.status.unavailable
+    if (isCompatibleNode) {
+      return filteredRows
+        .filter((r) => showDisabled || !r.disabled)
+        .map((r) => {
+          const stored = customModels.find(
+            (c) =>
+              c.id === r.id &&
+              (c.providerAlias === storageAlias || c.providerAlias === providerId)
+          )
+          return {
+            id: r.id,
+            name: stored?.name || r.id,
+            isCustom: r.source === 'custom',
+            caps: { vision: r.caps.vision, reasoning: r.caps.reasoning },
+            kind: compatibleRows.find((c) => c.id === r.id)?.kind,
+          }
+        })
+    }
+    return filteredRows
       .map((r) => allAvailableModels.find((m) => m.id === r.id))
       .filter(
-        (m): m is ModelItem =>
-          !!m &&
-          (modelListFilter.status.disabled ||
-            modelListFilter.status.unavailable ||
-            !disabledModelIds.includes(m.id))
+        (m): m is ModelItem => !!m && (showDisabled || !disabledModelIds.includes(m.id))
       )
-  )
+  })
   let currentSelection = $derived(selectionState(selectedModelIds, filteredRows))
   // Which capabilities the current rows actually carry, so the chips can
   // hide the ones that would empty the list. Computed from toolbarRows —
@@ -542,11 +559,6 @@
   // + legacy aliases, both keyed by the node row id; display = node prefix.
   let modelAliases = $state<Record<string, string>>({})
   let isImportingLiveCatalogModels = $state(false)
-  let compatibleTesting = $state<Record<string, boolean>>({})
-  let compatibleTestResults = $state<Record<string, ModelTestStatus>>({})
-  let compatibleTestErrors = $state<Record<string, string | null>>({})
-  let compatibleTestLatency = $state<Record<string, number>>({})
-  let compatibleTestAllRunning = $state(false)
 
   // Staging panel for "Import from /models": the fetched catalog lives here,
   // not in the active list, until the operator adds a chip. The live-catalog
@@ -750,7 +762,7 @@
   }
 
   // Batch probe for the panel's selection. Bounded like Test all
-  // (COMPATIBLE_TEST_CONCURRENCY): each probe is a real completion that
+  // (MODEL_PROBE_CONCURRENCY): each probe is a real completion that
   // consumes account quota, so this does not fan out per selected chip.
   async function handlePreviewTestSelected(modelIds: string[]) {
     if (isImportPreviewTesting || modelIds.length === 0) return
@@ -758,7 +770,7 @@
     isImportPreviewTesting = true
     try {
       let cursor = 0
-      const workers = Array.from({ length: Math.min(COMPATIBLE_TEST_CONCURRENCY, modelIds.length) }, async () => {
+      const workers = Array.from({ length: Math.min(MODEL_PROBE_CONCURRENCY, modelIds.length) }, async () => {
         while (cursor < modelIds.length && pid === providerId) {
           await handlePreviewTest(modelIds[cursor++])
         }
@@ -3103,51 +3115,10 @@
     }
   }
 
-  async function handleDeleteCompatibleModel(row: { id: string; source: string; alias?: string; kind?: string }) {
-    try {
-      if (row.source === 'custom') {
-        await api.deleteCustomModel(customModelKeyFor(storageAlias, row.id, row.kind))
-      } else if (row.source === 'legacyAlias' && row.alias) {
-        await api.deleteModelAlias(row.alias)
-      }
-      await refreshCompatibleModels()
-      notifyCustomModelsChanged()
-    } catch (err) {
-      console.error('Error deleting model:', err)
-    }
-  }
-
-  async function handleTestCompatibleModel(modelId: string) {
-    if (compatibleTesting[modelId]) return
-    compatibleTesting[modelId] = true
-    compatibleTestErrors[modelId] = null
-    try {
-      const res = await api.testModel(`${storageAlias}/${modelId}`)
-      // Kept absent when the server reports nothing, so the latency sort
-      // treats it as unmeasured rather than as the fastest model on the list.
-      if (res.latencyMs !== undefined) compatibleTestLatency[modelId] = res.latencyMs
-      const verdict = parseModelTestVerdict(res)
-      compatibleTestResults[modelId] = verdict.status
-      compatibleTestErrors[modelId] = verdict.error
-    } catch (err) {
-      compatibleTestResults[modelId] = 'error'
-      compatibleTestErrors[modelId] = err instanceof Error ? err.message : 'Model test failed'
-    } finally {
-      compatibleTesting[modelId] = false
-    }
-  }
-
   // Each probe is a real completion that consumes account quota, so the
-  // compatible batch probe runs at most 2 at once; a lower ceiling than the
-  // registry sweep's 6.
-  const COMPATIBLE_TEST_CONCURRENCY = 2
-
-  function copyCompatibleModel(modelId: string) {
-    const level = resolveThinkingSuffix(modelId)
-    copyToClipboard(`${displayAlias()}/${modelId}${level ? `(${level})` : ''}`)
-    copiedModelId = modelId
-    setTimeout(() => (copiedModelId = null), 2000)
-  }
+  // import preview's batch probe runs at most 2 at once; a lower ceiling
+  // than the registry sweep's 6.
+  const MODEL_PROBE_CONCURRENCY = 2
 
   // Mirrors providers.IsFreeTierModel (internal/providers/registry_models.go).
   function isFreeTierModelId(id: string): boolean {
@@ -3214,14 +3185,6 @@
     modelTestErrors = {}
     checkAllSummary = null
     activeModelTestError = null
-    // The compatible-model probes share this panel's lifetime too: without
-    // these, a provider switch shows the previous provider's verdicts and
-    // latencies against the new provider's model list.
-    compatibleTesting = {}
-    compatibleTestResults = {}
-    compatibleTestErrors = {}
-    compatibleTestLatency = {}
-    compatibleTestAllRunning = false
     // The staging panel holds the previous provider's fetched catalog; on a
     // switch it would list ids the new node does not serve. Reset the fields
     // directly: calling closeImportPreview() here would read showImportPreview
@@ -3401,28 +3364,6 @@
     selectedModelIds = next
   }
 
-  // Compatible nodes probe at concurrency 2 (each probe is a real
-  // completion that spends account quota), so the batch reuses that
-  // ceiling rather than the registry sweep's 6.
-  async function handleTestSelectedCompatibleModels() {
-    if (compatibleTestAllRunning) return
-    const pid = providerId
-    const ids = selectedVisibleIds(selectedModelIds, filteredRows)
-    if (ids.length === 0) return
-    compatibleTestAllRunning = true
-    try {
-      let cursor = 0
-      const workers = Array.from({ length: Math.min(COMPATIBLE_TEST_CONCURRENCY, ids.length) }, async () => {
-        while (cursor < ids.length && pid === providerId) {
-          await handleTestCompatibleModel(ids[cursor++])
-        }
-      })
-      await Promise.allSettled(workers)
-    } finally {
-      if (pid === providerId) compatibleTestAllRunning = false
-    }
-  }
-
   // Test selected reuses the same bounded sweep as Check All, so the
   // concurrency ceiling and the pid guard are the ones already reviewed.
   async function handleTestSelectedModels() {
@@ -3509,7 +3450,14 @@
   // Delete is only real for custom models; registry models are static, so an
   // unusable built-in model is disabled instead (the existing disable path).
   async function handleDeleteModel(modelId: string) {
-    const custom = providerCustomModels.find((m) => m.id === modelId)
+    // Search every stored custom model, not just the chat ones the grid
+    // lists for registered providers: a compatible node's non-chat models
+    // (TTS, video) render in the same grid and must delete, not disable.
+    const custom = customModels.find(
+      (m) =>
+        m.id === modelId &&
+        (m.providerAlias === storageAlias || m.providerAlias === providerId)
+    )
     if (custom) {
       if (!confirm(`Delete custom model "${modelId}"?`)) return
       try {
@@ -4603,275 +4551,9 @@
   </div>
   {/if}
 
-  <!-- 4. Models Card: compatible nodes share the registered branch's layout
-       (header, filters, footer actions); only the rows differ, because a
-       node's models are all custom rows with their own probe state. -->
-  {#if isCompatibleNode}
-  <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
-    <div class="flex flex-col gap-4">
-      <div class="flex items-center gap-3">
-        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
-          <span class="material-symbols-outlined text-[20px]">smart_toy</span>
-        </div>
-        <div>
-          <div class="flex flex-wrap items-center gap-2">
-            <h2 class="text-base font-semibold">Models</h2>
-            <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
-              {compatibleRows.length}
-            </span>
-          </div>
-          <p class="text-[11px] text-text-subtle">
-            Add {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
-          </p>
-        </div>
-        {#if providerThinkingLevels}
-          <select
-            aria-label="Provider thinking mode"
-            title="Sets per-provider thinking override for requests routed to this provider"
-            value={thinkingLevel}
-            onchange={handleThinkingChange}
-            class="ml-auto shrink-0 cursor-pointer rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-          >
-            {#each providerThinkingLevels as opt (opt)}
-              <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
-            {/each}
-          </select>
-        {/if}
-      </div>
-      <!-- Filters: same labelled section as the registered branch — search,
-           chip rows, sort and the batch bar in one bordered panel. -->
-      <div class="flex flex-col gap-2.5 rounded-lg border border-border bg-surface-2/40 p-3">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[16px] text-text-muted">tune</span>
-            <span class="text-xs font-semibold text-text-main">Filters</span>
-          </div>
-          <ModelFilterSelect filter={modelListFilter} onChange={(f) => (modelListFilter = f)} {availableCaps} />
-        </div>
-        <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
-        <ModelBatchBar
-          selection={currentSelection}
-          busy={compatibleTestAllRunning}
-          canDisable
-          canDelete={false}
-          onToggleAll={handleToolbarToggleAll}
-          onTest={handleTestSelectedCompatibleModels}
-          onDisable={handleDisableSelectedModels}
-          onDelete={handleDeleteSelectedModels}
-        />
-      </div>
-      {#if filteredRows.length === 0 && compatibleRows.length > 0}
-        <p class="text-xs text-text-muted">No models match the current search and filters.</p>
-      {/if}
-      {#if compatibleRows.length > 0}
-        <div class="flex flex-col gap-3">
-          {#each compatibleListRows as row (row.id)}
-            {@const level = resolveThinkingSuffix(row.id)}
-            {@const fullModelId = `${displayAlias()}/${row.id}${level ? `(${level})` : ''}`}
-            {@const tStatus = compatibleTestResults[row.id]}
-            {@const tError = compatibleTestErrors[row.id]}
-            {@const isTestingRow = compatibleTesting[row.id]}
-            <div class="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 {tStatus === 'ok' ? 'border-green-500/40' : tStatus === 'blocked' ? 'border-amber-500/40' : tStatus === 'error' ? 'border-red-500/40' : 'border-border'} hover:bg-sidebar/50">
-              <input
-                type="checkbox"
-                checked={selectedModelIds.has(row.id)}
-                onchange={() => toggleModelSelected(row.id)}
-                class="mt-1.5 size-3.5 shrink-0 cursor-pointer accent-brand-500"
-                aria-label="Select {row.id}"
-              />
-              <span
-                class="material-symbols-outlined text-base text-text-muted mt-0.5"
-                style={tStatus === 'ok' ? 'color:#22c55e' : tStatus === 'blocked' ? 'color:#f59e0b' : tStatus === 'error' ? 'color:#ef4444' : undefined}
-              >
-                {tStatus === 'ok' ? 'check_circle' : tStatus === 'blocked' ? 'schedule' : tStatus === 'error' ? 'cancel' : 'smart_toy'}
-              </span>
-              <div class="flex-1 min-w-0">
-                <p class="text-sm font-medium truncate">{row.id}</p>
-                <div class="mt-1 flex items-center gap-1">
-                  <code class="min-w-0 flex-1 truncate text-xs text-text-muted font-mono bg-sidebar px-1.5 py-0.5 rounded">{fullModelId}</code>
-                  <!-- Capability icons, mirroring the registered grid's row:
-                       the same model id can be imported into a compatible
-                       node, and a row that shows nothing there reads as a
-                       model with no capabilities at all. -->
-                  {#if row.caps.vision}
-                    <div class="relative inline-flex group/tt">
-                      <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">visibility</span>
-                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                        Vision — Supports image input
-                      </div>
-                    </div>
-                  {/if}
-                  {#if row.caps.reasoning}
-                    <div class="relative inline-flex group/tt">
-                      <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">neurology</span>
-                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                        Reasoning — Supports reasoning / thinking
-                      </div>
-                    </div>
-                  {/if}
-                  {#if row.caps.jailbreak}
-                    <div class="relative inline-flex group/tt">
-                      <span class="material-symbols-outlined leading-none cursor-help text-red-500/80" style="font-size: 12px;">local_fire_department</span>
-                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                        Jailbreak — Uncensored / unrestricted
-                      </div>
-                    </div>
-                  {/if}
-                  <div class="relative group/btn">
-                    <button
-                      type="button"
-                      onclick={() => copyCompatibleModel(row.id)}
-                      class="p-0.5 hover:bg-sidebar rounded text-text-muted hover:text-primary cursor-pointer"
-                    >
-                      <span class="material-symbols-outlined text-sm">{copiedModelId === row.id ? 'check' : 'content_copy'}</span>
-                    </button>
-                    <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                      {copiedModelId === row.id ? 'Copied!' : 'Copy'}
-                    </span>
-                  </div>
-                  {#if providerConnections.length > 0}
-                    <div class="relative group/btn">
-                      <button
-                        type="button"
-                        onclick={() => handleTestCompatibleModel(row.id)}
-                        disabled={isTestingRow}
-                        class="p-0.5 hover:bg-sidebar rounded text-text-muted hover:text-primary transition-colors cursor-pointer"
-                      >
-                        <span class="material-symbols-outlined text-sm" style={isTestingRow ? 'animation: spin 1s linear infinite' : undefined}>
-                          {isTestingRow ? 'progress_activity' : 'science'}
-                        </span>
-                      </button>
-                      <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                        {isTestingRow ? 'Testing...' : 'Test'}
-                      </span>
-                    </div>
-                  {/if}
-                  {#if tStatus && compatibleTestLatency[row.id] !== undefined}
-                    <span class="text-xs text-text-muted font-mono">{compatibleTestLatency[row.id]} ms</span>
-                  {/if}
-                </div>
-                {#if tError}
-                  <div class="mt-2 flex items-start gap-1.5 text-xs text-red-500 bg-red-500/10 px-2.5 py-1.5 rounded-md border border-red-500/20">
-                    <span class="material-symbols-outlined text-sm shrink-0 mt-0.5">error</span>
-                    <span class="break-words font-medium leading-relaxed">{tError}</span>
-                  </div>
-                {/if}
-              </div>
-              <button
-                type="button"
-                onclick={() => handleDeleteCompatibleModel(row)}
-                class="shrink-0 cursor-pointer rounded p-1 text-text-muted transition-colors hover:bg-red-500/10 hover:text-red-500"
-                title="Remove model"
-              >
-                <span class="material-symbols-outlined text-sm">delete</span>
-              </button>
-            </div>
-          {/each}
-        </div>
-      {/if}
-      <!-- Disabled models: the registered branch's pills section, same rule —
-           a disabled model leaves the list and waits here; a click re-enables. -->
-      {#if disabledCompatibleRows.length > 0}
-        <div class="w-full">
-          <p class="mb-2 text-xs text-text-muted">Disabled models ({disabledCompatibleRows.length}):</p>
-          <div class="flex flex-wrap gap-2">
-            {#each disabledCompatibleRows as row (row.id)}
-              <button
-                type="button"
-                onclick={() => handleEnableModel(row.id)}
-                class="flex cursor-pointer items-center gap-1 rounded-lg border border-black/10 px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary dark:border-white/10"
-              >
-                <span class="material-symbols-outlined text-[13px]">add</span>
-                {row.id.split('/').pop()}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
-      <!-- Actions: exactly the registered branch's footer — Add Model through
-           the shared dialog, Check Latest and Sync reading the node's own
-           /v1/models through an active connection. No import, test-all or
-           remove-all duplicates: Check Latest covers fetching, and the batch
-           bar covers testing and disabling a selection. -->
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onclick={() => {
-            editingModel = null
-            showAddCustomModelModal = true
-          }}
-          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 py-2 text-xs text-primary transition-colors hover:border-primary hover:bg-primary/5 sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-sm">add</span>
-          Add Model
-        </button>
-        {#if canListLiveModels && providerConnections.some((c) => c.isActive !== 0)}
-          <button
-            type="button"
-            onclick={handleCheckLatestModels}
-            disabled={isCheckingLatest}
-            class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-            title="Fetch the provider's live catalog and list models you have not added yet"
-          >
-            <span class="material-symbols-outlined text-sm">{isCheckingLatest ? 'progress_activity' : 'cached'}</span>
-            {isCheckingLatest ? 'Checking...' : 'Check Latest Models'}
-          </button>
-        {/if}
-        {#if providerConnections.some((c) => c.isActive !== 0)}
-          <button
-            type="button"
-            onclick={handleSyncModelDeprecations}
-            disabled={isSyncingModels}
-            class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-            title="Re-read the provider's live catalog and clear the Deprecated badge from any model it still serves"
-          >
-            <span class="material-symbols-outlined text-sm {isSyncingModels ? 'animate-spin' : ''}">
-              {isSyncingModels ? 'progress_activity' : 'sync'}
-            </span>
-            {isSyncingModels ? 'Syncing...' : 'Sync Models'}
-          </button>
-        {/if}
-      </div>
-      {#if latestModels.length > 0 || latestError}
-        <div class="w-full rounded-lg border border-border bg-surface-2 p-3">
-          <div class="flex items-start justify-between gap-2">
-            {#if latestModels.length > 0}
-              <p class="text-xs text-text-muted">{latestModels.length} new model(s) not yet added:</p>
-            {:else}
-              <p class="text-xs text-text-muted">{latestError}</p>
-            {/if}
-            <button
-              type="button"
-              onclick={() => { latestModels = []; latestError = null }}
-              class="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
-              title="Dismiss result"
-              aria-label="Dismiss latest models result"
-            >
-              <span class="material-symbols-outlined text-[14px]">close</span>
-            </button>
-          </div>
-          {#if latestModels.length > 0}
-            <div class="mt-2 flex flex-col gap-1.5">
-              {#each latestModels as m (m.id)}
-                <div class="flex items-center gap-2">
-                  <code class="min-w-0 flex-1 break-all rounded bg-sidebar px-1.5 py-1 font-mono text-xs sm:truncate">{m.id}</code>
-                  <button
-                    type="button"
-                    onclick={() => handleAddLatestModel(m.id, m.name)}
-                    class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-primary/40 px-2 py-1 text-xs text-primary hover:bg-primary/10"
-                  >
-                    <span class="material-symbols-outlined text-[13px]">add</span>
-                    Add
-                  </button>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/if}
-    </div>
-  </div>
-  {:else}
+  <!-- 4. Models Card: one card for every provider. A compatible node's
+       workings differ underneath (its rows are its own custom models and
+       legacy aliases, fed through gridModels), never in the layout. -->
   <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <!-- Header -->
     <div class="mb-4 flex items-center gap-3">
@@ -4882,7 +4564,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-base font-semibold">Models</h2>
           <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
-            {allAvailableModels.length}
+            {headerModelCount}
           </span>
           {#if modelDeprecationCount > 0}
             <span
@@ -5006,7 +4688,7 @@
         onDelete={handleDeleteSelectedModels}
       />
     </div>
-    {#if gridModels.length === 0 && allAvailableModels.length > 0}
+    {#if gridModels.length === 0 && headerModelCount > 0}
       <p class="mb-3 text-xs text-text-muted">No models match the current search and filters.</p>
     {/if}
     <!-- Models flex-wrap list matching upstream -->
@@ -5136,7 +4818,12 @@
               <button
                 type="button"
                 onclick={() => {
-                  editingModel = providerCustomModels.find((c) => c.id === model.id) ?? null
+                  editingModel =
+                    customModels.find(
+                      (c) =>
+                        c.id === model.id &&
+                        (c.providerAlias === storageAlias || c.providerAlias === providerId)
+                    ) ?? null
                   showAddCustomModelModal = !!editingModel
                 }}
                 class="shrink-0 rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
@@ -5323,7 +5010,6 @@
       </div>
     {/if}
   </div>
-  {/if}
 </div>
 
 <!-- Modals -->

@@ -183,3 +183,18 @@ changes:
   removed: it was a static span with no handler and no state —
   the same glyph on every row, API key or OAuth — inherited
   decoration that only cost the row width.
+- The compatible-node Models card is gone as a separate branch:
+  there is now exactly one Models card — the registered providers'
+  version, tiles and all — and a node's different workings are
+  handled underneath it. Its grid items are built from the node's
+  own rows (custom models of every kind plus legacy aliases) instead
+  of the chat-only catalog; probes write the shared test state, so
+  the tile test button, the batch bar and the latency sort behave
+  identically; Delete looks up every stored custom model, so a
+  node's non-chat models delete instead of disabling; an alias row
+  wears the registry treatment (× disables, batch Delete removes
+  the alias). The node's parallel probe state, its row list, and
+  its duplicate copy/test/delete handlers are deleted, and with
+  them the always-visible red trash icon the rows used to carry —
+  the standard tile's × (and its error-state delete) is the only
+  row delete left, on every provider.
