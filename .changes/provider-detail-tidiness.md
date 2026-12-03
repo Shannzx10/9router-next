@@ -66,6 +66,13 @@ changes:
   Enable selected is pointless and its Clear is redundant with
   unchecking Select all — both buttons, their props, and the two
   orphaned handlers are removed.
+- The models card footer loses Check All Models and Disable dead
+  models — the operator does not use either; per-model test, Test
+  selected, and the blocked-retry banner keep the shared sweep
+  machinery, only the two buttons and their exclusive handlers
+  (handleCheckAllModels, handleAutoDisableDeadModels) go. The
+  compatible panel's Disable dead models button goes with them;
+  its Test all models stays.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

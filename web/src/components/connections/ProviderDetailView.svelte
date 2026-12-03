@@ -3497,20 +3497,6 @@
     }
   }
 
-  async function handleCheckAllModels() {
-    if (isCheckingAll) return
-    // Reset previous verdicts so the run is not confused with stale ones.
-    // Only the full sweep clears them — a retry must keep the passed and
-    // failed verdicts it is not re-testing.
-    modelTestStatuses = {}
-    modelTestErrors = {}
-    checkAllSummary = null
-    // visibleModels, not allAvailableModels: the table below renders exactly
-    // this list, so probing a disabled model produced a verdict no row could
-    // show and spent an upstream request on a model the operator switched off.
-    await runModelSweep(visibleModels.map((m) => m.id))
-  }
-
   // A blocked model was never asked anything, so re-testing only those is
   // cheap. It reuses the same bounded pool: a serial loop would leave the
   // button looking hung for as long as the cooldown, which is exactly the
@@ -3585,63 +3571,6 @@
         const modelsData = await fetchProviderModelsData(providerId, storageAlias)
         disabledModelIds = modelsData.disabledModelIds
       }
-    }
-  }
-
-  /**
-   * Disables every model whose last probe failed or whose account is in
-   * cooldown, in one request.
-   *
-   * The verdicts are already on screen from the sweep that produced them, so
-   * this sends only the failures — the server merges them into the stored
-   * list, which is what keeps two open tabs from disabling each other's
-   * models. "Blocked" counts as dead here: the account is parked and the model
-   * cannot serve until the cooldown lifts, which is the same operator-visible
-   * outcome as a failure. A model that was never probed is not included —
-   * nobody has evidence about it.
-   */
-  async function handleAutoDisableDeadModels() {
-    const pid = providerId
-    const deadIds = isCompatibleNode
-      ? compatibleRows
-          .filter((r) => {
-            const s = compatibleTestResults[r.id]
-            return s === 'error' || s === 'blocked'
-          })
-          .map((r) => r.id)
-      : allAvailableModels
-          .filter((m) => {
-            const s = modelTestStatuses[m.id]
-            return s === 'error' || s === 'blocked'
-          })
-          .map((m) => m.id)
-    if (deadIds.length === 0) {
-      alert('No dead models — every model that was probed either passed or has not been tested yet.')
-      return
-    }
-    const preview = await api
-      .autoDisableModels(storageAlias, deadIds, true)
-      .catch(() => null)
-    const alreadyOff = preview?.alreadyDisabled.length ?? 0
-    const willDisable = preview?.disabled.length ?? deadIds.length
-    const parts = [`Disable ${willDisable} dead model(s)?`]
-    if (alreadyOff > 0) parts.push(`${alreadyOff} already disabled.`)
-    parts.push('They stop appearing in /v1/models and every model picker, and leave the combos they were in.')
-    if (!confirm(parts.join(' '))) return
-
-    try {
-      const res = await api.autoDisableModels(storageAlias, deadIds)
-      if (pid !== providerId) return
-      const modelsData = await fetchProviderModelsData(providerId, storageAlias)
-      disabledModelIds = modelsData.disabledModelIds
-      customModels = modelsData.customModels
-      notifyCustomModelsChanged()
-      selectedModelIds = new Set()
-      const summary = [`${res.disabled.length} disabled`]
-      if (res.alreadyDisabled.length > 0) summary.push(`${res.alreadyDisabled.length} already off`)
-      alert(`${summary.join(', ')}.`)
-    } catch (err) {
-      alert(`Auto-disable failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -4913,16 +4842,6 @@
             <span class="material-symbols-outlined text-[16px]">{isRemovingCompatibleModels ? 'progress_activity' : 'delete_sweep'}</span>
             {isRemovingCompatibleModels ? 'Removing...' : 'Remove all models'}
           </button>
-          <button
-            type="button"
-            onclick={handleAutoDisableDeadModels}
-            disabled={compatibleRows.length === 0}
-            title="Disable every model whose last probe failed or whose account is in cooldown. They stop appearing in /v1/models and every model picker, and leave the combos they were in."
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-medium text-amber-600 transition-colors hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed dark:text-amber-400"
-          >
-            <span class="material-symbols-outlined text-[16px]">heart_broken</span>
-            Disable dead models
-          </button>
         </div>
         <p class="text-xs text-text-muted">Test all sends a real completion per model and consumes account quota.</p>
         <p class="text-xs text-text-muted">Remove all deletes this node's imported models and the aliases pointing at them; models that ship with the build stay.</p>
@@ -5437,31 +5356,6 @@
             : providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team'
               ? 'Fetch Qoder Models'
               : 'Import from /models'}
-        </button>
-      {/if}
-
-      {#if visibleModels.length > 0}
-        <button
-          type="button"
-          onclick={handleCheckAllModels}
-          disabled={isCheckingAll}
-          class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 hover:bg-surface-3 px-3 py-2 text-xs text-text-main transition-colors sm:w-auto cursor-pointer disabled:opacity-50"
-          title="Send a minimal request to every model and mark the ones that fail"
-        >
-          <span class="material-symbols-outlined text-sm">{isCheckingAll ? 'progress_activity' : 'troubleshoot'}</span>
-          {isCheckingAll
-            ? `Checking ${checkAllProgress.done}/${checkAllProgress.total}...`
-            : `Check All Models (${visibleModels.length})`}
-        </button>
-        <button
-          type="button"
-          onclick={handleAutoDisableDeadModels}
-          disabled={isCheckingAll}
-          class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-2 text-xs text-amber-600 transition-colors sm:w-auto cursor-pointer disabled:opacity-50 dark:text-amber-400"
-          title="Disable every model whose last probe failed or whose account is in cooldown. They stop appearing in /v1/models and every model picker, and leave the combos they were in."
-        >
-          <span class="material-symbols-outlined text-sm">heart_broken</span>
-          Disable dead models
         </button>
       {/if}
 
