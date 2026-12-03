@@ -63,3 +63,7 @@ changes:
   The API Key / OAuth auth-type badge is removed from the row,
   and the #priority tag moves up beside the connection name,
   where the operator looks for it.
+- The decorative lock icon beside every connection name is
+  removed: it was a static span with no handler and no state —
+  the same glyph on every row, API key or OAuth — inherited
+  decoration that only cost the row width.

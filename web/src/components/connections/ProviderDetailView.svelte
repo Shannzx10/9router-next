@@ -4466,9 +4466,6 @@
                     </button>
                   </div>
 
-                  <!-- Lock icon -->
-                  <span class="material-symbols-outlined shrink-0 text-base text-text-muted">lock</span>
-
                   <!-- Title & badges -->
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
