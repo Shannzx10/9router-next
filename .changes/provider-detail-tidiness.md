@@ -79,6 +79,10 @@ changes:
   POST /api/models/sync and only clears stale Deprecated badges
   against the provider's live catalogue, a different job from
   Check Latest Models, which lists not-yet-added models.)
+- The Check Latest Models result box (new-models list, or the
+  up-to-date / error message) gets a dismiss (×) at its top right
+  that clears both the list and the message — same treatment as
+  the connection sweep summary.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

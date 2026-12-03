@@ -5385,9 +5385,24 @@
 
     {#if latestModels.length > 0 || latestError}
       <div class="w-full mt-2 rounded-lg border border-border bg-surface-2 p-3">
+        <div class="flex items-start justify-between gap-2">
+          {#if latestModels.length > 0}
+            <p class="text-xs text-text-muted">{latestModels.length} new model(s) not yet added:</p>
+          {:else}
+            <p class="text-xs text-text-muted">{latestError}</p>
+          {/if}
+          <button
+            type="button"
+            onclick={() => { latestModels = []; latestError = null }}
+            class="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
+            title="Dismiss result"
+            aria-label="Dismiss latest models result"
+          >
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        </div>
         {#if latestModels.length > 0}
-          <p class="text-xs text-text-muted mb-2">{latestModels.length} new model(s) not yet added:</p>
-          <div class="flex flex-col gap-1.5">
+          <div class="mt-2 flex flex-col gap-1.5">
             {#each latestModels as m (m.id)}
               <div class="flex items-center gap-2">
                 <code class="flex-1 min-w-0 break-all sm:truncate text-xs font-mono bg-sidebar px-1.5 py-1 rounded">{m.id}</code>
@@ -5402,8 +5417,6 @@
               </div>
             {/each}
           </div>
-        {:else}
-          <p class="text-xs text-text-muted">{latestError}</p>
         {/if}
       </div>
     {/if}
