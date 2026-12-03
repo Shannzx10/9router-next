@@ -7,7 +7,7 @@ since: 1.9.14
 
 # Advanced Features
 
-Four features in 9router-go came from other projects. Where that happened, the
+Four features in 9router-next came from other projects. Where that happened, the
 source is listed as a link at the end of each feature — you do not need to know
 where something came from to use it.
 
@@ -22,7 +22,7 @@ one this project already has.
 
 ## Persona — attach a system prompt to specific models
 
-**Since:** v1.9.15 · **Source:** [arewedaks/9router-go](https://github.com/arewedaks/9router-go)
+**Since:** v1.9.15 · **Source:** [arewedaks/9router-next](https://github.com/arewedaks/9router-next)
 
 ### What it does
 

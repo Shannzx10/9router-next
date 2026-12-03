@@ -11,7 +11,7 @@ Both projects share the same database and schema. What differs is the runtime.
 
 ## Comparison
 
-| | 9router-go | 9Router (upstream) |
+| | 9router-next | 9Router (upstream) |
 |---|---|---|
 | Runtime | Single Go binary | Node.js + Next.js |
 | Dashboard | Embedded Svelte 5 | React 19 |
@@ -53,7 +53,7 @@ since the last tag, so what you read there is current even between releases.
 
 ## Go-only features
 
-Some features exist only in 9router-go and do not collide with upstream:
+Some features exist only in 9router-next and do not collide with upstream:
 
 - Per-custom-provider limits (RPM/TPM/concurrency/quota/expiry)
 - Per-API-key rate limiting with a FIFO queue
@@ -66,8 +66,8 @@ Some features exist only in 9router-go and do not collide with upstream:
 
 ## Further reading
 
-- [`COMPARISON.md`](https://github.com/luqman-v1/9router-go/blob/main/COMPARISON.md)
-- [`PARITY-REMAINING.md`](https://github.com/luqman-v1/9router-go/blob/main/docs/PARITY-REMAINING.md)
+- [`COMPARISON.md`](https://github.com/Shannzx10/9router-next/blob/main/COMPARISON.md)
+- [`PARITY-REMAINING.md`](https://github.com/Shannzx10/9router-next/blob/main/docs/PARITY-REMAINING.md)
 - Upstream: [decolua/9router](https://github.com/decolua/9router)
 
 For the KeiRouter port specifically — what was taken, what was skipped, and what

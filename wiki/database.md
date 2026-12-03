@@ -8,7 +8,7 @@ since: 1.9.14
 # Database
 
 No conversion is needed to read an upstream 9Router SQLite database — point
-9router-go at it and it renders the same data. (Moving 9router-go's own data
+9router-next at it and it renders the same data. (Moving 9router-next's own data
 to PostgreSQL is different, and is covered below.)
 
 ## Engines
@@ -35,13 +35,13 @@ is the only thing the DSN decides — provider/model routing never inspects it.
 
 ## Sharing with 9Router
 
-Stop 9Router, run 9router-go, and log in with your existing password. Your
+Stop 9Router, run 9router-next, and log in with your existing password. Your
 provider connections, proxy pools, combos, API keys, model aliases, and usage
-history are all there — 9router-go's dashboard renders them because it *is* the
+history are all there — 9router-next's dashboard renders them because it *is* the
 same data.
 
 You **do not have to stop 9Router** if you want to keep the Node.js dashboard
-around. Run 9router-go on a different port against the same `DATA_DIR`:
+around. Run 9router-next on a different port against the same `DATA_DIR`:
 
 ```bash
 # 9Router on :20128 (Next.js)  ·  9router-go on :20130 (Go, same DB)
@@ -53,8 +53,8 @@ in the other. SQLite serialises the writes; the supported setup is one active
 writer, so avoid editing the same combo or settings entry in both at the same
 moment.
 
-**Running it the other way round** (9router-go first, then pointing 9Router at the
-same directory) works the same way. 9router-go will have added two columns to
+**Running it the other way round** (9router-next first, then pointing 9Router at the
+same directory) works the same way. 9router-next will have added two columns to
 `providerConnections` (`lastUsedAt`, `consecutiveUseCount`) and one extra table
 (`upstream_leases`). Upstream ignores both — its schema sync is additive and
 doesn't drop unknown columns.

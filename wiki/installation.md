@@ -11,12 +11,12 @@ since: 1.9.14
 
 ```bash
 # macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/luqman-v1/9router-go/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Shannzx10/9router-next/main/install.sh | bash
 ```
 
 ```powershell
 # Windows (PowerShell) — writes to %LOCALAPPDATA% + user PATH, no admin needed
-irm https://raw.githubusercontent.com/luqman-v1/9router-go/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Shannzx10/9router-next/main/install.ps1 | iex
 ```
 
 ## Defaults
@@ -122,7 +122,7 @@ install; Docker Hub tags them `exp` (`luqmenul/9router-go:exp`), never `latest`.
 optional LuCI page and a feed for `opkg upgrade`:
 
 ```sh
-echo "src/gz 9router-go https://luqman-v1.github.io/9router-go/openwrt/$(. /etc/openwrt_release && echo "$DISTRIB_ARCH")" \
+echo "src/gz 9router-go https://Shannzx10.github.io/9router-next/openwrt/$(. /etc/openwrt_release && echo "$DISTRIB_ARCH")" \
 	>> /etc/opkg/customfeeds.conf
 opkg update && opkg install 9router-go luci-app-9router-go
 ```
@@ -155,15 +155,15 @@ under **Services → 9router-go** — port, `host`, `data_dir`, `auto_update`,
 not `/tmp`: the SQLite database, the downloaded `cloudflared` binary and the
 runtime copy of the gateway all sit there. Full details — self-update versus
 `opkg upgrade`, the database backup helper, tunnels — in
-[docs/OPENWRT.md](https://github.com/luqman-v1/9router-go/blob/main/docs/OPENWRT.md).
+[docs/OPENWRT.md](https://github.com/Shannzx10/9router-next/blob/main/docs/OPENWRT.md).
 
 ## Building from source
 
 Prerequisites: Go 1.27 and Bun 1.x (the dashboard is embedded into the binary, so build web first).
 
 ```bash
-git clone https://github.com/luqman-v1/9router-go.git
-cd 9router-go
+git clone https://github.com/Shannzx10/9router-next.git
+cd 9router-next
 make web-build   # bun install --frozen-lockfile && bun run build
 make build       # embeds VERSION into the Go binary
 ```

@@ -143,5 +143,5 @@ limit.
 
 ## Further reading
 
-- [`ARCHITECTURE.md`](https://github.com/luqman-v1/9router-go/blob/main/ARCHITECTURE.md)
-- [`DATABASE.md`](https://github.com/luqman-v1/9router-go/blob/main/DATABASE.md)
+- [`ARCHITECTURE.md`](https://github.com/Shannzx10/9router-next/blob/main/ARCHITECTURE.md)
+- [`DATABASE.md`](https://github.com/Shannzx10/9router-next/blob/main/DATABASE.md)

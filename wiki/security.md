@@ -7,7 +7,7 @@ since: 1.9.14
 
 # Security
 
-9router-go holds provider credentials, client API keys, and the prompts that pass
+9router-next holds provider credentials, client API keys, and the prompts that pass
 through it. This page covers every control that protects them.
 
 ## Dashboard authentication
