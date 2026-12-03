@@ -470,6 +470,11 @@
   // asking to see disabled or unavailable ones.
   let toolbarRows = $derived<ModelRowView[]>(isCompatibleNode ? compatibleRowViews : registeredRows)
   let filteredRows = $derived(applyModelListFilter(toolbarRows, modelListFilter))
+  // The compatible list follows the registered grid's rule: a disabled row
+  // leaves the list and collects in the pills section below it, where a click
+  // re-enables it — there is no per-row eye toggle.
+  let compatibleListRows = $derived(filteredRows.filter((r) => !r.disabled))
+  let disabledCompatibleRows = $derived(compatibleRowViews.filter((r) => r.disabled))
   // The grid iterates in the toolbar's order — a Set would silently fall
   // back to registry order and the A–Z / Z–A pick would do nothing. The
   // grid keeps its own membership rule (visible = not disabled) unless the
@@ -536,19 +541,16 @@
   // Compatible nodes (upstream CompatibleModelsSection): rows = custom models
   // + legacy aliases, both keyed by the node row id; display = node prefix.
   let modelAliases = $state<Record<string, string>>({})
-  let isImportingCompatibleModels = $state(false)
   let isImportingLiveCatalogModels = $state(false)
   let compatibleTesting = $state<Record<string, boolean>>({})
   let compatibleTestResults = $state<Record<string, ModelTestStatus>>({})
   let compatibleTestErrors = $state<Record<string, string | null>>({})
   let compatibleTestLatency = $state<Record<string, number>>({})
   let compatibleTestAllRunning = $state(false)
-  let isRemovingCompatibleModels = $state(false)
-  let canImportCompatible = $derived(providerConnections.some((c) => c.isActive !== 0))
 
   // Staging panel for "Import from /models": the fetched catalog lives here,
-  // not in the active list, until the operator adds a chip. Both import
-  // buttons (compatible nodes and the live-catalog providers) share it.
+  // not in the active list, until the operator adds a chip. The live-catalog
+  // providers' import button opens it.
   let showImportPreview = $state(false)
   let isImportPreviewLoading = $state(false)
   let importPreviewModels = $state<ImportPreviewModel[]>([])
@@ -3135,71 +3137,10 @@
     }
   }
 
-  // Bulk removal for a node whose list came from an import. The single-row
-  // delete beside each model is the same operation repeated, so this only adds
-  // the one-request path; the rows it removes are exactly the ones the import
-  // wrote (custom models + the aliases pointing at them), never the catalog.
-  async function handleRemoveAllCompatibleModels() {
-    if (isRemovingCompatibleModels || compatibleTestAllRunning) return
-    const total = compatibleRows.length
-    if (total === 0) return
-    if (
-      !confirm(
-        `Remove all ${total} model(s) from ${displayAlias()}? Imported models and any aliases pointing at them are deleted. Models that ship with the build stay. This cannot be undone.`
-      )
-    )
-      return
-    isRemovingCompatibleModels = true
-    try {
-      const res = await api.deleteProviderModels(storageAlias)
-      compatibleTestResults = {}
-      compatibleTestErrors = {}
-      compatibleTestLatency = {}
-      await refreshCompatibleModels()
-      notifyCustomModelsChanged()
-      if (!res || res.count === 0) {
-        alert('Nothing was removed: this node has no imported models of its own.')
-      }
-    } catch (err) {
-      alert(`Remove failed: ${err instanceof Error ? err.message : String(err)}`)
-    } finally {
-      isRemovingCompatibleModels = false
-    }
-  }
-
-  // Each probe is a real completion that consumes account quota, so Test all
-  // runs at most 2 at once; a lower ceiling than the registry sweep's 6.
+  // Each probe is a real completion that consumes account quota, so the
+  // compatible batch probe runs at most 2 at once; a lower ceiling than the
+  // registry sweep's 6.
   const COMPATIBLE_TEST_CONCURRENCY = 2
-
-  // Bounded pool: see COMPATIBLE_TEST_CONCURRENCY above. Guarded the way
-  // runModelSweep is: a run that outlives its panel stops writing, because
-  // storageAlias may already belong to the next provider by then.
-  async function handleTestAllCompatibleModels() {
-    if (compatibleTestAllRunning) return
-    const pid = providerId
-    // A probe is a chat request, so only chat rows are probed: a TTS or video
-    // model answers one with an error, and reporting that as a dead model would
-    // be a false failure for a model that works on its own lane.
-    const ids = compatibleRows.filter((r) => isChatModel({ type: r.kind })).map((r) => r.id)
-    if (ids.length === 0) return
-    compatibleTestAllRunning = true
-    compatibleTestResults = {}
-    compatibleTestErrors = {}
-    compatibleTestLatency = {}
-    try {
-      let cursor = 0
-      const workers = Array.from({ length: Math.min(COMPATIBLE_TEST_CONCURRENCY, ids.length) }, async () => {
-        while (cursor < ids.length && pid === providerId) {
-          await handleTestCompatibleModel(ids[cursor++])
-        }
-      })
-      await Promise.allSettled(workers)
-    } finally {
-      if (pid === providerId) compatibleTestAllRunning = false
-    }
-  }
-
-  let compatibleTestSummary = $derived(formatCheckAllSummary(compatibleTestResults))
 
   function copyCompatibleModel(modelId: string) {
     const level = resolveThinkingSuffix(modelId)
@@ -3211,21 +3152,6 @@
   // Mirrors providers.IsFreeTierModel (internal/providers/registry_models.go).
   function isFreeTierModelId(id: string): boolean {
     return id.endsWith(':free') || id.endsWith('/free') || id.endsWith('-free')
-  }
-
-  // The old import-all wrote every /models row at once; the panel stages them
-  // instead, so the operator filters and picks. "Import free only" keeps its
-  // meaning as the same fetch pre-filtered to free-tier ids.
-  async function handleImportCompatibleModels(freeOnly = false) {
-    if (isImportingCompatibleModels) return
-    const active = providerConnections.find((c) => c.isActive !== 0)
-    if (!active) return
-    isImportingCompatibleModels = true
-    try {
-      await openImportPreview(freeOnly)
-    } finally {
-      isImportingCompatibleModels = false
-    }
   }
 
   // Port of upstream ConnectionRow's secondaryDisplayName: the email when the
@@ -4727,7 +4653,7 @@
           selection={currentSelection}
           busy={compatibleTestAllRunning}
           canDisable
-          canDelete={selectedRowsHaveCustom}
+          canDelete={false}
           onToggleAll={handleToolbarToggleAll}
           onTest={handleTestSelectedCompatibleModels}
           onDisable={handleDisableSelectedModels}
@@ -4739,7 +4665,7 @@
       {/if}
       {#if compatibleRows.length > 0}
         <div class="flex flex-col gap-3">
-          {#each filteredRows as row (row.id)}
+          {#each compatibleListRows as row (row.id)}
             {@const level = resolveThinkingSuffix(row.id)}
             {@const fullModelId = `${displayAlias()}/${row.id}${level ? `(${level})` : ''}`}
             {@const tStatus = compatibleTestResults[row.id]}
@@ -4750,8 +4676,7 @@
                 type="checkbox"
                 checked={selectedModelIds.has(row.id)}
                 onchange={() => toggleModelSelected(row.id)}
-                disabled={row.disabled}
-                class="mt-1.5 size-3.5 shrink-0 accent-brand-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                class="mt-1.5 size-3.5 shrink-0 cursor-pointer accent-brand-500"
                 aria-label="Select {row.id}"
               />
               <span
@@ -4824,31 +4749,7 @@
                   {#if tStatus && compatibleTestLatency[row.id] !== undefined}
                     <span class="text-xs text-text-muted font-mono">{compatibleTestLatency[row.id]} ms</span>
                   {/if}
-                  <!-- Enable/disable this one row. A disabled row stops being
-                       published by /v1/models and disappears from the pickers,
-                       which is the difference between this and Delete: the row
-                       stays here, reversible, and the import that wrote it is
-                       left alone. -->
-                  <div class="relative group/btn">
-                    <button
-                      type="button"
-                      onclick={() => (row.disabled ? handleEnableModel(row.id) : handleDisableModel(row.id))}
-                      class="p-0.5 rounded text-text-muted transition-colors hover:text-primary cursor-pointer {row.disabled ? 'text-amber-500' : ''}"
-                      title={row.disabled ? 'Enable this model — it returns to /v1/models and the pickers' : 'Disable this model — it stops appearing in /v1/models and the pickers'}
-                    >
-                      <span class="material-symbols-outlined text-sm">{row.disabled ? 'visibility_off' : 'visibility'}</span>
-                    </button>
-                    <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                      {row.disabled ? 'Disabled — enable' : 'Disable'}
-                    </span>
-                  </div>
                 </div>
-                {#if row.disabled}
-                  <div class="mt-2 flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1.5 rounded-md border border-amber-500/20">
-                    <span class="material-symbols-outlined text-sm shrink-0 mt-0.5">visibility_off</span>
-                    <span class="font-medium leading-relaxed">Disabled — hidden from <code class="font-mono">/v1/models</code> and every model picker. The row stays here so you can enable it again.</span>
-                  </div>
-                {/if}
                 {#if tError}
                   <div class="mt-2 flex items-start gap-1.5 text-xs text-red-500 bg-red-500/10 px-2.5 py-1.5 rounded-md border border-red-500/20">
                     <span class="material-symbols-outlined text-sm shrink-0 mt-0.5">error</span>
@@ -4868,13 +4769,30 @@
           {/each}
         </div>
       {/if}
-      <!-- Actions: the same footer row as the registered branch. Adding goes
-           through the shared Add Model dialog (its paste-a-list covers the old
-           inline field); Check Latest and Sync read the node's own /v1/models
-           through an active connection, exactly like a registered provider.
-           Import and Test all stay because a node has no registry catalog to
-           fall back on, and Remove all is the only way to clear disabled rows
-           the batch bar cannot select. -->
+      <!-- Disabled models: the registered branch's pills section, same rule —
+           a disabled model leaves the list and waits here; a click re-enables. -->
+      {#if disabledCompatibleRows.length > 0}
+        <div class="w-full">
+          <p class="mb-2 text-xs text-text-muted">Disabled models ({disabledCompatibleRows.length}):</p>
+          <div class="flex flex-wrap gap-2">
+            {#each disabledCompatibleRows as row (row.id)}
+              <button
+                type="button"
+                onclick={() => handleEnableModel(row.id)}
+                class="flex cursor-pointer items-center gap-1 rounded-lg border border-black/10 px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary dark:border-white/10"
+              >
+                <span class="material-symbols-outlined text-[13px]">add</span>
+                {row.id.split('/').pop()}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      <!-- Actions: exactly the registered branch's footer — Add Model through
+           the shared dialog, Check Latest and Sync reading the node's own
+           /v1/models through an active connection. No import, test-all or
+           remove-all duplicates: Check Latest covers fetching, and the batch
+           bar covers testing and disabling a selection. -->
       <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -4886,40 +4804,6 @@
         >
           <span class="material-symbols-outlined text-sm">add</span>
           Add Model
-        </button>
-        <button
-          type="button"
-          onclick={() => handleImportCompatibleModels(false)}
-          disabled={!canImportCompatible || isImportingCompatibleModels}
-          title="Fetch this endpoint's /models into a preview panel; add models one by one from there"
-          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-sm {isImportingCompatibleModels ? 'animate-spin' : ''}">
-            {isImportingCompatibleModels ? 'progress_activity' : 'download'}
-          </span>
-          {isImportingCompatibleModels ? 'Fetching...' : 'Import from /models'}
-        </button>
-        <button
-          type="button"
-          onclick={() => handleImportCompatibleModels(true)}
-          disabled={!canImportCompatible || isImportingCompatibleModels}
-          title="Same fetch as Import, but the preview panel only lists the provider's free-tier ids"
-          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-sm">savings</span>
-          Import free only
-        </button>
-        <button
-          type="button"
-          onclick={handleTestAllCompatibleModels}
-          disabled={compatibleRows.length === 0 || compatibleTestAllRunning}
-          title="Test all sends a real completion per model and consumes account quota"
-          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-sm {compatibleTestAllRunning ? 'animate-spin' : ''}">
-            {compatibleTestAllRunning ? 'progress_activity' : 'science'}
-          </span>
-          {compatibleTestAllRunning ? `Testing ${compatibleTestSummary.total}/${compatibleRows.length}...` : 'Test all models'}
         </button>
         {#if canListLiveModels && providerConnections.some((c) => c.isActive !== 0)}
           <button
@@ -4947,18 +4831,6 @@
             {isSyncingModels ? 'Syncing...' : 'Sync Models'}
           </button>
         {/if}
-        <button
-          type="button"
-          onclick={handleRemoveAllCompatibleModels}
-          disabled={compatibleRows.length === 0 || isRemovingCompatibleModels || compatibleTestAllRunning}
-          title="Remove all deletes this node's imported models and the aliases pointing at them; models that ship with the build stay"
-          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-sm {isRemovingCompatibleModels ? 'animate-spin' : ''}">
-            {isRemovingCompatibleModels ? 'progress_activity' : 'delete_sweep'}
-          </span>
-          {isRemovingCompatibleModels ? 'Removing...' : 'Remove all models'}
-        </button>
       </div>
       {#if latestModels.length > 0 || latestError}
         <div class="w-full rounded-lg border border-border bg-surface-2 p-3">

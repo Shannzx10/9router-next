@@ -140,6 +140,16 @@ changes:
   takes the registered rows' muted styling, and Check Latest's
   known set now includes non-chat custom models so an imported
   TTS/video row is not offered as new.
+- The unification is then taken all the way, at the operator's
+  word that duplicated actions are worse than fewer ones: Import
+  from /models and Import free only are removed (Check Latest
+  covers the fetch), Test all models and Remove all models are
+  removed (Select all + Test/Disable selected cover them), the
+  batch bar's Delete selected is hidden on this branch, the
+  per-row eye toggle is removed, and disabled models leave the
+  list into a "Disabled models (n)" pills section under it —
+  exactly the registered branch's arrangement. The dead handlers
+  and state went with their buttons.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they
