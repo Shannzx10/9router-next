@@ -7,6 +7,7 @@
   // colour instead of a 404 plus an empty box.
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import { getProviderGlyph } from './types'
+  import { isProviderCatalogLoaded, loadProviderCatalog } from '../../lib/providers'
 
   interface Props {
     id?: string | null
@@ -17,7 +18,23 @@
 
   let { id, apiType, size = 'sm', class: klass = '' }: Props = $props()
 
-  const glyph = $derived(getProviderGlyph(id))
+  // The glyph resolves through the shared catalog, filled in place by an
+  // async fetch; read the settled flag so a direct page load does not
+  // freeze the label on the pre-catalog fallback (see ProviderArtwork).
+  let catalogReady = $state(isProviderCatalogLoaded())
+
+  $effect(() => {
+    if (catalogReady) return
+    loadProviderCatalog().then(
+      () => (catalogReady = true),
+      () => (catalogReady = true)
+    )
+  })
+
+  const glyph = $derived.by(() => {
+    void catalogReady
+    return getProviderGlyph(id)
+  })
 
   const box = $derived(
     size === 'lg' ? 'w-10 h-10' : size === 'md' ? 'w-8 h-8' : 'w-6 h-6'

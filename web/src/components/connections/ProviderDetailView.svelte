@@ -1375,8 +1375,13 @@
       proxyPools = poolsData
       modelCaps = capsMerged
 
-      // Suggested free models from the provider's public catalog (if configured in upstream registry).
-      const fetcher = selectedCatalogItem?.modelsFetcher
+      // Suggested free models from the provider's public catalog (if
+      // configured in upstream registry). Read the catalog directly:
+      // loadData has already awaited the shared load above, while
+      // selectedCatalogItem additionally waits on the catalogReady
+      // flag's flip, whose ordering against this continuation is an
+      // accident of effect declaration order.
+      const fetcher = PROVIDER_CATALOG.find((p) => p.id === pid)?.modelsFetcher
       if (fetcher?.url && fetcher?.type) {
         fetchSuggestedModels(fetcher).then((list) => {
           suggestedModels = list
@@ -1398,14 +1403,10 @@
         freeProxyPoolId = strategy.proxyPoolId || 'none'
         freeRotateStrategy = (strategy.rotateStrategy as 'none' | 'round-robin' | 'random') || 'none'
       }
-      // Fetch quota info for each connection
-      for (const c of providerConnections) {
-        api.getConnectionUsage(c.id).then((usage) => {
-          if (usage && !usage.error) {
-            connectionQuotas[c.id] = usage
-          }
-        }).catch(() => {})
-      }
+      // Connection quotas are fetched by the effect below, keyed on the
+      // connections themselves: this loop used to live here, where on a
+      // direct page load providerConnections was still the empty prop
+      // and no quota was ever fetched for the session.
       if (isFreebuff) {
         loadFreebuffSession()
       }
@@ -1567,6 +1568,28 @@
         }
         loadData()
       })
+    }
+  })
+
+  // Fetch quota info for each connection, keyed on the connections
+  // themselves rather than on loadData: the prop starts empty on a
+  // direct page load and fills when the parent's fetch lands, and a
+  // connection added later should get its quota too. The set keeps it
+  // to one request per connection per page session, as the old
+  // loadData loop did for the connections it could see.
+  const quotaRequestedFor = new Set<string>()
+  $effect(() => {
+    for (const c of providerConnections) {
+      if (quotaRequestedFor.has(c.id)) continue
+      quotaRequestedFor.add(c.id)
+      api
+        .getConnectionUsage(c.id)
+        .then((usage) => {
+          if (usage && !usage.error) {
+            connectionQuotas[c.id] = usage
+          }
+        })
+        .catch(() => {})
     }
   })
 

@@ -6,7 +6,7 @@
   import Button from '../../lib/ui/Button.svelte'
   import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
-  import { PROVIDER_CATALOG } from '../../lib/providers'
+  import { PROVIDER_CATALOG, isProviderCatalogLoaded, loadProviderCatalog } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
 
   interface Props {
@@ -52,8 +52,27 @@
   const selectCls =
     'w-full px-3 py-2 pr-10 text-sm text-text-main bg-background border border-border rounded-lg appearance-none focus:outline-none focus:border-primary transition-colors cursor-pointer'
 
+  // The modal stays mounted while closed, so on a direct page load this
+  // derived used to evaluate against the still-empty catalog array and
+  // freeze: the provider's auth type, website, regions and AWS form
+  // stayed unset for the whole session. Read the settled flag so the
+  // item resolves once the shared catalog load lands (same pattern as
+  // the provider pages).
+  let catalogReady = $state(isProviderCatalogLoaded())
+
+  $effect(() => {
+    if (catalogReady) return
+    loadProviderCatalog().then(
+      () => (catalogReady = true),
+      () => (catalogReady = true)
+    )
+  })
+
   // Provider-specific branches (upstream AddApiKeyModal).
-  let catalogItem = $derived(PROVIDER_CATALOG.find((p) => p.id === providerId))
+  let catalogItem = $derived.by(() => {
+    void catalogReady
+    return PROVIDER_CATALOG.find((p) => p.id === providerId)
+  })
   let providerAuthType = $derived(catalogItem?.authType || '')
   let providerAuthHint = $derived(catalogItem?.authHint || '')
   let providerWebsite = $derived(catalogItem?.website || '')
