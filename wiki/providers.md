@@ -30,9 +30,14 @@ Kartu provider tidak pernah menampilkan teks error mentah. Baris statusnya berup
 - **Pencarian** menyaring berdasarkan nama di semua seksi.
 - **Chip status** menyaring satu halaman penuh: All / Connected / Error / Disabled / Not Connected.
 - **Header total** — Providers / Connections / Errors dihitung dari semua data, bukan dari hasil saringan.
-- **Test All** per seksi menguji koneksi-koneksi di seksi itu.
 - **Sakelar di kartu** mengaktifkan/menonaktifkan **semua** koneksi provider itu sekaligus; kartu meredup saat nonaktif.
 - Kartu seksi bisa **dilipat** lewat chevron di headernya — yang tersisa hanya ikon, judul, jumlah, dan deskripsi.
+
+## Halaman detail provider
+
+- **Connections** — koneksi dikelompokkan ke tab **Active / Error / Banned**; koneksi yang kuotanya habis masuk tab Error. Barisnya ringkas: badge status dan cooldown berdampingan, nomor prioritas di sebelah nama, dan aktif/nonaktif serta penugasan proxy ada di menu (•••) baris itu. Menu (•••) di header kartu berisi uji koneksi satu per satu, Round Robin, custom headers, dan Apply Proxy; Select All dan uji massal hanya berlaku untuk tab yang sedang dibuka.
+- **Models** — satu kartu yang sama untuk semua provider, termasuk node custom: tile seragam, panel Filters dengan filter kemampuan (Thinking, Vision, Web search, Free tier, Jailbreak) di dalam dropdown urutan, dan tombol × pada node menonaktifkan model ke seksi *Disabled models* (bukan menghapus — hapus permanen lewat *Delete selected*).
+- **Kemampuan model: Auto atau Manual** — di Edit Model dan editor capabilities, setiap kemampuan (Vision, Reasoning, Jailbreak, …) bisa *Auto* mengikuti deteksi, atau dipin *On/Off* secara manual; pin manual selalu menang atas deteksi.
 
 ## Menyambungkan provider
 
