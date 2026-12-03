@@ -2,98 +2,62 @@
 title: Dashboard
 order: 5
 section: Using the Gateway
-since: 1.9.14
+since: 1.0.0
 ---
 
 # Dashboard
 
-The dashboard is native Svelte 5, embedded in the binary — no separate Node.js
-process at runtime. Every page below is a real sidebar entry.
+Dashboard 9router-next adalah aplikasi Svelte 5 yang tertanam di dalam binary — tidak ada proses Node.js terpisah saat runtime. Di versi 1.0 tampilannya ditulis ulang: tata letak dan susunannya sendiri, bukan sekadar ganti warna.
 
-## Sidebar entries
+## Header
 
-| Entry | What it does |
+Bar atas tidak lagi memuat ikon dan judul halaman. Isinya sekarang:
+
+- **Breadcrumb Providers** — muncul saat kamu membuka detail provider, sebagai navigasi kembali.
+- **Tombol pencarian bulat** — membuka command palette (lihat [Pencarian, bookmark & recent](#pencarian-bookmark--recent)).
+- **Lonceng notifikasi** — mengumpulkan peringatan yang butuh tindakan, dengan badge hitungan. Peringatan keamanan dari halaman Endpoint (login belum diwajibkan, API key belum diwajibkan padahal gateway terekspos) muncul di sini beserta tombol aksinya.
+- **Menu akun** — Donate, Change Log, Logout.
+
+## Halaman-halaman
+
+| Halaman | Fungsi |
 |---|---|
-| Endpoint & Key | Where to point your CLI tool, and the API keys it uses |
-| Providers | Connect providers, browse models, manage custom nodes |
-| Combo & Vision Adapter | Fallback chains, round-robin, sticky, fusion, capacity |
-| Usage | Live usage, history, per-request breakdown |
-| Quota Tracker | Per-provider quota and reset schedules |
-| Token Saver | RTK, Caveman, Ponytail, ADHD, and the test benches |
-| CLI Tools | Which installed CLI tools the gateway has written config for |
-| Media Providers | Accordion: Embedding, Text to Image, Text to Speech, Speech to Text, Video, System One, Web Fetch & Search |
-| Proxy Pools | Bind a proxy to each API key connection |
-| Skills | Operator skill blocks per scope |
-| Security | Credential vault, guardrails, audit trail |
-| Persona | Agent prompt presets, per-model binding |
-| Plans | Reusable policy templates |
-| Console Log | Live log with level filters and search |
-| Settings | Profile, display, savers, branding, sidebar layout |
+| Endpoint | Kartu koneksi Local / Tunnel / Tailscale, endpoint API publik, dan API Keys |
+| Providers | Sambungkan provider, telusuri model, kelola node custom |
+| Combos | Rantai fallback, round-robin, sticky, fusion, capacity |
+| Playground | Ruang chat untuk mencoba model lewat dispatch gateway sendiri |
+| Usage | Pemakaian live, riwayat, rincian per request |
+| Quota Tracker | Kuota per provider dan jadwal resetnya |
+| Token Saver | RTK, Caveman, Ponytail, ADHD, dan bench pengujiannya |
+| CLI Tools | Tool CLI terpasang yang konfigurasinya sudah ditulis gateway |
+| Media Providers | Embedding, Text to Image, Text to Speech, Speech to Text, Video, Web Fetch & Search |
+| Proxy Pools | Ikat proxy ke tiap koneksi API key |
+| Skills | Blok skill operator per scope |
+| Security | Vault kredensial, guardrail, jejak audit |
+| Persona | Preset prompt agen, terikat per model |
+| Plans | Template kebijakan yang bisa dipakai ulang |
+| Console Log | Log live dengan filter level dan pencarian |
+| Settings | Profil, tampilan, penghemat, branding, tata letak sidebar |
 
-## Usage views
+## Yang baru di 1.0
 
-The Usage page switches between several views of the same ledger
-(`web/src/components/analytics/UsageDashboard.svelte`):
+- **Endpoint** — API Keys dan API Endpoint berbentuk kartu (radius 10px). Empat kotak statistik terpisah — **Active, Requests, Paused, Unused** — menyaring dan mengurutkan daftar kunci; membuka satu kunci menampilkan panel detail lengkapnya (limit, budget, akses model, aktivitas). Membuat dan mengedit kunci memakai satu formulir kebijakan penuh yang sama.
+- **Playground** — ruang chat dua panel: rel *Session setup* (model, scope API key, tampilan balasan) dan panggung percakapan. Model dipilih lewat modal pemilih yang sama seperti di Combos; starter prompt hanya mengisi composer, tidak langsung mengirim.
+- **Providers** — header berisi total Providers / Connections / Errors, filter status berbentuk chip, dan kartu seksi yang bisa dilipat. Status provider ditampilkan sebagai titik + hitungan (● error · ● connected); teks error mentah hanya ada di halaman detail.
+- **Loader ribbon** — animasi pita baru menggantikan layar "connecting" lama dan spinner di modal changelog.
 
-| View | Component |
-|---|---|
-| Summary KPIs | `SummaryKpiCards.svelte` |
-| Chart | `UsageChart.svelte` |
-| Breakdown table | `UsageBreakdownTable.svelte` |
-| Provider topology | `ProviderTopologyCard.svelte` |
-| Activity heatmap | `ActivityHeatmap.svelte` |
-| Combo flow | `ComboFlowCard.svelte` |
-| Node health | `NodeHealthTable.svelte` |
-| Request details | `RequestDetailsTab.svelte` |
+## Tema
 
-## Sidebar layout is yours
+**Settings → Display → Theme** memilih keluarga tema: **Material You** (bawaan), **Classic**, **Night Owl**, atau **Sakura**. Setiap keluarga adalah satu tampilan gelap yang utuh — tidak ada toggle light/dark terpisah. Pilihan langsung diterapkan dan disimpan per browser.
 
-The sidebar is not fixed. Three controls, all in Settings:
+## Pencarian, bookmark & recent
 
-- **Per-entry visibility** — show or hide any row without touching code
-  (`web/src/lib/navVisibility.svelte.ts`). Settings itself can never be hidden.
-- **Arrangement** — reorder rows inside their container, up/down or drag-and-drop
-  (`web/src/lib/orderList.ts`). A drop on a row from another container is
-  refused rather than silently misplaced.
-- **Presets** — one click fills the hide list:
+Command palette membuka lewat tombol pencarian di header. Ketik untuk mencari halaman, lalu Enter atau tombol Search untuk menjalankan pencarian bertahapnya. **Bintang** pada hasil pencarian mem-bookmark halaman itu. Saat kolom kosong, palette menampilkan **Recent** (5 halaman terakhir yang kamu kunjungi) dan **Bookmarks** (maksimal 5).
 
-| Preset | Hides |
-|---|---|
-| `default` | Plans, Persona |
-| `advanced` | nothing |
-| `simple` | media surfaces, CLI Tools, Skills, Console Log, Plans |
-| `super-lite` | everything except Endpoint & Key, Providers, Combos, Usage, Settings, Security |
+## Sidebar bisa diatur
 
-A preset writes the hide list only. The arrangement stays where you put it,
-because "what is on the sidebar" and "in which order" are different questions.
+Sidebar tidak terkunci. Tiga kontrol, semuanya di Settings:
 
-## Quota and model health
-
-- **Quota table** (`components/quota/QuotaTable.svelte`) shows per-provider
-  remaining quota, with Codex reset credits and GLM reset cards where the
-  provider has them.
-- **Auto-ping schedule** (`components/quota/AutoPingScheduleModal.svelte`) sets
-  a background schedule that pings a provider through the real dispatch path, so
-  OAuth refreshes and quota stays current without traffic.
-- **Model health** (`components/settings/ModelHealthPanel.svelte`) shows what the
-  automatic health loop found, and lets you re-enable a model it disabled.
-
-## Compression and cache analytics
-
-Two pages read the same ledger:
-
-- **Compression Analytics** (`CompressionAnalyticsView.svelte`) — tokens saved,
-  savings ratio, mode breakdown (`rtk`, `caveman`, `adhd`, `ponytail`, `stacked`).
-- **Cache Analytics** (`CacheAnalyticsView.svelte`) — semantic cache hit rate and
-  the entries behind it.
-
-## Appearance
-
-Light and dark themes follow `prefers-color-scheme`, with the same terracotta
-palette as this site. Both deliberately share one palette so a visitor who opens
-the docs and then the dashboard sees one product, not two tools.
-
-## Screenshots
-
-Every screenshot is taken **after** a change is applied (`*-after*`), never
-before. See the [Screenshots](screenshots.html) page for the full gallery.
+- **Visibilitas per entri** — tampilkan atau sembunyikan baris mana pun tanpa menyentuh kode. Settings sendiri tidak bisa disembunyikan.
+- **Susunan** — urutkan ulang baris di dalam wadahnya, naik/turun atau drag-and-drop.
+- **Preset** — satu klik mengisi daftar sembunyi untuk tampilan ringkas.

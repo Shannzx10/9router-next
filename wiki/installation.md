@@ -2,185 +2,65 @@
 title: Installation
 order: 2
 section: Getting Started
-since: 1.9.14
+since: 1.0.0
 ---
 
 # Installation
 
-## One line
+9router-next dibangun dari source menjadi **satu binary Go**. Dashboard dikompilasi lebih dulu lalu ditanam ke dalam binary, jadi yang kamu butuhkan hanya Go dan Bun saat build — setelah itu tidak ada runtime apa pun.
 
-```bash
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/Shannzx10/9router-next/main/install.sh | bash
-```
-
-```powershell
-# Windows (PowerShell) — writes to %LOCALAPPDATA% + user PATH, no admin needed
-irm https://raw.githubusercontent.com/Shannzx10/9router-next/main/install.ps1 | iex
-```
-
-## Defaults
-
-No flags required:
-
-| | Default |
-|---|---|
-| Port | `20130` |
-| Data | `~/.9router` (`%APPDATA%/9router` on Windows) |
-| Dashboard | `http://localhost:20130` |
-| Initial password | `123456` (localhost only) |
-
-## Running
-
-```bash
-9router-go              # run in the foreground
-curl http://localhost:20130/health
-./9router-go version
-```
-
-## Release assets
-
-Every release publishes one binary per target, plus the checksums:
-
-| Asset | Platform |
-|---|---|
-| `9router-go-linux-amd64` | Linux x86-64 |
-| `9router-go-linux-amd64-noavx` | Linux x86-64, baseline CPU (no AVX) |
-| `9router-go-linux-arm64` | Linux ARM64 |
-| `9router-go-darwin-amd64` | macOS Intel |
-| `9router-go-darwin-arm64` | macOS Apple silicon |
-| `9router-go-windows-amd64.exe` | Windows x86-64 |
-| `9router-go-tray-windows-amd64.exe` | Windows tray companion |
-| `9router-go-android-arm64` | Android ARM64 — the gateway the Android app replaces in place, verified against `SHA256SUMS.txt` |
-| `SHA256SUMS.txt` | Checksums for every asset above |
-
-The Android asset is not an APK: the Android app downloads it, verifies it,
-writes it to `<DATA_DIR>/bin/lib9router.so`, and the next gateway start runs
-it — the app updates its gateway without installing a new APK.
-
-Override only when you need something different (`PORT`, `DATA_DIR`/`DB_PATH` — there are no `--port` flags):
-
-```bash
-PORT=20129 ./9router-go
-DATA_DIR=/srv/9router ./9router-go
-DB_PATH=/srv/9router/data.sqlite ./9router-go
-HOST=127.0.0.1 ./9router-go
-```
-
-## Background mode
-
-```bash
-9router-go start          # same as: 9router-go --background   (or -d)
-9router-go status         # pid, dashboard, log
-9router-go restart
-9router-go logs -n 100
-9router-go stop
-```
-
-The detached process records itself in `DATA_DIR/run/gateway.pid` and writes its
-output to `DATA_DIR/run/gateway.log`. A second `start` while one is running
-refuses instead of fighting over the port.
-
-> Windows stops the process with `TerminateProcess` instead of `SIGTERM`, so
-> `stop` skips the graceful drain; use the dashboard's Shutdown button or
-> `9router-go restart` when you want in-flight streams to finish first.
-
-## Start on boot
-
-```bash
-9router-go service install     # systemd user unit, launchd agent, OpenRC/runit service, cron @reboot, or Windows logon task
-9router-go service status
-9router-go service start
-9router-go service restart
-9router-go service stop
-9router-go service uninstall
-```
-
-`install` picks the native backend for the host. systemd, launchd, and cron all
-install into the **user** scope and need no root; runit's `~/service` path too.
-Two exceptions: OpenRC is a system service and needs root (run with `sudo`, or
-pick `--backend cron`), and on Windows install registers a scheduled task via
-`schtasks`, which requires an Administrator console. Force a backend with
-`--backend systemd|launchd|openrc|runit|cron`.
-
-## Docker
-
-```bash
-docker run -d --name 9router-go --restart unless-stopped \
-  -p 20130:20130 -v "$HOME/.9router:/data" \
-  -e PORT=20130 -e DATA_DIR=/data \
-  -e INITIAL_PASSWORD=your-secure-password \
-  luqmenul/9router-go:latest
-```
-
-Experimental builds are marked **Pre-release** and never offered to a normal
-install; Docker Hub tags them `exp` (`luqmenul/9router-go:exp`), never `latest`.
-
-## OpenWrt
-
-`9router-go` ships as an `opkg` package for **OpenWrt 18.06 and later**, with an
-optional LuCI page and a feed for `opkg upgrade`:
-
-```sh
-echo "src/gz 9router-go https://Shannzx10.github.io/9router-next/openwrt/$(. /etc/openwrt_release && echo "$DISTRIB_ARCH")" \
-	>> /etc/opkg/customfeeds.conf
-opkg update && opkg install 9router-go luci-app-9router-go
-```
-
-Built per `DISTRIB_ARCH`, the names 18.06 and later actually report: `x86_64`,
-`i386_pentium4`, `aarch64_generic`, `aarch64_cortex-a53`,
-`aarch64_cortex-a72`, `arm_cortex-a7_neon-vfpv4`, `arm_cortex-a15_neon-vfpv4`,
-`arm_cortex-a9_vfpv3`. **32-bit MIPS is not supported** (ramips
-`mipsel_24kc`, ath79 `mips_24kc`, lantiq): the blocker is the pure-Go SQLite
-driver, which has no mips port, so those routers have no install path at all —
-package or otherwise.
-
-The LuCI page is a Lua app on the 18.06 baseline; on 21.02 and later it needs
-the compatibility shim:
-
-```sh
-opkg install luci-compat
-```
-
-The package is configured in UCI (`/etc/config/9router-go`) or on the LuCI page
-under **Services → 9router-go** — port, `host`, `data_dir`, `auto_update`,
-`jwt_secret`, and two settings that only exist on this platform:
-
-| Option | Effect |
-|---|---|
-| `healthcheck`, `healthcheck_threshold`, `healthcheck_timeout` | A once-a-minute `/health` probe (installed as a cron job, on by default) that restarts the gateway after N consecutive failures — the wedged-listener case procd respawn does not catch. `0` disables it. |
-| `open_lan` | Opens an idempotent `uci-firewall` rule so the dashboard is reachable from the LAN when `host` binds every address. `0` (the default) leaves LAN access closed; operators open it deliberately. |
-
-`data_dir` must live on writable storage that survives a sysupgrade (`/opt`),
-not `/tmp`: the SQLite database, the downloaded `cloudflared` binary and the
-runtime copy of the gateway all sit there. Full details — self-update versus
-`opkg upgrade`, the database backup helper, tunnels — in
-[docs/OPENWRT.md](https://github.com/Shannzx10/9router-next/blob/main/docs/OPENWRT.md).
-
-## Building from source
-
-Prerequisites: Go 1.27 and Bun 1.x (the dashboard is embedded into the binary, so build web first).
+## Build
 
 ```bash
 git clone https://github.com/Shannzx10/9router-next.git
 cd 9router-next
 make web-build   # bun install --frozen-lockfile && bun run build
-make build       # embeds VERSION into the Go binary
+make build       # menanam VERSION ke binary
 ```
 
-## First login
+Syarat: **Go 1.27** dan **Bun 1.x**. Binary hasil build bernama `9router-go` dan murni Go tanpa cgo, jadi bisa di-cross-compile untuk semua target di `Makefile` (`make cross`).
 
-- **Localhost (`localhost` / `127.0.0.1`)**: the initial compatibility password is
-  `123456`. Once logged in, change it in **Settings → Profile**.
-- **Remote / VPS / Docker / LAN**: for security (preventing public takeover of
-  fresh installs with known defaults), remote access blocks the default `123456`
-  password. Either:
-  1. Set `INITIAL_PASSWORD` on launch (recommended):
-     ```bash
-     INITIAL_PASSWORD="your-secure-password" ./9router-go
-     ```
-  2. Or access via SSH port-forwarding first:
-     ```bash
-     ssh -L 20130:127.0.0.1:20130 user@remote-host
-     # open http://localhost:20130, log in with 123456, then change the password
-     ```
+## Menjalankan
+
+```bash
+./9router-go
+# Dashboard: http://localhost:20130
+```
+
+Bawaan: port `20130`, data di `~/.9router`. Timpa hanya yang perlu — tidak ada flag `--port`:
+
+```bash
+PORT=20129 ./9router-go                        # port lain
+DATA_DIR=/srv/9router ./9router-go             # folder data lain
+DB_PATH=/srv/9router/data.sqlite ./9router-go  # file SQLite eksplisit
+HOST=127.0.0.1 ./9router-go                    # hanya localhost (di belakang reverse proxy)
+```
+
+## Background & autostart
+
+```bash
+9router-go start            # lepas ke background
+9router-go status           # pid, alamat dashboard, lokasi log
+9router-go restart          # ganti daemon yang berjalan
+9router-go logs -n 100      # ekor log background
+9router-go doctor           # diagnosa gateway yang tidak merespons
+9router-go stop             # berhenti
+
+9router-go service install    # autostart: systemd (user), launchd, OpenRC/runit,
+                              # cron @reboot, atau Windows logon task
+9router-go service status
+9router-go service uninstall
+```
+
+Proses background mencatat dirinya di `DATA_DIR/run/gateway.pid` dan menulis log ke `DATA_DIR/run/gateway.log`. Menjalankan `start` kedua saat satu daemon hidup akan ditolak, bukan berebut port.
+
+## Login pertama
+
+- **Localhost**: password bawaan `123456`, segera ganti di **Settings → Profile**.
+- **Remote / VPS / LAN**: password bawaan sengaja **diblokir** dari jaringan luar. Pilih salah satu:
+  - Jalankan pertama kali dengan `INITIAL_PASSWORD="password-kamu"`, atau
+  - Masuk lewat tunnel SSH dulu: `ssh -L 20130:127.0.0.1:20130 user@host`, lalu login sebagai localhost.
+
+## OpenWrt
+
+Binary yang sama berjalan di router: 9router-next mendukung OpenWrt 18.06+ termasuk halaman LuCI. Detail pemasangan paket dan backup database ada di [`docs/OPENWRT.md`](https://github.com/Shannzx10/9router-next/blob/main/docs/OPENWRT.md) di repo. Target 32-bit MIPS tidak didukung (driver SQLite murni Go tidak punya port mips); x86_64, i386, arm64, dan armv7 didukung.

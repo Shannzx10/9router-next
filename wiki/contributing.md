@@ -2,49 +2,36 @@
 title: Contributing
 order: 20
 section: Contributing
-since: 1.9.14
+since: 1.0.0
 ---
 
 # Contributing
 
-Issues and pull requests use templates, so pick the right one rather than opening
-a blank report:
+Kontribusi diterima — issue dan pull request di [repo GitHub](https://github.com/Shannzx10/9router-next). Pilih template issue yang sesuai (bug report, feature request, pertanyaan) daripada laporan kosong.
 
-- **Bug report** — something behaves incorrectly. Include a reproduction,
-  `9router-go version`, OS, and the log excerpt around the failure.
-- **Feature request** — the problem you cannot solve today, the surface it
-  touches, and whether upstream already has it.
-- **Upstream parity** — a behaviour `decolua/9router` has that this gateway does
-  not; link the upstream commit or PR.
-- **Question** — configuration and usage help.
+## Sebelum menulis kode
 
-## Checks CI runs
+Baca [`AGENTS.md`](https://github.com/Shannzx10/9router-next/blob/main/AGENTS.md) di repo. Dua disiplin yang ditegakkan saat review:
+
+- **Isolasi provider** — provider tidak pernah dicampur, di-alias silang, atau dibajak satu sama lain; routing diputuskan dari katalog dan alias eksplisit.
+- **Konvensi Go & Svelte** — Go idiomatik (streaming, tanpa transliterasi JS), dashboard Svelte 5 runes dengan token desain dari `web/src/index.css`.
+
+## Pemeriksaan yang dijalankan CI
 
 ```bash
 go vet ./...
 go test -count=1 ./...
-make test-integration
-cd web && bun test
-make vet-svelte
+make test-integration          # suite integrasi dengan tag `integration`
+cd web && bun test             # tes frontend
+make vet-svelte                # svelte-check dengan ratchet — error baru = gagal
 ```
 
-## Before writing code
+Perubahan dashboard wajib menjalankan `svelte-check` dan melaporkan berat bundle (`bun run build`, lalu `du -sh dist`) — dashboard tertanam di binary dan disajikan ke ponsel, jadi beratnya adalah kriteria review.
 
-Read [`AGENTS.md`](https://github.com/Shannzx10/9router-next/blob/main/AGENTS.md).
-Provider isolation and the Go/Svelte conventions there are enforced by review.
+## Changelog: fragment, bukan edit langsung
 
-## Branches and PRs
+Setiap PR menambahkan **satu file** di [`.changes/`](https://github.com/Shannzx10/9router-next/tree/main/.changes) bernama `<nomor-pr>-<slug>.md`, berisi entri persis seperti yang akan tampil di `## [Unreleased]`. Jangan mengedit `CHANGELOG.md` langsung — fragment dilipat masuk saat rilis, dan cara ini membuat dua PR yang mendarat bersamaan tidak pernah berebut baris yang sama.
 
-Every PR targets `main`. Branch from a clean `origin/main`:
+## Kredit
 
-```bash
-git fetch origin
-git worktree add ../9router-go-<slug> -b fix/<slug> origin/main
-```
-
-## Changelog
-
-Write a `.changes/<pr-number>-<slug>.md` fragment — never touch `CHANGELOG.md`.
-`CHANGELOG.md` is written only by `make changelog-merge` at release time. The
-dashboard's `GET /api/changelog` combines `CHANGELOG.md` with every fragment, so
-your entry appears as soon as your PR merges.
+Semua yang commit-nya mendarat di repo tercatat di [Owner & Contributors](team.html).

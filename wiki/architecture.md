@@ -2,70 +2,61 @@
 title: Architecture
 order: 10
 section: Under the Hood
-since: 1.9.14
+since: 1.0.0
 ---
 
 # Architecture
 
+Satu proses Go melayani semuanya: proxy API, dashboard, dan pekerjaan background-nya.
+
 ```text
 ┌─────────────┐
-│  CLI tool   │  (Claude Code, Codex, OpenClaw, Cursor, Cline...)
+│  Tool CLI   │  Claude Code, Codex, Cursor, Cline, ...
 └──────┬──────┘
        │ http://localhost:20130/v1
        ↓
 ┌─────────────────────────────────────────────┐
-│         9router-next (Smart Router)         │
-│  • RTK Token Saver (cut tool_result tokens) │
-│  • Format translation (OpenAI ↔ Claude)     │
-│  • Quota tracking                           │
-│  • Auto token refresh                       │
+│            9router-next (satu proses)       │
+│  • Translator: OpenAI ↔ Claude ↔ Gemini     │
+│  • Resolver: combo, alias, rotasi akun      │
+│  • Token Saver (RTK)                        │
+│  • Executor per provider + refresh OAuth    │
+│  • Dashboard Svelte tertanam                │
 └──────┬──────────────────────────────────────┘
-       │
-       ├─→ [Tier 1: SUBSCRIPTION] Claude Code, Codex, GitHub Copilot
-       │   ↓ quota exhausted
-       ├─→ [Tier 2: CHEAP] GLM ($0.6/1M), MiniMax ($0.2/1M)
-       │   ↓ budget limit
-       └─→ [Tier 3: FREE] Kiro, OpenCode Free, Vertex ($300 credits)
+       ↓
+  Provider tujuan (150+)
 ```
 
-## RTK Token Saver
+## Alur satu request
 
-RTK compresses `tool_result` content before it reaches the model, saving 20-40%
-of tokens. The guards it keeps:
+1. **Masuk** — request diterima di route dialeknya (`/v1/chat/completions`, `/v1/messages`, `/v1/responses`, …) dan diautentikasi dengan API key klien.
+2. **Terjemah** — payload diubah ke format provider tujuan oleh translator; respons diterjemahkan balik saat keluar.
+3. **Putuskan** — resolver mengembang nama model: alias → combo (dengan strateginya) → provider + akun, sambil menegakkan rate limit, budget, dan akses model milik API key itu.
+4. **Kirim** — executor provider memanggil upstream; stream SSE mengalir langsung lewat `io.Reader`/`io.Writer` dan **tidak pernah ditampung utuh** di memori.
+5. **Catat** — usage ditulis ke ledger untuk halaman Usage dan Quota Tracker.
 
-- A failed command's output is **never** compressed — the agent comes back to
-  read it again.
-- Tool names are matched case-insensitively (`read` = `Read`), the same rule
-  `tokensaver.protectedTools` uses.
-- A JSON document is left intact.
-- The filter is chosen by the **command** that produced the output, not by its
-  content.
-- Truncation follows upstream's caps (`RAW_CAP = 10MB`, smart truncation only
-  engages once output spans at least 250 lines).
+## Prinsip yang dijaga
 
-## Combo strategies
+- **Provider terisolasi.** Setiap provider punya executor, kredensial, katalog, dan status sendiri. Request untuk provider A tidak pernah dialihkan diam-diam ke provider B; keputusan routing datang dari katalog dan alias yang eksplisit, bukan tebakan dari nama model.
+- **Streaming, bukan buffering.** Respons LLM diteruskan per potongan; gateway dirancang untuk kotak kecil (1 vCPU, memori sempit) — cache dibatasi ukuran/TTL, dan pembacaan database dibaca per halaman secara batch, bukan satu query per baris.
+- **Satu penulis aktif.** SQLite (WAL) adalah bawaan; menulis dari dua proses ke entri yang sama bukan model yang didukung. PostgreSQL tersedia sebagai mesin alternatif dengan skema logis yang sama.
 
-Each combo carries its own strategy:
+## Circuit breaker per model
 
-| Strategy | Behaviour |
+Model yang berulang kali gagal **disisihkan sementara** (cooldown), sementara model lain dari provider yang sama tetap melayani. Pemadaman satu provider tidak memarkir seluruh daftar modelnya, dan satu akun yang kena throttle tidak memarkir model yang dilayani akun lain dengan baik. Statusnya terlihat di halaman **Model Breakers** di dashboard.
+
+## Tata letak kode
+
+| Path | Isi |
 |---|---|
-| Fallback | Try candidates in order until one succeeds |
-| Round-robin | Rotate across candidates |
-| Sticky | Hold the same candidate while it succeeds |
-| Capacity | Reorder capability-aware |
-| Fusion | Combine several models into one panel |
+| `cmd/9router-go/` | CLI dan lifecycle daemon |
+| `internal/translator/` | Konversi format antar dialek |
+| `internal/proxy/`, `internal/proxy/executor/` | Penerusan ke provider |
+| `internal/providers/` | Definisi & katalog provider |
+| `internal/handlers/chat/` | Routing chat, combo, kuota |
+| `internal/handlers/dashboard/` | API dashboard |
+| `internal/db/` | Lapisan SQLite/PostgreSQL |
+| `internal/tokensaver/` | RTK dan gaya output |
+| `web/src/` | Dashboard Svelte 5 (dikompilasi ke `web/dist`, ditanam ke binary) |
 
-## Design decisions that matter
-
-- **Concurrency slots are per attempt.** In a combo/fallback, one request can try
-  several providers. A slot must be released when that attempt ends (success,
-  failure, or failover), not once at the end of the request — otherwise slots
-  leak permanently and the node locks itself out.
-- **A congestion violation writes no cooldown.** One burst over a limit must not
-  globally park a healthy node. Only a debug trace is written.
-- **One source of truth for policy.** Rate limits, budgets, and the model gate
-  all read the same resolver — no limit logic scattered around.
-
-## Further reading
-
-Full internals: [`ARCHITECTURE.md`](https://github.com/Shannzx10/9router-next/blob/main/ARCHITECTURE.md).
+Detail kontrak penyimpanan ada di [Database](database.html); dokumen rekayasa lengkapnya di [`ARCHITECTURE.md`](https://github.com/Shannzx10/9router-next/blob/main/ARCHITECTURE.md) di repo.

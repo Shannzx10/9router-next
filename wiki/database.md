@@ -2,115 +2,43 @@
 title: Database
 order: 11
 section: Under the Hood
-since: 1.9.14
+since: 1.0.0
 ---
 
 # Database
 
-No conversion is needed to read an upstream 9Router SQLite database — point
-9router-next at it and it renders the same data. (Moving 9router-next's own data
-to PostgreSQL is different, and is covered below.)
+Semua keadaan gateway — provider, koneksi, combo, API key, usage — tinggal di **satu file SQLite**. Tidak ada server database yang perlu dipasang.
 
-## Engines
-
-Two engines, selected by `DATABASE_URL`:
-
-| Engine | When | Selected by |
-|---|---|---|
-| SQLite (default) | Zero-config, one file, the upstream-compatible shape | `DATABASE_URL` unset or a file path |
-| PostgreSQL (opt-in) | Many writers, a database you already back up and monitor, or a box where the ledger outgrew a single file | `DATABASE_URL` starting with `postgres://` or `postgresql://` |
-
-`DATABASE_URL` takes precedence over `DB_PATH`: a `postgres://` DSN means the
-gateway talks to PostgreSQL, anything else is a SQLite file path. The engine
-is the only thing the DSN decides — provider/model routing never inspects it.
-
-## Location
-
-| Engine | Path |
+| | Path |
 |---|---|
-| SQLite, macOS / Linux | `~/.9router/db/data.sqlite` |
-| SQLite, Windows | `%APPDATA%\9router\db\data.sqlite` |
-| SQLite, Docker | `/data/db/data.sqlite` inside the container |
-| PostgreSQL | wherever `DATABASE_URL` points |
+| macOS / Linux | `~/.9router/db/data.sqlite` |
+| Windows | `%APPDATA%\9router\db\data.sqlite` |
+| Docker | `/data/db/data.sqlite` di dalam container |
 
-## Sharing with 9Router
+Lokasi bisa digeser dengan `DATA_DIR` atau ditunjuk langsung dengan `DB_PATH`.
 
-Stop 9Router, run 9router-next, and log in with your existing password. Your
-provider connections, proxy pools, combos, API keys, model aliases, and usage
-history are all there — 9router-next's dashboard renders them because it *is* the
-same data.
+## Bootstrap yang hanya menambah
 
-You **do not have to stop 9Router** if you want to keep the Node.js dashboard
-around. Run 9router-next on a different port against the same `DATA_DIR`:
+Saat start, gateway memastikan skemanya lengkap: membuat tabel yang belum ada, menambahkan kolom yang kurang, mengisi baris settings awal. Ia **tidak pernah** membuang, mengganti nama, atau mengubah tipe data yang sudah ada — database lama selalu aman dibawa naik versi.
 
-```bash
-# 9Router on :20128 (Next.js)  ·  9router-go on :20130 (Go, same DB)
-PORT=20130 DATA_DIR=/home/you/.9router ./9router-go
-```
+## Kompatibilitas dengan 9Router
 
-Both read the same tables, so a connection you add in either dashboard shows up
-in the other. SQLite serialises the writes; the supported setup is one active
-writer, so avoid editing the same combo or settings entry in both at the same
-moment.
+9router-next membaca file yang sama persis dengan 9Router (versi Next.js): format tabel dan JSON-nya sama, jadi berhenti di satu sisi dan mulai di sisi lain langsung bekerja — login dengan password yang sama, semua koneksi dan riwayat ikut. Keduanya juga bisa berjalan berdampingan di port berbeda terhadap `DATA_DIR` yang sama, dengan satu catatan: **satu penulis aktif** adalah model yang didukung, jadi jangan mengedit entri yang sama di dua dashboard pada saat bersamaan.
 
-**Running it the other way round** (9router-next first, then pointing 9Router at the
-same directory) works the same way. 9router-next will have added two columns to
-`providerConnections` (`lastUsedAt`, `consecutiveUseCount`) and one extra table
-(`upstream_leases`). Upstream ignores both — its schema sync is additive and
-doesn't drop unknown columns.
+Yang tidak dilakukan gateway:
 
-## Moving from SQLite to PostgreSQL
+- **Mengimpor ekspor JSON lama.** Data yang masih berupa file JSON harus dibuka sekali oleh 9Router untuk dikonversi, baru beralih.
+- **Migrasi destruktif atau backup pra-migrasi otomatis.** Backup adalah urusan operator (lihat di bawah).
 
-The gateway ships a migration path, and it is two commands:
+## PostgreSQL (opsional)
 
-```bash
-# 1. Export every table of the SQLite database to JSONL
-9router-go db export --from ~/.9router/db/data.sqlite --out ./db-dump
-
-# 2. Import the dump into PostgreSQL
-9router-go db import --to "postgres://user:pass@host:5432/9router" --from ./db-dump
-```
-
-Then run the gateway against PostgreSQL:
-
-```bash
-DATABASE_URL="postgres://user:pass@host:5432/9router" ./9router-go
-```
-
-The import normalises the SQLite shapes PostgreSQL rejects out of the box:
-`0/1` integers become `bool` for `BOOLEAN` columns, NUL bytes are stripped
-from `TEXT` (the credential mask carries them internally), and sequence
-resets skip tables whose primary key is not an integer. Schema parity is
-additive on both engines, so a migration lands with the same columns the
-SQLite bootstrap would have created.
-
-Connection pooling is PostgreSQL-only and tuned from the environment:
-`DB_MAX_CONNS` / `DB_MAX_IDLE_CONNS`, clamped to sane ceilings. SQLite
-keeps WAL mode and the per-connection PRAGMAs the Node/Bun upstream uses.
-
-## What it does not do
-
-- **No legacy JSON import.** If your 9Router data still lives in old JSON files,
-  start upstream once to convert them, then switch.
-- **No destructive migrations or pre-migration backups.** The schema bootstrap
-  only ever *adds* — create missing tables, add missing columns, seed missing
-  rows. The SQLite-to-PostgreSQL import above is a separate command you run
-  explicitly; it writes the target database and never touches the SQLite
-  source.
-- **No interpretation of `_meta.schemaVersion`.** That is upstream's migration
-  bookkeeping. A database written by a much newer 9Router release should be
-  checked before you rely on it.
+Isi `DATABASE_URL` dengan DSN `postgres://…` dan gateway memakai PostgreSQL dengan skema logis yang sama. Setiap perubahan skema wajib berlaku di kedua mesin; placeholder query diterjemahkan terpusat, bukan per call site.
 
 ## Backup
 
-Take a backup first if the database matters:
-
 ```bash
-cp -r ~/.9router/db ~/9router-db-backup   # stop the daemon first
+# hentikan daemon dulu, lalu salin seluruh folder db (termasuk -wal/-shm bila ada)
+cp -r ~/.9router/db ~/9router-db-backup
 ```
 
-## Binary portability
-
-One binary per target, built from pure Go source with `CGO_ENABLED=0`. Every
-release target must still build — that is the only thing constraining a
-dependency here, not its size.
+Menyalin hanya file utama saat WAL masih memegang halaman ter-commit bisa menghasilkan salinan yang tidak konsisten — salin foldernya utuh, atau pakai prosedur backup online yang sadar SQLite. Kontrak lengkapnya ada di [`DATABASE.md`](https://github.com/Shannzx10/9router-next/blob/main/DATABASE.md) di repo, termasuk perintah `9router-go db export` / `db import` untuk berpindah mesin.
