@@ -791,38 +791,45 @@
               </p>
             {/if}
             {#if isCookie && providerAuthHint}
-              <p class="text-xs text-text-muted">
-                {providerAuthHint}
-                {#if providerWebsite}
-                  {' '}
-                  <a href={providerWebsite} target="_blank" rel="noopener noreferrer" class="text-primary underline">
-                    Open {providerWebsite.replace(/^https?:\/\//, '')}
-                  </a>
-                {/if}
-              </p>
+              <div class="flex gap-2.5 rounded-lg border border-border bg-surface-2/40 p-3">
+                <span class="material-symbols-outlined mt-0.5 shrink-0 text-[16px] text-text-muted">info</span>
+                <p class="min-w-0 text-xs leading-relaxed text-text-muted">
+                  {providerAuthHint}
+                  {#if providerWebsite}
+                    {' '}
+                    <a href={providerWebsite} target="_blank" rel="noopener noreferrer" class="text-primary underline">
+                      Open {providerWebsite.replace(/^https?:\/\//, '')}
+                    </a>
+                  {/if}
+                </p>
+              </div>
             {/if}
 
             {#if providerId === 'gemini-web'}
               <!--
                 The warning is here rather than only in the catalog hint because
                 this is where the credential is pasted, and the mistake it warns
-                about is the one that signs the account out.
+                about is the one that signs the account out. Sectioned like the
+                DeepSeek box below: the throwaway browser first, then the two
+                manual alternatives.
               -->
               <div class="rounded-lg border border-warning/40 bg-warning/10 p-3">
-                <p class="text-xs font-semibold text-text-main">
-                  Sign in through a throwaway browser
-                </p>
-                <p class="text-xs text-text-muted mt-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-warning">warning</span>
+                  <span class="text-xs font-semibold text-text-main">Sign in through a throwaway browser</span>
+                </div>
+                <p class="text-xs text-text-muted mt-2">
                   Google rotates <span class="font-mono">__Secure-1PSIDTS</span> every few minutes, and the
                   session is bound to it. A browser that is still open keeps rotating the same session this
                   router is about to use, and the two cancel each other out — which signs the account out. The
                   button below opens a browser with a profile of its own, reads the session out of it, then
                   closes it and deletes the profile, so nothing is left running that could rotate it.
                 </p>
-                <div class="mt-2">
+                <div class="mt-3">
                   <Button
                     type="button"
                     variant="secondary"
+                    fullWidth
                     onclick={handleBrowserLogin}
                     disabled={browserLogin === 'running'}
                   >
@@ -836,35 +843,43 @@
                     {browserLoginNote}
                   </p>
                 {/if}
-                <p class="text-xs text-text-muted mt-2">
-                  No browser to open? Open an Incognito window instead, sign in, copy the whole cookie header
-                  (DevTools → Application → Cookies, including
-                  <span class="font-mono">__Secure-1PSIDTS</span>), then close the Incognito window
-                  <span class="font-semibold">without signing out</span>.
-                </p>
-                <p class="text-xs text-text-muted mt-2">
-                  Already signed in a browser? Read the session out of it instead — that browser is running,
-                  so it keeps rotating the same session and the two will cancel each other out. Close it
-                  first, or use the throwaway browser above.
-                </p>
-                <div class="mt-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onclick={handleChromeImport}
-                    disabled={chromeImport === 'running'}
-                  >
-                    {chromeImport === 'running' ? 'Reading the browser...' : 'Read it from an open browser'}
-                  </Button>
+                <div class="mt-3 flex flex-col gap-3 border-t border-warning/20 pt-3">
+                  <div>
+                    <p class="text-xs font-semibold text-text-main">No browser to open?</p>
+                    <p class="text-xs text-text-muted mt-0.5">
+                      Open an Incognito window instead, sign in, copy the whole cookie header
+                      (DevTools → Application → Cookies, including
+                      <span class="font-mono">__Secure-1PSIDTS</span>), then close the Incognito window
+                      <span class="font-semibold">without signing out</span>.
+                    </p>
+                  </div>
+                  <div>
+                    <p class="text-xs font-semibold text-text-main">Already signed in a browser?</p>
+                    <p class="text-xs text-text-muted mt-0.5">
+                      Read the session out of it instead — that browser is running,
+                      so it keeps rotating the same session and the two will cancel each other out. Close it
+                      first, or use the throwaway browser above.
+                    </p>
+                    <div class="mt-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onclick={handleChromeImport}
+                        disabled={chromeImport === 'running'}
+                      >
+                        {chromeImport === 'running' ? 'Reading the browser...' : 'Read it from an open browser'}
+                      </Button>
+                    </div>
+                    {#if chromeImportNote}
+                      <p
+                        class="text-xs mt-2 {chromeImport === 'failed' ? 'text-red-500' : 'text-text-muted'}"
+                      >
+                        {chromeImportNote}
+                      </p>
+                    {/if}
+                  </div>
                 </div>
-                {#if chromeImportNote}
-                  <p
-                    class="text-xs mt-2 {chromeImport === 'failed' ? 'text-red-500' : 'text-text-muted'}"
-                  >
-                    {chromeImportNote}
-                  </p>
-                {/if}
-                <p class="text-xs text-text-muted mt-2">
+                <p class="text-xs text-text-muted mt-3 border-t border-warning/20 pt-3">
                   To run the router without renewing anything at all, set
                   <span class="font-mono">GEMINI_WEB_ROTATION=off</span> in the environment.
                 </p>
@@ -877,23 +892,27 @@
                 produce them: the userToken the API authenticates with, and
                 the site's own cookies the WAF reads. The warning is here
                 rather than only in the catalog hint because this is where the
-                credential is pasted.
+                credential is pasted. The box is sectioned — what the
+                throwaway browser does, then the two manual alternatives —
+                so the wall of warnings reads as steps instead of prose.
               -->
               <div class="rounded-lg border border-warning/40 bg-warning/10 p-3">
-                <p class="text-xs font-semibold text-text-main">
-                  Sign in through a throwaway browser
-                </p>
-                <p class="text-xs text-text-muted mt-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-warning">warning</span>
+                  <span class="text-xs font-semibold text-text-main">Sign in through a throwaway browser</span>
+                </div>
+                <p class="text-xs text-text-muted mt-2">
                   The API authenticates with a <span class="font-mono">userToken</span> that only a real
                   sign-in issues — there is no refresh token to exchange — and the site's WAF reads a cookie
                   that only a browser running its JavaScript challenge renews. The button below opens a
                   browser with a profile of its own, reads both out of it, then closes it and deletes the
                   profile, so nothing is left running that could rotate them.
                 </p>
-                <div class="mt-2">
+                <div class="mt-3">
                   <Button
                     type="button"
                     variant="secondary"
+                    fullWidth
                     onclick={handleDeepSeekBrowserLogin}
                     disabled={browserLogin === 'running'}
                   >
@@ -907,35 +926,43 @@
                     {browserLoginNote}
                   </p>
                 {/if}
-                <p class="text-xs text-text-muted mt-2">
-                  No browser to open? Open an Incognito window instead, sign in to
-                  chat.deepseek.com, copy the <span class="font-mono">userToken</span> from DevTools →
-                  Application → Local Storage, and copy the cookie header from DevTools → Application →
-                  Cookies, then close the Incognito window
-                  <span class="font-semibold">without signing out</span>.
-                </p>
-                <p class="text-xs text-text-muted mt-2">
-                  Already signed in a browser? Read the credential out of it instead — that browser is
-                  running, so it keeps the same session and the two will cancel each other out. Close it
-                  first, or use the throwaway browser above.
-                </p>
-                <div class="mt-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onclick={handleDeepSeekChromeImport}
-                    disabled={chromeImport === 'running'}
-                  >
-                    {chromeImport === 'running' ? 'Reading the browser...' : 'Read it from an open browser'}
-                  </Button>
+                <div class="mt-3 flex flex-col gap-3 border-t border-warning/20 pt-3">
+                  <div>
+                    <p class="text-xs font-semibold text-text-main">No browser to open?</p>
+                    <p class="text-xs text-text-muted mt-0.5">
+                      Open an Incognito window instead, sign in to
+                      chat.deepseek.com, copy the <span class="font-mono">userToken</span> from DevTools →
+                      Application → Local Storage, and copy the cookie header from DevTools → Application →
+                      Cookies, then close the Incognito window
+                      <span class="font-semibold">without signing out</span>.
+                    </p>
+                  </div>
+                  <div>
+                    <p class="text-xs font-semibold text-text-main">Already signed in a browser?</p>
+                    <p class="text-xs text-text-muted mt-0.5">
+                      Read the credential out of it instead — that browser is
+                      running, so it keeps the same session and the two will cancel each other out. Close it
+                      first, or use the throwaway browser above.
+                    </p>
+                    <div class="mt-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onclick={handleDeepSeekChromeImport}
+                        disabled={chromeImport === 'running'}
+                      >
+                        {chromeImport === 'running' ? 'Reading the browser...' : 'Read it from an open browser'}
+                      </Button>
+                    </div>
+                    {#if chromeImportNote}
+                      <p
+                        class="text-xs mt-2 {chromeImport === 'failed' ? 'text-red-500' : 'text-text-muted'}"
+                      >
+                        {chromeImportNote}
+                      </p>
+                    {/if}
+                  </div>
                 </div>
-                {#if chromeImportNote}
-                  <p
-                    class="text-xs mt-2 {chromeImport === 'failed' ? 'text-red-500' : 'text-text-muted'}"
-                  >
-                    {chromeImportNote}
-                  </p>
-                {/if}
               </div>
             {/if}
 
