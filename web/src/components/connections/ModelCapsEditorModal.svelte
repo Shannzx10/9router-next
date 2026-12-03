@@ -144,24 +144,27 @@
 
 {#if isOpen}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
     role="presentation"
     onclick={(e) => e.target === e.currentTarget && onClose()}
     onkeydown={handleKeyDown}
   >
     <div
-      class="w-full max-w-2xl rounded-2xl border border-border bg-surface p-5 shadow-xl"
+      class="w-full max-w-2xl rounded-[14px] border border-border-subtle bg-surface p-5 shadow-[var(--shadow-elev)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="model-caps-title"
     >
-      <div class="mb-4 flex items-start justify-between gap-4">
-        <div>
-          <h3 id="model-caps-title" class="text-sm font-semibold text-text-main">Model capabilities</h3>
-          <p class="mt-0.5 text-xs text-text-muted">
+      <div class="mb-4 flex items-start gap-3">
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+          <span class="material-symbols-outlined text-[20px]">tune</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h3 id="model-caps-title" class="text-base font-semibold text-text-main">Model capabilities</h3>
+          <p class="text-[11px] text-text-subtle">
             Pin what this model supports. A field left on Auto keeps the detected value.
           </p>
-          <code class="mt-1 inline-block max-w-full truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-text-muted">
+          <code class="mt-1.5 inline-block max-w-full truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-text-muted">
             {providerId}/{model}
           </code>
         </div>
@@ -169,7 +172,7 @@
           type="button"
           onclick={onClose}
           aria-label="Close"
-          class="shrink-0 rounded-md p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
+          class="shrink-0 cursor-pointer rounded-[10px] p-1.5 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
         >
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
         </button>
@@ -178,11 +181,13 @@
       {#if loading}
         <p class="py-6 text-center text-sm text-text-muted">Loading…</p>
       {:else if error && fields.length === 0}
-        <p class="py-4 text-sm text-red-500">{error}</p>
+        <div class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+          <p class="text-sm text-red-600 dark:text-red-400">{error}</p>
+        </div>
       {:else}
-        <div class="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+        <div class="max-h-[60vh] divide-y divide-border-subtle overflow-y-auto rounded-lg border border-border bg-surface-2/40">
           {#each fields as field (field.key)}
-            <div class="flex items-start gap-3 rounded-lg border border-border-subtle px-3 py-2">
+            <div class="flex items-start gap-3 px-3 py-2.5">
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium text-text-main">{field.label}</p>
                 <p class="text-[11px] text-text-muted">{field.desc}</p>
@@ -198,7 +203,7 @@
                     aria-label={`${field.label} value`}
                     value={field.value}
                     onchange={(e) => setValue(field.key, (e.target as HTMLSelectElement).value)}
-                    class="rounded-lg border border-border bg-background px-2 py-1 text-xs text-text-main outline-none focus:border-primary"
+                    class="cursor-pointer rounded-lg border border-border bg-background px-2 py-1 text-xs text-text-main outline-none focus:border-primary"
                   >
                     <option value="">Auto</option>
                     <option value="true">Yes</option>
@@ -222,7 +227,7 @@
                     type="button"
                     onclick={() => clearField(field.key)}
                     aria-label={`Reset ${field.label} to Auto`}
-                    class="rounded-md p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
+                    class="cursor-pointer rounded-md p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
                   >
                     <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
                   </button>
@@ -233,20 +238,27 @@
         </div>
 
         {#if anyNumberError}
-          <p class="mt-2 text-xs text-red-500">A token value must be a whole number between 1 and {maxTokens.toLocaleString()}.</p>
+          <div class="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+            <p class="text-xs text-red-600 dark:text-red-400">A token value must be a whole number between 1 and {maxTokens.toLocaleString()}.</p>
+          </div>
         {/if}
         {#if error}
-          <p class="mt-2 text-xs text-red-500">{error}</p>
+          <div class="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+            <p class="text-xs text-red-600 dark:text-red-400">{error}</p>
+          </div>
         {/if}
         {#if saved && !error}
-          <p class="mt-2 text-xs text-emerald-600 dark:text-emerald-400">Saved.</p>
+          <div class="mt-3 flex items-center gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2">
+            <span class="material-symbols-outlined text-base text-green-600 dark:text-green-400">check_circle</span>
+            <p class="text-xs font-medium text-green-600 dark:text-green-400">Saved.</p>
+          </div>
         {/if}
 
         <div class="mt-4 flex items-center justify-end gap-2">
           <button
             type="button"
             onclick={onClose}
-            class="rounded-lg px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-2 hover:text-text-main"
+            class="inline-flex h-8 cursor-pointer items-center rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3"
           >
             Close
           </button>
@@ -254,7 +266,7 @@
             type="button"
             onclick={save}
             disabled={saving || anyNumberError}
-            class="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+            class="inline-flex h-8 cursor-pointer items-center rounded-[8px] bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? 'Saving…' : 'Save'}
           </button>

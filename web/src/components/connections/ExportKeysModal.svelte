@@ -63,7 +63,7 @@
 {#if isOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="fixed inset-0 bg-black/40 backdrop-blur-sm"
+      class="fixed inset-0 bg-black/40 backdrop-blur-[2px]"
       role="button"
       tabindex="-1"
       aria-label="Close modal"
@@ -72,28 +72,40 @@
         if (e.key === 'Escape') onClose()
       }}
     ></div>
-    <div class="relative w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl max-h-[85vh] flex flex-col">
-      <div class="flex items-center justify-between pb-4 border-b border-border">
-        <h3 class="text-base font-semibold text-text-main">
-          Export Keys — {providerName || providerId}
-        </h3>
+    <div class="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-[14px] border border-border-subtle bg-surface p-5 shadow-[var(--shadow-elev)]">
+      <div class="flex items-center gap-3 border-b border-border-subtle pb-4">
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+          <span class="material-symbols-outlined text-[20px]">vpn_key</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <h3 class="text-base font-semibold text-text-main">Export Keys</h3>
+            {#if !loading && withKeys.length > 0}
+              <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+                {withKeys.length}
+              </span>
+            {/if}
+          </div>
+          <p class="truncate text-[11px] text-text-subtle">{providerName || providerId}</p>
+        </div>
         <button
           type="button"
           onclick={onClose}
-          class="rounded-lg p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
+          aria-label="Close"
+          class="shrink-0 cursor-pointer rounded-[10px] p-1.5 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
         >
           <span class="material-symbols-outlined text-[20px]">close</span>
         </button>
       </div>
 
-      <div class="flex-1 overflow-y-auto py-4 flex flex-col gap-3 min-h-0">
+      <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-4">
         {#if loading}
-          <p class="text-sm text-text-muted">Loading…</p>
+          <p class="py-6 text-center text-sm text-text-muted">Loading…</p>
         {:else if withKeys.length === 0}
-          <p class="text-sm text-text-muted">No keys stored for this provider.</p>
+          <p class="py-6 text-center text-sm text-text-muted">No keys stored for this provider.</p>
         {:else}
           {#each withKeys as item (item.id)}
-            <div class="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2">
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2/40 px-3 py-2.5">
               <div class="min-w-0 flex-1">
                 <p class="truncate text-xs text-text-muted">{item.name}</p>
                 <p class="break-all font-mono text-sm text-text-main">{item.key}</p>
@@ -102,7 +114,7 @@
                 type="button"
                 onclick={() => copy(item)}
                 title="Copy key"
-                class="shrink-0 rounded p-1.5 hover:bg-black/5 dark:hover:bg-white/5 {copiedId === item.id ? 'text-green-500' : 'text-text-muted hover:text-brand-500'}"
+                class="shrink-0 cursor-pointer rounded-lg p-1.5 transition-colors hover:bg-surface-3 {copiedId === item.id ? 'text-green-500' : 'text-text-muted hover:text-brand-500'}"
               >
                 <span class="material-symbols-outlined text-[18px]">
                   {copiedId === item.id ? 'check' : 'content_copy'}
@@ -114,11 +126,11 @@
       </div>
 
       {#if !loading && withKeys.length > 0}
-        <div class="flex justify-between items-center pt-4 border-t border-border">
+        <div class="flex items-center justify-between border-t border-border-subtle pt-4">
           <button
             type="button"
             onclick={copyAll}
-            class="inline-flex items-center gap-1.5 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-brand-500 px-4 text-xs font-semibold text-white shadow-sm transition-all duration-150 ease-out hover:bg-brand-600 active:scale-[0.97]"
           >
             <span class="material-symbols-outlined text-[18px]">
               {copiedId === '__all__' ? 'check' : 'content_copy'}
@@ -128,7 +140,7 @@
           <button
             type="button"
             onclick={onClose}
-            class="inline-flex items-center gap-1.5 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-4 text-xs font-semibold text-text-main transition-all duration-150 ease-out hover:bg-surface-3 active:scale-[0.97]"
           >
             Close
           </button>

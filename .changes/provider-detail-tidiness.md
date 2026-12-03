@@ -95,6 +95,14 @@ changes:
   bulk errors and probe verdicts render as tinted status boxes
   instead of bare coloured text, the header gains the smart_toy
   icon, and Cancel / Add move into the Modal shell's footer bar.
+- The two remaining hand-rolled modals on this page get the same
+  treatment (markup only). Model capabilities editor: brand icon
+  chip header, the eleven pin fields as divided rows inside one
+  bordered box instead of eleven separate boxes, error and saved
+  states as tinted boxes, house button geometry in the footer.
+  Export Keys: chip header with the provider as the description
+  line and a key-count pill, key rows on the shared surface tint,
+  shell radius and shadow.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they
