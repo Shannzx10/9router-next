@@ -4,7 +4,7 @@
   // Priority + Proxy Pool, provider-specific sub-forms (Azure, Cloudflare
   // Workers AI, Ollama host, Region) and Save/Cancel footer.
   import Button from '../../lib/ui/Button.svelte'
-  import { pushEscapeHandler } from '../../lib/ui/escapeStack'
+  import Modal from '../../lib/ui/Modal.svelte'
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
   import { PROVIDER_CATALOG, isProviderCatalogLoaded, loadProviderCatalog } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
@@ -190,14 +190,6 @@
     if (isOpen) {
       resetForm()
     }
-  })
-
-  // Upstream Modal parity: Escape closes, overlay click closes (see markup
-  // below). Escape goes through the shared stack, so a dialog opened over this
-  // one is dismissed first.
-  $effect(() => {
-    if (!isOpen) return
-    return pushEscapeHandler(onClose)
   })
 
   function resetForm() {
@@ -495,34 +487,10 @@
   }
 </script>
 
-{#if isOpen}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
-      onclick={onClose}
-      role="presentation"
-    ></div>
-    <div class="relative flex max-h-[85vh] w-full max-w-md flex-col rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-elev)] fade-in">
-      <div class="flex items-center gap-3 border-b border-border-subtle px-5 py-4">
-        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
-          <span class="material-symbols-outlined text-[20px]">vpn_key</span>
-        </div>
-        <h2 class="min-w-0 flex-1 truncate text-base font-semibold text-text-main">
-          {modalTitle}
-        </h2>
-        <button
-          type="button"
-          onclick={onClose}
-          aria-label="Close"
-          class="shrink-0 cursor-pointer rounded-[10px] p-1.5 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
-        >
-          <span class="material-symbols-outlined text-[20px]">close</span>
-        </button>
-      </div>
-
-      <div class="shrink-0 px-5 pt-4">
+<form onsubmit={handleSubmit}>
+<Modal {isOpen} {onClose} title={modalTitle} icon="vpn_key" size="md">
         <!-- Mode switcher -->
-        <div class="grid grid-cols-2 gap-1 rounded-[10px] bg-surface-2 p-1">
+        <div class="mb-4 grid grid-cols-2 gap-1 rounded-[10px] bg-surface-2 p-1">
           <button
             type="button"
             onclick={() => {
@@ -548,10 +516,8 @@
             Bulk Add
           </button>
         </div>
-      </div>
 
         {#if mode === 'bulk'}
-          <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4 custom-scrollbar">
             <div class="rounded-lg border border-border bg-surface-2/40 p-3">
               <div class="flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-[16px] text-text-muted">playlist_add</span>
@@ -587,16 +553,7 @@
                 {/if}
               {/if}
             </div>
-          </div>
-          <div class="flex shrink-0 items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
-            <Button onclick={onClose} variant="secondary">Cancel</Button>
-            <Button onclick={handleBulkSubmit} disabled={saving || !bulkText.trim()}>
-              {saving ? 'Adding...' : 'Add All Keys'}
-            </Button>
-          </div>
         {:else}
-          <form onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
-            <div class="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <div class="flex flex-col gap-3">
                 <!-- Connection -->
                 <div class="rounded-lg border border-border bg-surface-2/40 p-3">
@@ -1211,15 +1168,20 @@
             </div>
             </div>
               </div>
-            </div>
-            <div class="flex shrink-0 items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
-              <Button onclick={onClose} variant="secondary">Cancel</Button>
-              <Button type="submit" disabled={saveDisabled}>
-                {saving ? 'Saving...' : 'Save'}
-              </Button>
-            </div>
-          </form>
         {/if}
-    </div>
-  </div>
-{/if}
+
+  {#snippet footer()}
+    {#if mode === 'bulk'}
+      <Button onclick={onClose} variant="secondary">Cancel</Button>
+      <Button onclick={handleBulkSubmit} disabled={saving || !bulkText.trim()}>
+        {saving ? 'Adding...' : 'Add All Keys'}
+      </Button>
+    {:else}
+      <Button onclick={onClose} variant="secondary">Cancel</Button>
+      <Button type="submit" disabled={saveDisabled}>
+        {saving ? 'Saving...' : 'Save'}
+      </Button>
+    {/if}
+  {/snippet}
+</Modal>
+</form>

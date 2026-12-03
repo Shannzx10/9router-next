@@ -13,6 +13,8 @@
   // the user reads cannot drift from the version that was recorded.
   import { api, ApiError } from '../../api/client'
   import { nextPollDelay, shouldStopPolling } from '../../lib/freepi-poll'
+  import Modal from '../../lib/ui/Modal.svelte'
+  import Button from '../../lib/ui/Button.svelte'
 
   interface Props {
     isOpen: boolean
@@ -124,10 +126,6 @@
     } catch {
       // Clipboard denied (insecure context): the code is on screen to type.
     }
-  }
-
-  function handleKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') onClose()
   }
 
   async function start() {
@@ -246,38 +244,14 @@
   }
 </script>
 
-{#if isOpen}
-  <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-    role="presentation"
-    onclick={(e) => e.target === e.currentTarget && cancel()}
-    onkeydown={handleKeyDown}
-  >
-    <div
-      class="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-border bg-surface p-5 shadow-xl"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="freepi-connect-title"
-    >
-      <div class="mb-4 flex items-start justify-between gap-4">
-        <div>
-          <h3 id="freepi-connect-title" class="text-sm font-semibold text-text-main">
-            Connect Free Pi
-          </h3>
-          <p class="mt-0.5 text-xs text-text-muted">
-            Sign in with GitHub. Free Pi pays for inference with ads, so it asks you to accept a
-            few terms first.
-          </p>
-        </div>
-        <button
-          type="button"
-          onclick={cancel}
-          aria-label="Close"
-          class="shrink-0 rounded-md p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
-        >
-          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
-        </button>
-      </div>
+<!-- The shared shell's onClose is cancel(), not the bare prop: every
+     dismiss path has to stop the polling, or a closed modal would keep
+     asking the server about a sign-in nobody is watching. -->
+<Modal {isOpen} onClose={cancel} title="Connect Free Pi" icon="login" size="xl">
+      <p class="mb-4 text-xs text-text-muted">
+        Sign in with GitHub. Free Pi pays for inference with ads, so it asks you to accept a
+        few terms first.
+      </p>
 
       {#if error}
         <div class="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
@@ -295,7 +269,7 @@
             <pre class="whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-text-main">{consentText}</pre>
           </div>
 
-          <label class="mb-4 flex items-start gap-2 text-xs text-text-main">
+          <label class="flex items-start gap-2 text-xs text-text-main">
             <input
               type="checkbox"
               bind:checked={accepted}
@@ -306,24 +280,6 @@
               prompts, code and responses may be used to train models.
             </span>
           </label>
-
-          <div class="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onclick={cancel}
-              class="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-2"
-            >
-              Decline
-            </button>
-            <button
-              type="button"
-              onclick={start}
-              disabled={!accepted || busy}
-              class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? 'Starting…' : 'Accept and sign in'}
-            </button>
-          </div>
         {/if}
       {:else if phase === 'code'}
         <div class="space-y-3">
@@ -358,15 +314,6 @@
             <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
             Waiting for authorisation… {#if waitedSeconds > 45}<span class="text-amber-500">({waitedSeconds}s — make sure you approved code {userCode}, not an earlier one)</span>{/if}
           </p>
-          <div class="flex justify-end">
-            <button
-              type="button"
-              onclick={restart}
-              class="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-2"
-            >
-              Start over
-            </button>
-          </div>
         </div>
       {:else}
         <div class="space-y-3">
@@ -379,17 +326,19 @@
             gateway uses exactly one, so adding a second connection for the same account is not
             needed.
           </p>
-          <div class="flex justify-end">
-            <button
-              type="button"
-              onclick={cancel}
-              class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
-            >
-              Done
-            </button>
-          </div>
         </div>
       {/if}
-    </div>
-  </div>
-{/if}
+
+  {#snippet footer()}
+    {#if phase === 'consent' && !loadingConsent}
+      <Button variant="ghost" onclick={cancel}>Decline</Button>
+      <Button variant="primary" onclick={start} disabled={!accepted || busy}>
+        {busy ? 'Starting…' : 'Accept and sign in'}
+      </Button>
+    {:else if phase === 'code'}
+      <Button variant="ghost" onclick={restart}>Start over</Button>
+    {:else if phase === 'done'}
+      <Button variant="primary" onclick={cancel}>Done</Button>
+    {/if}
+  {/snippet}
+</Modal>
