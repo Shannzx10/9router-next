@@ -804,10 +804,11 @@
   let proxyPools = $state<ProxyPool[]>([])
   let activeProxyPools = $derived(proxyPools.filter((p) => p.isActive))
 
-  // Selection state
+  // Selection state. Select All is scoped to the tab on screen (see
+  // toggleSelectAll), so isAllSelected asks about that tab's rows only.
   let selectedConnIds = $state<string[]>([])
   let isAllSelected = $derived(
-    providerConnections.length > 0 && selectedConnIds.length === providerConnections.length
+    tabConnections.length > 0 && tabConnections.every((c) => selectedConnIds.includes(c.id))
   )
 
   // One-by-One Health Check state
@@ -1611,12 +1612,16 @@
     }
   }
 
-  // Selection handlers
+  // Selection handlers. Select All touches only the current tab's
+  // connections: selecting everything in Active must not sweep the Error
+  // tab's rows into a bulk delete, and clearing a tab leaves the other
+  // tabs' picks alone.
   function toggleSelectAll() {
+    const tabIds = tabConnections.map((c) => c.id)
     if (isAllSelected) {
-      selectedConnIds = []
+      selectedConnIds = selectedConnIds.filter((id) => !tabIds.includes(id))
     } else {
-      selectedConnIds = providerConnections.map((c) => c.id)
+      selectedConnIds = [...new Set([...selectedConnIds, ...tabIds])]
     }
   }
 
@@ -1650,10 +1655,15 @@
   // One-by-One Health Test (upstream handleRunOneByOneTest): sequential probes
   // with a pause between them, a live summary, and a cooperative stop.
   async function runOneByOneTest() {
-    if (isTestingOneByOne || providerConnections.length === 0) return
+    if (isTestingOneByOne || tabConnections.length === 0) return
+
+    // The sweep covers the tab on screen, not the whole provider: testing
+    // Active must not re-probe the Error tab's rows. Snapshotted because
+    // the closing refresh can re-file rows under a different tab.
+    const targets = [...tabConnections]
 
     const queued: Record<string, { state: 'queued' | 'testing' | 'success' | 'failed'; error?: string | null }> = {}
-    for (const c of providerConnections) {
+    for (const c of targets) {
       queued[c.id] = { state: 'queued', error: null }
     }
 
@@ -1662,7 +1672,7 @@
     oneByOneCurrentId = null
     oneByOneStatuses = queued
     oneByOneSummary = {
-      total: providerConnections.length,
+      total: targets.length,
       completed: 0,
       passed: 0,
       failed: 0,
@@ -1674,10 +1684,10 @@
     let failed = 0
 
     try {
-      for (let index = 0; index < providerConnections.length; index += 1) {
+      for (let index = 0; index < targets.length; index += 1) {
         if (isStopTesting) {
           oneByOneSummary = {
-            total: providerConnections.length,
+            total: targets.length,
             completed: index,
             passed,
             failed,
@@ -1686,7 +1696,7 @@
           break
         }
 
-        const conn = providerConnections[index]
+        const conn = targets[index]
         oneByOneCurrentId = conn.id
         oneByOneStatuses = { ...oneByOneStatuses, [conn.id]: testingStatus() }
 
@@ -1704,14 +1714,14 @@
         }
 
         oneByOneSummary = {
-          total: providerConnections.length,
+          total: targets.length,
           completed: index + 1,
           passed,
           failed,
           stopped: false
         }
 
-        if (index < providerConnections.length - 1) {
+        if (index < targets.length - 1) {
           await new Promise((r) => setTimeout(r, ONE_BY_ONE_DELAY_MS))
         }
       }
@@ -4159,33 +4169,15 @@
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-        {#if selectedConnIds.length > 0}
-          <button
-            type="button"
-            onclick={handleDeleteSelected}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">delete</span>
-            Delete Selected ({selectedConnIds.length})
-          </button>
-        {/if}
-
-        {#if providerConnections.length > 0 && proxyPools.length > 0}
-          <button
-            type="button"
-            onclick={() => (showApplyProxyModal = true)}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">lan</span>
-            Apply Proxy
-          </button>
-        {/if}
-
+        <!-- Test and Delete Selected share one row: on a phone they split
+             it evenly instead of stacking, Delete appearing beside Test
+             whenever a selection exists. -->
+        <div class="flex w-full items-center gap-2 sm:w-auto">
         <button
           type="button"
           onclick={runOneByOneTest}
-          disabled={isTestingOneByOne || providerConnections.length === 0}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
+          disabled={isTestingOneByOne || tabConnections.length === 0}
+          class="inline-flex flex-1 items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] sm:flex-none"
         >
           <span class="material-symbols-outlined text-[18px] {isTestingOneByOne ? 'animate-spin text-primary' : ''}">sync</span>
           {isTestingOneByOne ? 'Testing Connection One-by-One...' : 'Test Connection One-by-One'}
@@ -4200,6 +4192,29 @@
           >
             <span class="material-symbols-outlined text-[18px]">stop</span>
             {isStoppingOneByOne ? 'Stopping...' : 'Stop'}
+          </button>
+        {/if}
+
+        {#if selectedConnIds.length > 0}
+          <button
+            type="button"
+            onclick={handleDeleteSelected}
+            class="inline-flex flex-1 items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-[8px] sm:flex-none"
+          >
+            <span class="material-symbols-outlined text-[18px]">delete</span>
+            Delete Selected ({selectedConnIds.length})
+          </button>
+        {/if}
+        </div>
+
+        {#if providerConnections.length > 0 && proxyPools.length > 0}
+          <button
+            type="button"
+            onclick={() => (showApplyProxyModal = true)}
+            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
+          >
+            <span class="material-symbols-outlined text-[18px]">lan</span>
+            Apply Proxy
           </button>
         {/if}
 
