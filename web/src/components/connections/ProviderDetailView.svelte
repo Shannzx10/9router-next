@@ -4419,12 +4419,14 @@
                connection's persisted testStatus; the markup below only renders
                the verdict it returns. -->
           {@const connBadge = badgeFor(status, conn.testStatus, lastErr)}
-          <!-- The badge must agree with the tab the row is filed under: a
-               connection the classifier calls an error (unset testStatus
-               plus a stored lastError) used to keep a green "active" badge
-               on the Error tab, and a quota-cooldown row on the Active tab
-               showed the same green badge next to its error text. -->
-          {@const displayBadge = connBadge === 'active' && isConnectionError(conn) ? 'error' : connBadge}
+          <!-- The badge must agree with the tab the row is filed under.
+               Every Error-tab row wears the red error badge and shows its
+               stored error line — including the quota-exhausted rows, whose
+               pill is derived from that same lastError. Before this, an
+               exhausted row whose last recorded test still passed showed
+               neither, so two rows with the same 429 looked arbitrarily
+               different. -->
+          {@const displayBadge = connBadge === 'active' && isTabErrorConnection(conn) ? 'error' : connBadge}
           {#if tabMatches(conn)}
           <div class="flex min-w-0 items-stretch">
             <!-- Multi-select checkbox -->
@@ -4700,12 +4702,13 @@
                           }
                         }}
                         disabled={updatingProxyConnId === conn.id}
+                        title="Proxy pool"
                         class="flex h-8 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 {proxyBadge.hasAnyProxy ? 'text-primary' : 'text-text-muted hover:text-primary'} cursor-pointer"
                       >
                         <span class="material-symbols-outlined text-[18px] {updatingProxyConnId === conn.id ? 'animate-spin' : ''}">
                           {updatingProxyConnId === conn.id ? 'progress_activity' : 'lan'}
                         </span>
-                        <span class="text-[11px] font-medium">Proxy</span>
+                        <span class="hidden text-[11px] font-medium min-[421px]:inline">Proxy</span>
                       </button>
 
                       {#if activeProxyDropdownId === conn.id}

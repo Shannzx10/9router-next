@@ -31,3 +31,14 @@ page-local isTabErrorConnection that widens isConnectionError with
 the exhausted half of getCooldownInfo. Short rate-limit locks stay
 in Active. The shared isConnectionError keeps its test-verdict
 meaning for the overview cards.
+
+Second follow-up: within the Error tab the exhausted rows still
+looked inconsistent — a row whose last recorded test had failed
+wore the red error badge and showed its stored error line, while
+an exhausted row whose test verdict was still "active" showed
+only the pill, even though the pill itself is derived from that
+same stored 429 lastError. The badge promotion now keys off
+isTabErrorConnection, so every Error-tab row presents the same:
+red error badge, its error line, and the pill naming the reason.
+Also on narrow phones the Proxy chip's text label hides (icon
+only, with a title) so the nowrap pill no longer tucks under it.
