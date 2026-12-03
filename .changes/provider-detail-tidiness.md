@@ -277,3 +277,10 @@ changes:
   the empty state's duplicate buttons (Connect Google Account
   twice on Antigravity, Authorize/Connect/Add elsewhere) are
   gone: one action, one place.
+- The generic yellow risk box no longer duplicates a provider's
+  own registry notice. Providers whose catalog notice is itself a
+  risk notice (Antigravity, agy-acp, Gemini CLI, Kiro — the text
+  opens with "Risk Notice:") showed both boxes with near-identical
+  warnings as soon as an OAuth connection existed; the generic
+  box now renders only when the registry notice is not already
+  one, keeping a single warning in the provider's own words.

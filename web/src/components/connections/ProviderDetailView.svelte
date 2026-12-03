@@ -276,6 +276,14 @@
     providerConnections.some((c) => c.authType === 'oauth') ||
     Boolean(selectedCatalogItem?.notice?.text?.includes('RISK_NOTICE'))
   )
+  // Some providers carry their own risk wording as the registry notice
+  // ("Risk Notice: This provider uses a personal OAuth session…"). For
+  // those the notice box below already says it — in the provider's own
+  // words and with its button — so the generic yellow box would print
+  // the same warning twice on one page. It only renders when the
+  // registry notice is not itself a risk notice.
+  let noticeIsRiskNotice = $derived(/^\s*risk notice\b/i.test(providerNoticeText))
+  let showGenericRiskBox = $derived(hasRiskNotice && !noticeIsRiskNotice)
 
   // MiniMax Code lease auth: the connection borrows the desktop app's sign-in
   // over its local broker, so there is no browser login and no stored refresh
@@ -3704,8 +3712,9 @@
     <ClaudeCacheTtl />
   {/if}
 
-  <!-- 1. Risk Notice (for OAuth / subscription providers) -->
-  {#if hasRiskNotice}
+  <!-- 1. Risk Notice (for OAuth / subscription providers whose registry
+       notice is not already a risk notice of its own) -->
+  {#if showGenericRiskBox}
     <div class="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-yellow-500/10 border border-yellow-500/30">
       <span class="material-symbols-outlined text-[16px] text-yellow-500 mt-0.5 shrink-0">warning</span>
       <p class="text-xs text-red-600 dark:text-yellow-400 leading-relaxed">
