@@ -290,3 +290,9 @@ changes:
   the title; providers without a notice box (DeepSeek Web) no
   longer show a stray "Sign up / Learn more" in the header that
   duplicated the connect flow's own link.
+- The Add Connection modal's Routing box no longer renders as an
+  empty shell. All three of its fields are conditional (Region,
+  Default Model, the Ollama host note), so for providers where
+  none apply — DeepSeek Web among them — the box showed a header
+  and nothing else; it now only renders when at least one of its
+  fields does.

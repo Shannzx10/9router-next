@@ -1011,6 +1011,11 @@
               </div>
             {/if}
 
+            <!-- Routing holds only conditional fields (Region, Default
+                 Model, the Ollama host note); for providers where none
+                 of them apply the box rendered as an empty shell, so it
+                 only exists when at least one field does. -->
+            {#if providerRegions || isCompatible || isOllamaLocal}
             <div class="flex flex-col gap-4 rounded-lg border border-border bg-surface-2/40 p-3">
               <div class="flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-[16px] text-text-muted">route</span>
@@ -1057,6 +1062,7 @@
               </p>
             {/if}
             </div>
+            {/if}
 
             {#if isCloudflareAi}
               <div class="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
