@@ -3800,7 +3800,9 @@
               <h1 class="truncate text-xl font-semibold tracking-tight sm:text-2xl">
                 {providerName}
               </h1>
-              {#if providerWebsite}
+              <!-- No Get API Key link beside the name when the notice box
+                   below carries its own button for the same URL. -->
+              {#if providerWebsite && !providerNoticeApiKeyUrl}
                 <a
                   href={providerWebsite}
                   target="_blank"
@@ -3895,17 +3897,22 @@
 
   <!-- 1b. Provider notice from upstream registry (apiKeyUrl → Get API Key button) -->
   {#if providerNoticeText}
-    <div class="flex flex-col gap-2 rounded-[10px] border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
-      <span class="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
-      <p class="min-w-0 flex-1 text-xs leading-relaxed text-blue-600 dark:text-blue-400">{providerNoticeText}</p>
+    <div class="flex flex-col gap-3 rounded-[10px] border border-blue-500/25 bg-blue-500/[0.07] p-3.5 sm:flex-row sm:items-center sm:gap-3.5">
+      <div class="flex min-w-0 flex-1 items-start gap-3">
+        <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-500">
+          <span class="material-symbols-outlined text-[18px]">info</span>
+        </div>
+        <p class="min-w-0 flex-1 pt-1 text-xs leading-relaxed text-text-muted">{providerNoticeText}</p>
+      </div>
       {#if providerNoticeApiKeyUrl}
         <a
           href={providerNoticeApiKeyUrl}
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex justify-center rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-600 sm:py-0.5"
+          class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-lg bg-blue-500 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600 sm:self-center"
         >
-          Get API Key →
+          Get API Key
+          <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
         </a>
       {/if}
     </div>

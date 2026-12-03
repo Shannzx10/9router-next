@@ -26,3 +26,11 @@ changes:
   boxes as their own full-width row underneath; and the capacity
   summary's usage parts (tokens, this minute, in flight) render as
   separate pills instead of one wrapping mono line.
+- Third screenshot round (Token Harbor): the registry notice box is
+  tidied — info icon in a soft chip, description in muted body text
+  instead of bright blue, and the Get API Key button is a compact
+  right-sized button instead of a full-width slab on phones. The
+  duplicate Get API Key link beside the provider name is hidden
+  whenever the notice box carries its own button for the same URL;
+  the title link still appears for signup / website URLs that have
+  no notice button.
