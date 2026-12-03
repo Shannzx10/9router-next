@@ -108,6 +108,13 @@ changes:
   with an icon mini-header, inputs move onto the background
   surface, warnings gain icons, and the output preview becomes
   its own box with the format chips at the right.
+- The Edit OpenAI/Anthropic Compatible modal is sectioned the
+  same way: an Identity box (name, prefix, URL suffix, API type),
+  an Endpoint box (base URL, key check, model id) whose Valid /
+  Invalid verdict becomes a tinted status box instead of a badge,
+  and Save / Cancel in the shell footer. The shared capacity
+  limits field becomes a boxed collapsible section with the
+  same mini-header, so the Add node dialog picks the look up too.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

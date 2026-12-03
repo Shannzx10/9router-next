@@ -1,8 +1,7 @@
 <script lang="ts">
-  // Capacity limits, as a section inside the OpenAI/Anthropic-compatible node
-  // dialogs — not a card of its own: the fields use the same Input as Name, Prefix
-  // and Base URL, separated from them by a rule, and collapsed to one header line
-  // until someone needs them.
+  // Capacity limits, as a boxed section inside the OpenAI/Anthropic-compatible
+  // node dialogs: the fields use the same Input as Name, Prefix and Base URL,
+  // and the section stays collapsed to one header line until someone needs them.
   //
   // The section opens by itself when the node already has a limit and stays closed
   // for an unlimited node, so a fresh node's dialog shows only the fields that
@@ -71,27 +70,28 @@
   }
 </script>
 
-<div class="border-t border-border pt-4">
+<div class="rounded-lg border border-border bg-surface-2/40 p-3">
   <button
     type="button"
-    class="flex w-full items-start justify-between gap-3 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 rounded-md"
+    class="flex w-full cursor-pointer items-start gap-1.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 rounded-md"
     aria-expanded={open}
     aria-controls="node-limits-fields"
     onclick={() => (open = !open)}
   >
-    <span class="flex flex-col gap-0.5">
-      <span class="text-sm font-medium text-text-main">Capacity limits</span>
-      <span class="text-xs text-text-muted">
+    <span class="material-symbols-outlined mt-px text-[16px] text-text-muted" aria-hidden="true">speed</span>
+    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span class="text-xs font-semibold text-text-main">Capacity limits</span>
+      <span class="text-[11px] text-text-muted">
         {#if open}Optional. Applied to every request routed through this node.{:else}{nodeLimitsSummary(draft)}{/if}
       </span>
     </span>
-    <span class="material-symbols-outlined text-[20px] text-text-muted shrink-0" aria-hidden="true">
+    <span class="material-symbols-outlined shrink-0 text-[20px] text-text-muted" aria-hidden="true">
       {open ? 'expand_less' : 'expand_more'}
     </span>
   </button>
 
   {#if open}
-    <div id="node-limits-fields" class="mt-4 flex flex-col gap-4">
+    <div id="node-limits-fields" class="mt-3 flex flex-col gap-4 border-t border-border-subtle pt-3">
       <div class="grid gap-4 sm:grid-cols-2">
         <Input id="node-limits-rpm" label="Requests / minute" type="number" min="0" bind:value={draft.rpm} placeholder="0" />
         <Input id="node-limits-tpm" label="Prompt tokens / minute" type="number" min="0" bind:value={draft.tpm} placeholder="0" />
@@ -136,7 +136,7 @@
       </p>
 
       {#if usage}
-        <div class="flex flex-col gap-2 border-t border-border pt-3">
+        <div class="flex flex-col gap-2 border-t border-border-subtle pt-3">
           <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span class="text-xs font-medium text-text-main">Token count</span>
             <span class="text-xs text-text-muted font-mono">{nodeLimitsUsageSummary(usage)}</span>
@@ -173,7 +173,9 @@
       {/if}
 
       {#if resetError}
-        <p class="text-xs text-red-500" role="alert">{resetError}</p>
+        <div class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+          <p class="text-xs text-red-600 dark:text-red-400" role="alert">{resetError}</p>
+        </div>
       {/if}
     </div>
   {/if}

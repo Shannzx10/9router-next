@@ -1,6 +1,5 @@
 <script lang="ts">
   // Port of upstream EditCompatibleNodeModal.js (dashboard/providers/[id]).
-  import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Input from '../../lib/ui/Input.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
@@ -141,81 +140,108 @@
 </script>
 
 {#if node}
-<Modal {isOpen} title={`Edit ${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible`} {onClose}>
-  <div class="flex flex-col gap-4">
-    <Input
-      label="Name"
-      bind:value={formName}
-      placeholder={`${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible (Prod)`}
-      hint="Required. A friendly label for this node."
-    />
-    <Input
-      label="Prefix"
-      bind:value={formPrefix}
-      placeholder={isAnthropic ? 'ac-prod' : 'oc-prod'}
-      hint="Optional. Used as the provider prefix for model IDs; left blank it reuses this provider’s URL suffix, or a short token when the suffix is generated."
-    />
-    <Input
-      label="Custom URL Suffix"
-      bind:value={formUrlSuffix}
-      placeholder="e.g. bai"
-      hint={node.urlSuffixGenerated
-        ? 'Optional. This provider still carries a randomized suffix; fill this in to name it.'
-        : 'Optional. Changing this renames the provider id and carries this node\'s credentials, models and history with it.'}
-      inputClass="font-mono"
-    />
-    {#if !isAnthropic}
-      <div>
-        <label for="edit-node-api-type" class="text-sm font-medium text-text-main mb-1.5 block">API Type</label>
-        <select
-          id="edit-node-api-type"
-          bind:value={formApiType}
-          class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-[10px] appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150"
-        >
-          <option value="chat">Chat Completions</option>
-          <option value="responses">Responses API</option>
-        </select>
+<Modal {isOpen} title={`Edit ${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible`} icon="dns" {onClose}>
+  <div class="flex flex-col gap-3">
+    <!-- Identity -->
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <div class="flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px] text-text-muted">label</span>
+        <span class="text-xs font-semibold text-text-main">Identity</span>
       </div>
-    {/if}
-    <Input
-      label="Base URL"
-      bind:value={formBaseUrl}
-      placeholder={isAnthropic ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1'}
-      hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? 'Anthropic' : 'OpenAI'}-compatible API.`}
-      inputClass="font-mono"
-    />
-    <div class="flex gap-2">
-      <div class="flex-1">
+      <div class="mt-3 flex flex-col gap-4">
         <Input
-          label="API Key (for Check)"
-          type="password"
-          bind:value={checkKey}
+          label="Name"
+          bind:value={formName}
+          placeholder={`${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible (Prod)`}
+          hint="Required. A friendly label for this node."
         />
-      </div>
-      <div class="pt-6">
-        <Button
-          variant="secondary"
-          onclick={handleValidate}
-          disabled={!checkKey || validating || !formBaseUrl.trim()}
-        >
-          {validating ? 'Checking...' : 'Check'}
-        </Button>
+        <Input
+          label="Prefix"
+          bind:value={formPrefix}
+          placeholder={isAnthropic ? 'ac-prod' : 'oc-prod'}
+          hint="Optional. Used as the provider prefix for model IDs; left blank it reuses this provider’s URL suffix, or a short token when the suffix is generated."
+        />
+        <Input
+          label="Custom URL Suffix"
+          bind:value={formUrlSuffix}
+          placeholder="e.g. bai"
+          hint={node.urlSuffixGenerated
+            ? 'Optional. This provider still carries a randomized suffix; fill this in to name it.'
+            : 'Optional. Changing this renames the provider id and carries this node\'s credentials, models and history with it.'}
+          inputClass="font-mono"
+        />
+        {#if !isAnthropic}
+          <div>
+            <label for="edit-node-api-type" class="mb-1.5 block text-sm font-medium text-text-main">API Type</label>
+            <select
+              id="edit-node-api-type"
+              bind:value={formApiType}
+              class="w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm text-text-main focus:border-primary focus:outline-none"
+            >
+              <option value="chat">Chat Completions</option>
+              <option value="responses">Responses API</option>
+            </select>
+          </div>
+        {/if}
       </div>
     </div>
-    <Input
-      label="Model ID (optional)"
-      bind:value={checkModelId}
-      placeholder="e.g. my-model-id"
-      hint="If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead."
-    />
-    {#if validation}
-      <Badge variant={validation === 'success' ? 'success' : 'error'}>
-        {validation === 'success' ? 'Valid' : 'Invalid'}
-      </Badge>
-    {/if}
-    <!-- Capacity limits use the same fields as the ones above, separated by a rule
-         and collapsed until needed; the Save below stores both, so these are not a
-         second form with a second button. -->
+
+    <!-- Endpoint & validation -->
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <div class="flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px] text-text-muted">lan</span>
+        <span class="text-xs font-semibold text-text-main">Endpoint</span>
+      </div>
+      <div class="mt-3 flex flex-col gap-4">
+        <Input
+          label="Base URL"
+          bind:value={formBaseUrl}
+          placeholder={isAnthropic ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1'}
+          hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? 'Anthropic' : 'OpenAI'}-compatible API.`}
+          inputClass="font-mono"
+        />
+        <div class="flex gap-2">
+          <div class="flex-1">
+            <Input
+              label="API Key (for Check)"
+              type="password"
+              bind:value={checkKey}
+            />
+          </div>
+          <div class="pt-6">
+            <Button
+              variant="secondary"
+              onclick={handleValidate}
+              disabled={!checkKey || validating || !formBaseUrl.trim()}
+            >
+              {validating ? 'Checking...' : 'Check'}
+            </Button>
+          </div>
+        </div>
+        <Input
+          label="Model ID (optional)"
+          bind:value={checkModelId}
+          placeholder="e.g. my-model-id"
+          hint="If provider lacks /models endpoint, enter a model ID to validate via chat/completions instead."
+        />
+        {#if validation}
+          {#if validation === 'success'}
+            <div class="flex items-center gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2">
+              <span class="material-symbols-outlined text-base text-green-600 dark:text-green-400">check_circle</span>
+              <p class="text-xs font-medium text-green-600 dark:text-green-400">Valid</p>
+            </div>
+          {:else}
+            <div class="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+              <span class="material-symbols-outlined text-base text-red-600 dark:text-red-400">error</span>
+              <p class="text-xs font-medium text-red-600 dark:text-red-400">Invalid</p>
+            </div>
+          {/if}
+        {/if}
+      </div>
+    </div>
+
+    <!-- Capacity limits share this form and its Save; the field renders its own
+         boxed section, collapsed until needed. -->
     <ProviderNodeLimitsField
       bind:draft={limitsDraft}
       usage={limitsAfterReset ?? node.limits ?? null}
@@ -226,14 +252,19 @@
       }}
     />
     {#if limitsError}
-      <p class="text-xs text-red-500" role="alert">{limitsError}</p>
+      <div class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+        <p class="text-xs text-red-600 dark:text-red-400" role="alert">{limitsError}</p>
+      </div>
     {/if}
-    <div class="flex gap-2">
-      <Button onclick={handleSubmit} fullWidth disabled={saveDisabled}>
+  </div>
+
+  {#snippet footer()}
+    <div class="flex items-center justify-end gap-2">
+      <Button onclick={onClose} variant="secondary">Cancel</Button>
+      <Button onclick={handleSubmit} disabled={saveDisabled}>
         {saving ? 'Saving...' : 'Save'}
       </Button>
-      <Button onclick={onClose} variant="ghost" fullWidth>Cancel</Button>
     </div>
-  </div>
+  {/snippet}
 </Modal>
 {/if}
