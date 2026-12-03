@@ -241,7 +241,7 @@ func TestGenerateWiki(t *testing.T) {
 		t.Fatalf("MkdirAll(out): %v", err)
 	}
 
-	if err := generateWiki(wiki, out, "luqman-v1/9router-go", "9.9.9"); err != nil {
+	if err := generateWiki(wiki, out, "Shannzx10/9router-next", "9.9.9"); err != nil {
 		t.Fatalf("generateWiki: %v", err)
 	}
 
@@ -398,15 +398,21 @@ func TestTeamPageCreditsEveryContributor(t *testing.T) {
 	if strings.Contains(body, "XXX") || strings.Contains(body, "[REAL DATA]") {
 		t.Error("team page contains placeholder copy")
 	}
-	// The bot must be excluded and the exclusion must be explained, so a reader
-	// does not think it was forgotten.
-	if !strings.Contains(body, "imgbot[bot]") {
-		t.Error("the excluded bot account is not mentioned: its absence looks like an oversight")
+	// Bots must be excluded and the exclusion must be explained, so a reader
+	// does not think it was forgotten. Which bots appear is data the refresh
+	// job owns — it names them in the Not listed section, or states plainly
+	// that there are none.
+	if !strings.Contains(body, "## Not listed") {
+		t.Error("the team page has no Not listed section: an exclusion looks like an oversight")
+	}
+	if !strings.Contains(body, "[bot]") && !strings.Contains(body, "No bot accounts") {
+		t.Error("the Not listed section names no bot and does not state there are none")
 	}
 	// The reason is singular with one bot ("is not a person") and plural with
 	// several ("are not people"), because the roster's bot count is data the
-	// refresh job owns — a second bot lands here as soon as it commits.
-	if !strings.Contains(body, "not a person") && !strings.Contains(body, "not people") {
+	// refresh job owns — a second bot lands here as soon as it commits. With
+	// no bots the section's "No bot accounts" statement stands in for it.
+	if !strings.Contains(body, "not a person") && !strings.Contains(body, "not people") && !strings.Contains(body, "No bot accounts") {
 		t.Error("the reason for excluding the bot is not stated")
 	}
 }
@@ -1119,7 +1125,7 @@ func TestGenerateWikiFailsWithoutPages(t *testing.T) {
 	if err := os.MkdirAll(wiki, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	err := generateWiki(wiki, filepath.Join(root, "_site"), "luqman-v1/9router-go", "")
+	err := generateWiki(wiki, filepath.Join(root, "_site"), "Shannzx10/9router-next", "")
 	if err == nil {
 		t.Fatal("generateWiki() succeeded with no pages, want an error")
 	}
@@ -1188,7 +1194,7 @@ func TestAnchorIDMatchesGoldmarkOutput(t *testing.T) {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	if err := generateWiki(wiki, out, "luqman-v1/9router-go", "9.9.9"); err != nil {
+	if err := generateWiki(wiki, out, "Shannzx10/9router-next", "9.9.9"); err != nil {
 		t.Fatalf("generateWiki: %v", err)
 	}
 
@@ -1295,7 +1301,7 @@ func TestHomeWikiLinksResolve(t *testing.T) {
 // the suffix test. This runs the real generator rather than the snippet, so it
 // catches the case where the rule moves back below the check.
 func TestAbsoluteMarkdownLinkKeepsItsSuffix(t *testing.T) {
-	const target = "https://github.com/luqman-v1/9router-go/blob/main/COMPARISON.md"
+	const target = "https://github.com/Shannzx10/9router-next/blob/main/COMPARISON.md"
 	root := t.TempDir()
 	out := filepath.Join(root, "site")
 	if err := os.MkdirAll(filepath.Join(root, "wiki"), 0o755); err != nil {
@@ -1310,7 +1316,7 @@ func TestAbsoluteMarkdownLinkKeepsItsSuffix(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "wiki", "parity.md"), []byte("---\ntitle: Parity\norder: 2\n---\n# Parity\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	const repo = "luqman-v1/9router-go"
+	const repo = "Shannzx10/9router-next"
 	if err := generateWiki(filepath.Join(root, "wiki"), out, repo, "1.9.14"); err != nil {
 		t.Fatalf("generateWiki: %v", err)
 	}
