@@ -45,7 +45,7 @@
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
   const displayBrandName = $derived(brandName || '9router-next')
-  const displayBrandLogo = $derived(brandLogo || '/favicon.svg?v=next')
+  const displayBrandLogo = $derived(brandLogo || '/favicon.svg?v=full')
   const INSTALL_CMD = '9router-go update'
   let copied = $state(false)
 

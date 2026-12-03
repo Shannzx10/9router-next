@@ -45,7 +45,7 @@
   let loginLogo = $state('')
   let appTagline = $state('')
   const displayBrandName = $derived(appName || '9router-next')
-  const displayBrandLogo = $derived(loginLogo || '/favicon.svg?v=next')
+  const displayBrandLogo = $derived(loginLogo || '/favicon.svg?v=full')
 
   // Countdown for rate-limit lockout (upstream retryAfter).
   $effect(() => {
