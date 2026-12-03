@@ -40,6 +40,17 @@ changes:
   side (two columns) on phones instead of stacking full-width;
   an sm:contents wrapper dissolves the pair back into the desktop
   flex row.
+- The models card is titled just "Models" (was "Available
+  Models") on both branches, with a small description under the
+  title in the Connections-card pattern; the compatible branch's
+  standalone intro paragraph moved into that description slot.
+  The header's Disable All / Enable All button is gone — the
+  batch bar's Select all + Disable selected covers it — along
+  with its now-unused handler and derived. The model toolbar is
+  a labelled Filters section: a tune-icon "Filters" header inside
+  a firmer-bordered panel, and the batch bar no longer draws its
+  own box inside it — it is the panel's flat footer row behind a
+  divider.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

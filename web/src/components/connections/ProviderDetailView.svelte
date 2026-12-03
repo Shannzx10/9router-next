@@ -511,9 +511,6 @@
         !providerCustomModels.some((c) => c.id === m.id)
     )
   )
-  let allDisabled = $derived(
-    allAvailableModels.length > 0 && disabledModelIds.length >= allAvailableModels.length
-  )
   let isSyncingModels = $state(false)
   let modelDeprecationCount = $state(0)
 
@@ -2934,26 +2931,6 @@
     }
   }
 
-  async function handleToggleAllModels() {
-    if (allDisabled) {
-      disabledModelIds = []
-      try {
-        await api.saveDisabledModels(storageAlias, [])
-      } catch (err) {
-        console.error('Failed to enable all models:', err)
-      }
-    } else {
-      if (!confirm(`Disable all ${allAvailableModels.length} model(s)?`)) return
-      const updated = allAvailableModels.map((m) => m.id)
-      disabledModelIds = updated
-      try {
-        await api.saveDisabledModels(storageAlias, updated)
-      } catch (err) {
-        console.error('Failed to disable all models:', err)
-      }
-    }
-  }
-
   // Custom Model & Node handlers
   async function submitAddCustomModel(
     modelId: string,
@@ -4846,33 +4823,35 @@
   {#if isCompatibleNode}
   <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <div class="flex flex-col gap-4">
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
-            <span class="material-symbols-outlined text-[20px]">smart_toy</span>
+      <div class="flex items-center gap-3">
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+          <span class="material-symbols-outlined text-[20px]">smart_toy</span>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-base font-semibold">Models</h2>
+            <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+              {compatibleRows.length}
+            </span>
+            {#if providerThinkingLevels}
+              <select
+                aria-label="Provider thinking mode"
+                title="Sets per-provider thinking override for requests routed to this provider"
+                value={thinkingLevel}
+                onchange={handleThinkingChange}
+                class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+              >
+                {#each providerThinkingLevels as opt (opt)}
+                  <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
+                {/each}
+              </select>
+            {/if}
           </div>
-          <h2 class="text-base font-semibold">Available Models</h2>
-          <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
-            {compatibleRows.length}
-          </span>
-          {#if providerThinkingLevels}
-            <select
-              aria-label="Provider thinking mode"
-              title="Sets per-provider thinking override for requests routed to this provider"
-              value={thinkingLevel}
-              onchange={handleThinkingChange}
-              class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-            >
-              {#each providerThinkingLevels as opt (opt)}
-                <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
-              {/each}
-            </select>
-          {/if}
+          <p class="text-[11px] text-text-subtle">
+            Add {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
+          </p>
         </div>
       </div>
-      <p class="text-xs text-text-muted">
-        Add {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
-      </p>
       <!-- Row 1: the field and its own button. Row 2: the bulk actions, which
            are a different kind of thing — they act on the whole list, not on
            what was typed — so they get their own line instead of competing
@@ -4972,10 +4951,13 @@
           <p class="text-xs text-text-muted">Add a connection to enable importing models.</p>
         {/if}
       </div>
-      <!-- Toolbar: search / filter / batch selection over the rows below.
-           Same bordered panel as the registered branch, so the two lists
-           read as the same control surface rather than two inventions. -->
-      <div class="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
+      <!-- Filters: same labelled section as the registered branch — search,
+           chip rows, sort and the batch bar in one bordered panel. -->
+      <div class="flex flex-col gap-2.5 rounded-lg border border-border bg-surface-2/40 p-3">
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[16px] text-text-muted">tune</span>
+          <span class="text-xs font-semibold text-text-main">Filters</span>
+        </div>
         <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
         <ModelFilterChips
           filter={modelListFilter}
@@ -5133,48 +5115,40 @@
   {:else}
   <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <!-- Header -->
-    <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex items-center gap-3">
-        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
-          <span class="material-symbols-outlined text-[20px]">smart_toy</span>
-        </div>
-        <h2 class="text-base font-semibold">Available Models</h2>
-        <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
-          {allAvailableModels.length}
-        </span>
-        {#if modelDeprecationCount > 0}
-          <span
-            class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"
-            title="These models were retired by the provider and cannot serve a request"
-          >
-            <span class="material-symbols-outlined text-[13px] leading-none" aria-hidden="true">error</span>
-            {modelDeprecationCount} deprecated
-          </span>
-        {/if}
-        {#if providerThinkingLevels}
-        <select
-          aria-label="Provider thinking mode"
-          title="Sets per-provider thinking override (and appends (level) suffix to copied model names when supported)"
-          value={thinkingLevel}
-          onchange={handleThinkingChange}
-          class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-        >
-          {#each providerThinkingLevels as opt (opt)}
-            <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
-          {/each}
-        </select>
-        {/if}
+    <div class="mb-4 flex items-center gap-3">
+      <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+        <span class="material-symbols-outlined text-[20px]">smart_toy</span>
       </div>
-
-      <div class="flex gap-2">
-        <button
-          type="button"
-          onclick={handleToggleAllModels}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
-        >
-          <span class="material-symbols-outlined text-[18px]">block</span>
-          {allDisabled ? 'Enable All' : 'Disable All'}
-        </button>
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-base font-semibold">Models</h2>
+          <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+            {allAvailableModels.length}
+          </span>
+          {#if modelDeprecationCount > 0}
+            <span
+              class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"
+              title="These models were retired by the provider and cannot serve a request"
+            >
+              <span class="material-symbols-outlined text-[13px] leading-none" aria-hidden="true">error</span>
+              {modelDeprecationCount} deprecated
+            </span>
+          {/if}
+          {#if providerThinkingLevels}
+          <select
+            aria-label="Provider thinking mode"
+            title="Sets per-provider thinking override (and appends (level) suffix to copied model names when supported)"
+            value={thinkingLevel}
+            onchange={handleThinkingChange}
+            class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+          >
+            {#each providerThinkingLevels as opt (opt)}
+              <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
+            {/each}
+          </select>
+          {/if}
+        </div>
+        <p class="text-[11px] text-text-subtle">All models this provider can serve.</p>
       </div>
     </div>
 
@@ -5249,11 +5223,15 @@
         />
       </div>
     {/if}
-    <!-- Toolbar: search / filter / batch selection over the grid below.
-         One bordered panel instead of three loose blocks: the search field,
-         the two chip rows and the batch bar are one control surface, and
-         separating them made the grid look like it started twice. -->
-    <div class="mb-3 flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
+    <!-- Filters: every control over the grid below — search, the chip
+         rows, sort, and the batch bar — lives in this one labelled
+         section, so the card reads as header, filters, list instead of
+         loose controls scattered over the surface. -->
+    <div class="mb-3 flex flex-col gap-2.5 rounded-lg border border-border bg-surface-2/40 p-3">
+      <div class="flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px] text-text-muted">tune</span>
+        <span class="text-xs font-semibold text-text-main">Filters</span>
+      </div>
       <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
       <ModelFilterChips filter={modelListFilter} onChange={(f) => (modelListFilter = f)} {availableCaps} />
       <ModelBatchBar

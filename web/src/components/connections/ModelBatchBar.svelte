@@ -38,7 +38,9 @@
   }
 </script>
 
-<div class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-2">
+<!-- Flat footer row of the Filters panel: no box of its own (the panel is
+     the section), just a divider above the select-all / batch actions. -->
+<div class="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-2.5">
   <label class="flex items-center gap-1.5 text-[11px] font-medium text-text-main cursor-pointer select-none">
     <input
       type="checkbox"
