@@ -1128,6 +1128,18 @@
       // already succeeded, so a stale icon is better than an error state.
     }
   }
+
+  // Custom rows are stored under the alias while the catalog answers under
+  // the id, so a caps refresh has to read both maps — the same pair loadData
+  // merges. Anything that rewrites custom rows (the add/edit modal, a bulk
+  // paste, the import panel) must call this afterwards: the rows' flags live
+  // in modelCaps, and without the re-read an operator who just switched
+  // Vision on in the edit modal watches the Vision filter come back empty
+  // until a full page reload.
+  function refreshCapsBothKeys() {
+    void refreshModelCaps(providerId)
+    if (storageAlias && storageAlias !== providerId) void refreshModelCaps(storageAlias)
+  }
   let showEditNodeModal = $state(false)
   let showExportKeysModal = $state(false)
   let showShareProviderModal = $state(false)
@@ -2978,6 +2990,7 @@
       editingModel = null
       const modelsData = await fetchProviderModelsData(providerId, storageAlias)
       customModels = modelsData.customModels
+      refreshCapsBothKeys()
       notifyCustomModelsChanged()
     } catch (err) {
       alert(`Failed to save custom model: ${err instanceof Error ? err.message : String(err)}`)
@@ -2993,6 +3006,7 @@
     try {
       const modelsData = await fetchProviderModelsData(providerId, storageAlias)
       customModels = modelsData.customModels
+      refreshCapsBothKeys()
       notifyCustomModelsChanged()
     } catch (err) {
       alert(`Models were saved but the list could not be reloaded: ${err instanceof Error ? err.message : String(err)}`)
@@ -3099,6 +3113,7 @@
       ])
       customModels = modelsData.customModels
       modelAliases = aliasesData?.aliases || {}
+      refreshCapsBothKeys()
     } catch (err) {
       console.error('Failed to refresh compatible models:', err)
     }
@@ -3287,6 +3302,7 @@
       latestModels = latestModels.filter((m) => m.id !== id)
       const modelsData = await fetchProviderModelsData(providerId, storageAlias)
       customModels = modelsData.customModels
+      refreshCapsBothKeys()
       notifyCustomModelsChanged()
     } catch (err) {
       alert(`Failed to add model: ${err instanceof Error ? err.message : String(err)}`)
@@ -5560,7 +5576,7 @@
   providerId={capsEditorProvider}
   model={capsEditorModel}
   onClose={() => (showCapsEditor = false)}
-  onSaved={() => refreshModelCaps(providerId)}
+  onSaved={refreshCapsBothKeys}
 />
 
 <FreePiConnectModal

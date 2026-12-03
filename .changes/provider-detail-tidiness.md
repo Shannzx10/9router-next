@@ -218,3 +218,13 @@ changes:
   the caps no row carries made the group vanish on nodes whose
   imported models declare no flags, which read as a broken
   control; a cap with no matches now just filters to empty.
+- Saving a custom model now refreshes the capability map too.
+  The add/edit modal, bulk save, Check Latest adds and the import
+  panel only reloaded the model list, so the rows kept their
+  pre-save flags: an operator who switched Vision on in Edit
+  Model watched the Vision filter come back empty (and the caps
+  editor appear to disagree) until a full page reload, even
+  though the flag was saved and the caps endpoint already
+  answered with it. A both-keys refresh (alias + id, the pair
+  loadData merges) now follows every custom-row write, and the
+  caps editor's onSaved uses it too.
