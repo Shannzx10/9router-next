@@ -4153,7 +4153,7 @@
   <!-- 3. Connections Card -->
   <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <!-- Header -->
-    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="mb-4 flex items-start justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
           <span class="material-symbols-outlined text-[20px]">cable</span>
@@ -4168,95 +4168,61 @@
           <p class="text-[11px] text-text-subtle">Accounts and keys serving this provider, in routing order.</p>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-        <!-- Test and Delete Selected share one row: on a phone they split
-             it evenly instead of stacking, Delete appearing beside Test
-             whenever a selection exists. -->
-        <div class="flex w-full items-center gap-2 sm:w-auto">
-        <button
-          type="button"
-          onclick={runOneByOneTest}
+      <!-- Every header control lives in this one menu at the card's top
+           right: the test sweep, Round Robin, Custom headers, Apply Proxy
+           and Delete Selected used to sprawl across two wrapping rows. -->
+      <Menu label="Connections actions" triggerIcon="more_horiz" hideLabel minWidth="13rem">
+        <MenuItem
+          label="Test Connection One-by-One"
+          icon="sync"
           disabled={isTestingOneByOne || tabConnections.length === 0}
-          class="inline-flex flex-1 items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] sm:flex-none"
-        >
-          <span class="material-symbols-outlined text-[18px] {isTestingOneByOne ? 'animate-spin text-primary' : ''}">sync</span>
-          {isTestingOneByOne ? 'Testing Connection One-by-One...' : 'Test Connection One-by-One'}
-        </button>
-
+          onSelect={runOneByOneTest}
+        />
         {#if isTestingOneByOne}
-          <button
-            type="button"
-            onclick={stopOneByOneTest}
+          <MenuItem
+            label={isStoppingOneByOne ? 'Stopping...' : 'Stop test'}
+            icon="stop"
             disabled={isStoppingOneByOne}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-transparent hover:bg-surface-2 text-text-muted hover:text-text-main h-7 px-3 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">stop</span>
-            {isStoppingOneByOne ? 'Stopping...' : 'Stop'}
-          </button>
+            onSelect={stopOneByOneTest}
+          />
         {/if}
-
-        {#if selectedConnIds.length > 0}
-          <button
-            type="button"
-            onclick={handleDeleteSelected}
-            class="inline-flex flex-1 items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-[8px] sm:flex-none"
-          >
-            <span class="material-symbols-outlined text-[18px]">delete</span>
-            Delete Selected ({selectedConnIds.length})
-          </button>
-        {/if}
-        </div>
-
+        <MenuItem
+          label={isRoundRobin ? 'Round Robin: On' : 'Round Robin: Off'}
+          icon="repeat"
+          onSelect={toggleRoundRobin}
+        />
+        <MenuItem label="Custom headers" icon="tune" onSelect={() => (showHeaderOverrides = true)} />
         {#if providerConnections.length > 0 && proxyPools.length > 0}
-          <button
-            type="button"
-            onclick={() => (showApplyProxyModal = true)}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">lan</span>
-            Apply Proxy
-          </button>
+          <div class="my-1 border-t border-border-subtle" role="separator"></div>
+          <MenuItem label="Apply Proxy" icon="lan" onSelect={() => (showApplyProxyModal = true)} />
         {/if}
-
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs text-text-muted font-medium">Round Robin</span>
-          <button
-            type="button"
-            role="switch"
-            aria-label="Toggle Round Robin"
-            aria-checked={isRoundRobin}
-            onclick={toggleRoundRobin}
-            class="relative inline-flex shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500/30 {isRoundRobin ? 'bg-brand-500' : 'bg-surface-3'} w-11 h-6"
-          >
-            <span
-              class="pointer-events-none inline-block rounded-full bg-white shadow-sm transform transition duration-200 ease-in-out {isRoundRobin ? 'translate-x-5' : 'translate-x-0.5'} size-5 mt-0.5"
-            ></span>
-          </button>
-          {#if isRoundRobin}
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs text-text-muted">Sticky:</span>
-              <input
-                type="number"
-                min="1"
-                bind:value={stickyLimit}
-                onchange={handleStickyLimitChange}
-                placeholder="1"
-                class="w-14 px-2 py-1 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary"
-              />
-            </div>
-          {/if}
-
-          <button
-            type="button"
-            onclick={() => (showHeaderOverrides = true)}
-            class="inline-flex h-7 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
-          >
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
-            Custom headers
-          </button>
-        </div>
-      </div>
+        {#if selectedConnIds.length > 0}
+          <div class="my-1 border-t border-border-subtle" role="separator"></div>
+          <MenuItem
+            label={`Delete Selected (${selectedConnIds.length})`}
+            icon="delete"
+            danger
+            onSelect={handleDeleteSelected}
+          />
+        {/if}
+      </Menu>
     </div>
+
+    {#if isRoundRobin}
+      <div class="mb-4 flex items-center gap-1.5 text-xs text-text-muted">
+        <span class="font-medium">Round Robin</span>
+        <span aria-hidden="true">·</span>
+        <span>Sticky:</span>
+        <input
+          type="number"
+          min="1"
+          bind:value={stickyLimit}
+          onchange={handleStickyLimitChange}
+          placeholder="1"
+          class="w-14 rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus:outline-none"
+        />
+      </div>
+    {/if}
 
     <!-- One-by-One summary (upstream parity) -->
     {#if oneByOneSummary}
