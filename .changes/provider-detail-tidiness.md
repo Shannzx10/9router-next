@@ -253,3 +253,20 @@ changes:
   away and back into a warm page. The fetch is unconditional
   now; the endpoint answers an empty map where there are no
   caps, and the unused catalog-map import went with the gate.
+- The registry notice box now carries the provider's action as a
+  button whenever it has anywhere to point — the key page when the
+  registry names one, otherwise the signup/website URL — instead of
+  only for key pages, which left OAuth providers like Antigravity
+  with a text link beside the title and a buttonless box. The
+  title-row link steps aside only when that button actually
+  renders, so a key URL without notice text keeps its link.
+- The bottom action row for the Google-consumer providers
+  (antigravity, agy-acp) is the same Connect Google Account button
+  the empty state shows, not a generic "+ Add": those providers
+  have no API key to add, and the row no longer reads as a key
+  form that does not exist for them.
+- The Risk Notice modal and the OAuth connect modal moved into
+  the shared Modal shell (icon-chip header, tinted verdict box for
+  the warning, footer action bar for the risk confirmation). The
+  connect modal's steps and logic are untouched; the shell adds
+  the height cap and scroll it never had.

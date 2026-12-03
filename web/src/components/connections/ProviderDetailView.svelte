@@ -46,6 +46,7 @@
   import DeprecatedBadge from '../../lib/ui/DeprecatedBadge.svelte'
   import Menu from '../../lib/ui/Menu.svelte'
   import MenuItem from '../../lib/ui/MenuItem.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
   import {
     buildAvailableModels,
     fetchProviderModelsData,
@@ -173,6 +174,13 @@
   )
   let providerNoticeText = $derived(selectedCatalogItem?.notice?.text || '')
   let providerNoticeApiKeyUrl = $derived(selectedCatalogItem?.notice?.apiKeyUrl || '')
+  // The notice box carries the provider's action as a button whenever it
+  // has anywhere to point: the key page when the registry names one,
+  // otherwise the same signup/website URL the title row would link to.
+  // The title-row link steps aside only when that button actually
+  // renders (a provider with a key URL but no notice text keeps its
+  // title link — the box never appears to carry the button for it).
+  let noticeButtonUrl = $derived(providerNoticeApiKeyUrl || providerWebsite)
   let isOAuth = $derived(selectedCatalogItem?.category === 'oauth')
   let isClineOAuth = $derived(providerId === 'cline' || providerId === 'clinepass')
   let isPKCEOAuth = $derived(providerId === 'claude' || providerId === 'codex' || providerId === 'xai' || providerId === 'gitlab')
@@ -3611,9 +3619,9 @@
               <h1 class="truncate text-xl font-semibold tracking-tight sm:text-2xl">
                 {providerName}
               </h1>
-              <!-- No Get API Key link beside the name when the notice box
-                   below carries its own button for the same URL. -->
-              {#if providerWebsite && !providerNoticeApiKeyUrl}
+              <!-- No link beside the name when the notice box below
+                   carries its own button for the same URL. -->
+              {#if providerWebsite && !(providerNoticeText && noticeButtonUrl)}
                 <a
                   href={providerWebsite}
                   target="_blank"
@@ -3715,14 +3723,14 @@
         </div>
         <p class="min-w-0 flex-1 pt-1 text-xs leading-relaxed text-text-muted">{providerNoticeText}</p>
       </div>
-      {#if providerNoticeApiKeyUrl}
+      {#if noticeButtonUrl}
         <a
-          href={providerNoticeApiKeyUrl}
+          href={noticeButtonUrl}
           target="_blank"
           rel="noopener noreferrer"
           class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-blue-500 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600 sm:w-auto sm:shrink-0"
         >
-          Get API Key
+          {providerWebsiteLabel}
           <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
         </a>
       {/if}
@@ -4573,6 +4581,19 @@
           <span class="material-symbols-outlined text-[18px]">key</span>
           {apiKeyButtonLabel}
         </button>
+      {:else if providerId === 'antigravity' || providerId === 'agy-acp'}
+        <!-- A Google-consumer provider has no API key to "Add": the
+             bottom action is the same Connect button the empty state
+             shows, with the same label, so the row cannot read as a
+             key form that does not exist for this provider. -->
+        <button
+          type="button"
+          onclick={handleAddConnectionClick}
+          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-[18px]">login</span>
+          Connect Google Account
+        </button>
       {:else}
         <button
           type="button"
@@ -5107,66 +5128,41 @@
 {/if}
 
 <!-- 1. Risk Notice Modal -->
-{#if showRiskNoticeModal}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
-      onclick={() => (showRiskNoticeModal = false)}
-      role="presentation"
-    ></div>
-    <div class="relative w-full bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-elev)] fade-in max-w-md p-6">
-      <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Risk Notice</h2>
-        <button
-          type="button"
-          onclick={() => (showRiskNoticeModal = false)}
-          class="p-1 rounded text-text-muted hover:text-text-main cursor-pointer"
-        >
-          <span class="material-symbols-outlined text-lg">close</span>
-        </button>
-      </div>
-      <p class="text-xs text-red-600 dark:text-yellow-400 leading-relaxed mb-6">
-        ⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.
-      </p>
-      <div class="flex gap-2 justify-end">
-        <button
-          type="button"
-          onclick={() => (showRiskNoticeModal = false)}
-          class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onclick={confirmRiskAndProceed}
-          class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-red-600 hover:bg-red-700 text-white shadow-sm cursor-pointer"
-        >
-          I Understand, Continue
-        </button>
-      </div>
-    </div>
+<Modal
+  isOpen={showRiskNoticeModal}
+  onClose={() => (showRiskNoticeModal = false)}
+  title="Risk Notice"
+  icon="warning"
+  size="md"
+>
+  <div class="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2.5">
+    <p class="text-xs leading-relaxed text-yellow-600 dark:text-yellow-400">
+      This provider uses a subscription/OAuth session not officially licensed for proxy/router use.
+      Account may be restricted or banned. Use at your own risk.
+    </p>
   </div>
-{/if}
 
-<!-- 2. OAuth / Antigravity Connect Modal -->
-{#if showOAuthModal}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
-        onclick={closeOAuthModal}
-        role="presentation"
-      ></div>
-    <div class="relative w-full bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-elev)] fade-in max-w-lg p-6">
-      <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Connect {providerName}</h2>
-        <button
-          type="button"
-          onclick={closeOAuthModal}
-          class="p-1 rounded text-text-muted hover:text-text-main cursor-pointer"
-        >
-          <span class="material-symbols-outlined text-lg">close</span>
-        </button>
-      </div>
+  {#snippet footer()}
+    <button
+      type="button"
+      onclick={() => (showRiskNoticeModal = false)}
+      class="inline-flex h-8 items-center justify-center rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-semibold text-text-main transition-colors hover:bg-surface-3 cursor-pointer"
+    >
+      Cancel
+    </button>
+    <button
+      type="button"
+      onclick={confirmRiskAndProceed}
+      class="inline-flex h-8 items-center justify-center rounded-[8px] bg-red-600 px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-red-700 cursor-pointer"
+    >
+      I Understand, Continue
+    </button>
+  {/snippet}
+</Modal>
+
+<!-- 2. OAuth / Antigravity Connect Modal: the shared Modal shell carries
+     the chrome (header, scroll, escape); every step inside is unchanged. -->
+<Modal isOpen={showOAuthModal} onClose={closeOAuthModal} title={`Connect ${providerName}`} icon="login" size="lg">
       {#if providerId === 'kiro' && !kiroMethod && !deviceUserCode}
         <p class="text-sm text-text-muted mb-3">Choose your authentication method:</p>
         <div class="space-y-2 mb-4">
@@ -5486,9 +5482,7 @@
         </div>
       </div>
       {/if}
-    </div>
-  </div>
-{/if}
+</Modal>
 
 <!-- 3. Apply Proxy Modal -->
 {#if showApplyProxyModal}
