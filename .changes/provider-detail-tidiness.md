@@ -56,3 +56,10 @@ changes:
   the status badges (same padding, gap and type size, hourglass at
   badge size, no border), so Quota Exhausted sits beside the error
   badge as an equal instead of looming over the row.
+- Sixth screenshot round: the hourglass glyph still rendered the
+  cooldown pill taller than the error badge (the icon font's line
+  box, not the padding), so the pill now uses the same size-1.5
+  dot as every other status badge — identical box, guaranteed.
+  The API Key / OAuth auth-type badge is removed from the row,
+  and the #priority tag moves up beside the connection name,
+  where the operator looks for it.

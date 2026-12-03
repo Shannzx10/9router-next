@@ -4475,6 +4475,7 @@
                       <p class="text-sm font-medium truncate">
                         {formatEmailLabel(conn.name || conn.email || (conn.authType === 'oauth' ? 'OAuth Account' : 'API Key Slot'), $emailPrivacy)}
                       </p>
+                      <span class="shrink-0 text-xs text-text-muted">#{priorityNum}</span>
                       {#if providerId === 'mistral'}
                         {#if specificData?.usageLane === 'vibe' || (conn.name && conn.name.toLowerCase().includes('vibe'))}
                           <span class="inline-flex items-center gap-1 rounded font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 px-1.5 py-0.5 text-[10px]">
@@ -4537,16 +4538,12 @@
                               : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'}"
                             title={cooldownInfo.title}
                           >
-                            <span class="material-symbols-outlined text-[10px]">hourglass_top</span>
+                            <span class="size-1.5 rounded-full {cooldownInfo.isExhausted ? 'bg-rose-500' : 'bg-amber-500'}"></span>
                             {cooldownInfo.label}
                           </span>
                         {/if}
                       {/if}
 
-                      <!-- Auth type badge -->
-                      <span class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-[10px]">
-                        {conn.authType === 'oauth' ? 'OAuth' : 'API Key'}
-                      </span>
                       <!-- Codex plan badge: display-only, the resolved tier the
                            router ranks on (token claim first, stored value
                            second). Absent when the tier is unknown — the badge
@@ -4628,8 +4625,6 @@
                         </div>
                       {/if}
 
-                      <!-- Priority tag -->
-                      <span class="text-xs text-text-muted">#{priorityNum}</span>
                     </div>
                     <!-- Error message block -->
                     {#if lastErr && lastErr !== 'Provider test not supported' && (status?.state === 'failed' || conn.testStatus === 'failed' || conn.testStatus === 'error')}
