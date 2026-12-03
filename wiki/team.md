@@ -38,7 +38,7 @@ Everyone whose commit lands in the repository is credited on this page.
       <p class="contrib-name"><a href="https://github.com/Shannzx10">Shannz</a></p>
       <p class="contrib-login">@Shannzx10</p>
       <p class="contrib-count">Creator & maintainer of 9router-next</p>
-      <p class="contrib-count">60 commits · repository owner</p>
+      <p class="contrib-count">64 commits · repository owner</p>
     </div>
   </div>
 
