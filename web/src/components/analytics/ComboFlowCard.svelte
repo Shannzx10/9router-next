@@ -162,7 +162,7 @@
     <!-- the route: gateway into the combo, one hop -->
     <div class="cf-route">
       <div class="cf-chip" data-role="router" data-state={routeState}>
-        <img src="/favicon.svg" alt="" loading="lazy" decoding="async" />
+        <img src="/favicon.svg?v=next" alt="" loading="lazy" decoding="async" />
         <span>9router-next</span>
       </div>
       <span class="cf-route-arrow" data-state={routeState} aria-hidden="true">
