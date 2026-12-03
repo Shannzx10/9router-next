@@ -89,8 +89,15 @@ const GeminiAppURL = "https://gemini.google.com/app"
 const pollInterval = 1200 * time.Millisecond
 
 // ErrNoBrowser means no browser this flow can drive is installed.
+//
+// The wording names no site on purpose: this sentinel is shared by every
+// browser sign-in in the package (Gemini Web, DeepSeek Web, and the
+// DeepSeek renewal), and an earlier version that sent the operator to
+// gemini.google.com was served verbatim on the DeepSeek page. Each
+// flow's own screen carries the site-specific manual steps, so the
+// shared message only has to name what is missing and the alternative.
 var ErrNoBrowser = errors.New("no Chrome, Chromium, Brave or Edge binary was found on this machine — " +
-	"install one, or open an Incognito window, sign in to gemini.google.com, copy the cookie header and paste it here")
+	"install one, or open an Incognito window, sign in there, copy the credential and paste it here")
 
 // ErrNoSignIn means the browser was open but the sign-in never completed.
 var ErrNoSignIn = errors.New("the browser window was closed before the Google sign-in completed")
