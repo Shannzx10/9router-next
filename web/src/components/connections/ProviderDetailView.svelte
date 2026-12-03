@@ -14,7 +14,6 @@
   } from '../../api/client'
   import {
     PROVIDER_CATALOG,
-    PROVIDER_CATALOG_MAP,
     isProviderCatalogLoaded,
     loadProviderCatalog,
     type ProviderCatalogItem
@@ -1321,15 +1320,13 @@
   // Load models, settings, proxy pools
   async function loadData() {
     const pid = providerId
-    // The caps gate below reads PROVIDER_CATALOG_MAP, which the shared
-    // catalog fetch fills asynchronously. On a direct URL load loadData
-    // used to win that race: the map was still empty, the gate read as
-    // "not a catalog provider", and the caps were never fetched — the
-    // Thinking picker and every capability chip stayed empty until the
-    // operator navigated away and back into the page. Wait for the
-    // shared load first; it is idempotent and shares its inflight
-    // promise, so repeat calls cost nothing. A failed fetch falls
-    // through with the empty map, exactly the old fallback.
+    // The shared catalog fetch fills PROVIDER_CATALOG in place, and the
+    // suggested-models lookup below reads it through selectedCatalogItem.
+    // On a direct URL load loadData used to win that race and read the
+    // still-empty catalog. Wait for the shared load first; it is
+    // idempotent and shares its inflight promise, so repeat calls cost
+    // nothing. A failed fetch falls through with the empty catalog,
+    // exactly the old fallback.
     await loadProviderCatalog().catch(() => {})
     if (pid !== providerId) return
     try {
@@ -1338,21 +1335,23 @@
         api.getSettings().catch((): Settings => ({})),
         api.getProxyPools().catch(() => []),
         api.getModelAliases().catch(() => ({ aliases: {} })),
-        // The caps endpoint answers for compatible nodes too: a node with
-        // only imported models has no static catalog, so the handler falls
-        // back to the custom rows' saved flags (model_caps.go). Skipping
-        // the call here left every capability chip reading all-false on a
-        // custom provider, which is the one place an operator needs them.
+        // The caps fetch is unconditional now. It used to be gated on the
+        // catalog map and isCompatibleNode, and on a direct URL load both
+        // could still read false when loadData ran — the node flag rides
+        // on the providerNodes prop, which the parent is still fetching
+        // at that point — so the fetch was skipped and the capability
+        // chips and Thinking picker stayed empty for the whole session
+        // until the operator navigated away and back into a warm page.
+        // The endpoint answers an empty map for providers with no caps
+        // (and the catch absorbs a 404), so asking always is safe.
         //
-        // The second call is for the custom rows: they are stored under the
-        // provider's alias ("ds"), which the handler resolves separately
-        // from the provider id ("deepseek") — and a row saved under the
-        // alias is absent from the id's map. Both are merged below, the
-        // alias answer winning only where the id's map has nothing, so a
-        // static catalog entry is never overwritten by a custom row.
-        PROVIDER_CATALOG_MAP.has(providerId) || PROVIDER_CATALOG_MAP.has(storageAlias) || isCompatibleNode
-          ? api.getModelCaps(providerId).catch(() => ({ caps: {} as Record<string, ModelCaps> }))
-          : Promise.resolve({ caps: {} as Record<string, ModelCaps> }),
+        // The second call below is for the custom rows: they are stored
+        // under the provider's alias ("ds"), which the handler resolves
+        // separately from the provider id ("deepseek") — and a row saved
+        // under the alias is absent from the id's map. Both are merged,
+        // the alias answer winning only where the id's map has nothing,
+        // so a static catalog entry is never overwritten by a custom row.
+        api.getModelCaps(providerId).catch(() => ({ caps: {} as Record<string, ModelCaps> })),
       ])
       if (pid !== providerId) return
       const capsById = capsData?.caps || {}

@@ -244,3 +244,12 @@ changes:
   override handlers now publish the provider's custom rows
   before resolving, with a regression test that reads the
   editor before any list call.
+- Direct loads of a provider page no longer lose the capability
+  map. loadData gated its caps fetch on the catalog map and on
+  isCompatibleNode — the node flag rides on the providerNodes
+  prop, which the parent is still fetching when loadData runs on
+  a cold load — so the fetch was skipped outright and the chips
+  and Thinking picker stayed empty until the operator navigated
+  away and back into a warm page. The fetch is unconditional
+  now; the endpoint answers an empty map where there are no
+  caps, and the unused catalog-map import went with the gate.
