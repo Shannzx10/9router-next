@@ -34,3 +34,14 @@ changes:
   whenever the notice box carries its own button for the same URL;
   the title link still appears for signup / website URLs that have
   no notice button.
+- Fourth screenshot round, the Connections list: rows are compact
+  again — the row wraps as one unit with the actions pulled up beside
+  the name block (right-aligned on their own line only when they
+  truly do not fit), the reorder chevrons are a tight centered pair,
+  and the Proxy picker is a horizontal chip instead of a tall
+  icon-over-label stack. The Banned tab drops its stray block icon
+  so all three tabs read the same. The Sensor Email toggle is
+  removed from this card: these rows are API keys, and the mask
+  control still lives in Quota Tracker for the OAuth accounts that
+  do carry emails (the shared store default is unmasked, so nothing
+  is locked behind the removed button).

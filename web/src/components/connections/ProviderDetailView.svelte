@@ -4255,9 +4255,11 @@
       </div>
     {/if}
 
-    <!-- Select All Checkbox & Sensor Email Toggle -->
+    <!-- Select All. (The Sensor Email toggle that used to sit here is gone:
+         these rows are API keys, and the mask control still lives in Quota
+         Tracker for the OAuth accounts that do carry emails.) -->
     {#if providerConnections.length > 0}
-      <div class="mb-3 flex items-center justify-between gap-2 border-b border-black/[0.03] pb-2 dark:border-white/[0.03]">
+      <div class="mb-3 flex items-center gap-2 border-b border-black/[0.03] pb-2 dark:border-white/[0.03]">
         <label class="flex cursor-pointer items-center gap-1.5 text-xs text-text-muted hover:text-primary">
           <input
             type="checkbox"
@@ -4267,19 +4269,6 @@
           />
           Select All
         </label>
-
-        <!-- Sensor Email Toggle Button -->
-        <button
-          type="button"
-          onclick={() => emailPrivacy.toggle()}
-          class="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer {$emailPrivacy ? 'border-brand-500/40 bg-brand-500/10 text-brand-500 font-medium' : 'border-border-subtle bg-surface text-text-muted hover:text-text-main hover:bg-surface-2'}"
-          title={$emailPrivacy ? 'Tampilkan email lengkap' : 'Sensor / sembunyikan email'}
-        >
-          <span class="material-symbols-outlined text-[15px]">
-            {$emailPrivacy ? 'visibility_off' : 'visibility'}
-          </span>
-          <span>{$emailPrivacy ? 'Email Disensor' : 'Sensor Email'}</span>
-        </button>
       </div>
     {/if}
 
@@ -4320,7 +4309,6 @@
             : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
         disabled={tabCounts.banned === 0}
       >
-        <span class="material-symbols-outlined text-[14px] mr-1">block</span>
         Banned <span class="ml-1">{tabCounts.banned}</span>
       </button>
     </div>
@@ -4434,9 +4422,9 @@
 
             <!-- Connection Row Content -->
             <div class="flex-1 min-w-0">
-              <div class="group flex min-w-0 flex-col gap-3 rounded-lg p-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between">
+              <div class="group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 rounded-lg p-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02] sm:flex-nowrap sm:justify-between">
                 <!-- Left info -->
-                <div class="flex min-w-0 flex-1 items-start gap-2 sm:items-center sm:gap-3">
+                <div class="flex min-w-[170px] flex-1 items-center gap-2 sm:gap-3">
                   <!-- Reorder buttons. z-[60] sits above the row proxy
                        dropdown's fixed inset-0 click-away backdrop (z-40): a
                        positioned backdrop paints above unpositioned content, so
@@ -4448,18 +4436,18 @@
                       disabled={isFirst || !!reorderingConnId}
                       title={isFirst ? 'Already first' : 'Move up'}
                       onclick={() => swapPriority(idx, -1)}
-                      class="p-1 rounded disabled:opacity-40 {isFirst || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
+                      class="rounded-md p-0.5 leading-none disabled:opacity-40 {isFirst || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
                     >
-                      <span class="material-symbols-outlined text-sm">keyboard_arrow_up</span>
+                      <span class="material-symbols-outlined text-[16px]">keyboard_arrow_up</span>
                     </button>
                     <button
                       type="button"
                       disabled={isLast || !!reorderingConnId}
                       title={isLast ? 'Already last' : 'Move down'}
                       onclick={() => swapPriority(idx, 1)}
-                      class="p-1 rounded disabled:opacity-40 {isLast || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
+                      class="rounded-md p-0.5 leading-none disabled:opacity-40 {isLast || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
                     >
-                      <span class="material-symbols-outlined text-sm">keyboard_arrow_down</span>
+                      <span class="material-symbols-outlined text-[16px]">keyboard_arrow_down</span>
                     </button>
                   </div>
 
@@ -4670,7 +4658,7 @@
                 </div>
 
                 <!-- Right actions -->
-                <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
+                <div class="ml-auto flex items-center gap-1.5">
                   <!-- The proxy picker stays a control of its own: it is a
                        two-tap choice between pools, not a verb. Everything that
                        runs and is done moved into one menu, because four to five
@@ -4695,12 +4683,12 @@
                           }
                         }}
                         disabled={updatingProxyConnId === conn.id}
-                        class="flex w-full flex-col items-center rounded px-2 py-1 transition-colors hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 {proxyBadge.hasAnyProxy ? 'text-primary' : 'text-text-muted hover:text-primary'} cursor-pointer"
+                        class="flex h-8 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 {proxyBadge.hasAnyProxy ? 'text-primary' : 'text-text-muted hover:text-primary'} cursor-pointer"
                       >
                         <span class="material-symbols-outlined text-[18px] {updatingProxyConnId === conn.id ? 'animate-spin' : ''}">
                           {updatingProxyConnId === conn.id ? 'progress_activity' : 'lan'}
                         </span>
-                        <span class="text-[10px] leading-tight">Proxy</span>
+                        <span class="text-[11px] font-medium">Proxy</span>
                       </button>
 
                       {#if activeProxyDropdownId === conn.id}
