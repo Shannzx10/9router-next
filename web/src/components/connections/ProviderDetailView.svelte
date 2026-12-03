@@ -5486,33 +5486,17 @@
 </Modal>
 
 <!-- 3. Apply Proxy Modal -->
-{#if showApplyProxyModal}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
-      onclick={cancelApplyProxy}
-      role="presentation"
-    ></div>
-    <div class="relative flex max-h-[85vh] w-full flex-col bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-elev)] fade-in max-w-lg">
-      <div class="flex shrink-0 items-center justify-between px-6 pt-5 pb-3 border-b border-border-subtle">
-        <h2 class="text-lg font-semibold text-text-main">
-          Apply Proxy ({providerConnections.length} connections)
-        </h2>
-        <button
-          type="button"
-          onclick={cancelApplyProxy}
-          disabled={isApplyingProxy}
-          aria-label="Close"
-          class="p-1 rounded text-text-muted hover:text-text-main disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-        >
-          <span class="material-symbols-outlined text-lg">close</span>
-        </button>
-      </div>
-
-      <!-- The pool list scrolls on its own. With 100+ imported pools an
-           unbounded list grew this centred panel past the viewport, which
-           clipped the title and every action above the fold. -->
-      <div class="min-h-0 flex-1 space-y-2 overflow-y-auto custom-scrollbar px-6 py-4">
+<Modal
+  isOpen={showApplyProxyModal}
+  onClose={cancelApplyProxy}
+  title={`Apply Proxy (${providerConnections.length} connections)`}
+  icon="lan"
+  size="lg"
+>
+      <!-- The shell's body is the scroll region now: with 100+ imported
+           pools the list scrolls under a fixed header and footer instead
+           of growing the panel past the viewport. -->
+      <div class="space-y-2">
         <button
           type="button"
           onclick={handleApplyProxyRotate}
@@ -5570,25 +5554,25 @@
         {/each}
       </div>
 
-      <div class="flex shrink-0 items-center justify-between gap-3 px-6 py-4 border-t border-border-subtle">
-        <p class="text-xs text-text-muted" aria-live="polite">
-          {#if isApplyingProxy}
-            Applying {applyProxyDone} / {providerConnections.length}…
-          {:else}
-            {filteredProxyPools.length} of {proxyPools.length} pools
-          {/if}
-        </p>
-        <button
-          type="button"
-          onclick={cancelApplyProxy}
-          class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
-        >
-          {isApplyingProxy ? 'Stop' : 'Cancel'}
-        </button>
-      </div>
+  {#snippet footer()}
+    <div class="flex w-full items-center justify-between gap-3">
+      <p class="text-xs text-text-muted" aria-live="polite">
+        {#if isApplyingProxy}
+          Applying {applyProxyDone} / {providerConnections.length}…
+        {:else}
+          {filteredProxyPools.length} of {proxyPools.length} pools
+        {/if}
+      </p>
+      <button
+        type="button"
+        onclick={cancelApplyProxy}
+        class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
+      >
+        {isApplyingProxy ? 'Stop' : 'Cancel'}
+      </button>
     </div>
-  </div>
-{/if}
+  {/snippet}
+</Modal>
 
 <!-- 4. Edit Connection Modal -->
 {#if editingConnection}
