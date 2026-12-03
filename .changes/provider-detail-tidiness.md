@@ -102,7 +102,12 @@ changes:
   states as tinted boxes, house button geometry in the footer.
   Export Keys: chip header with the provider as the description
   line and a key-count pill, key rows on the shared surface tint,
-  shell radius and shadow.
+  shell radius and shadow. Share Provider follows the same
+  sectioning: every group (scope, credential, models, endpoint
+  fields, bulk keys, provider set, note) becomes a bordered box
+  with an icon mini-header, inputs move onto the background
+  surface, warnings gain icons, and the output preview becomes
+  its own box with the format chips at the right.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

@@ -314,20 +314,23 @@
 
 <Modal {isOpen} {onClose} title="Share Provider" icon="link" size="lg">
   {#snippet children()}
-    <div class="flex flex-col gap-4">
+    <div class="flex flex-col gap-3">
       <p class="text-sm text-text-muted">
         Build a link that adds {providerName || providerId} on another 9router-go instance.
       </p>
 
       <!-- Scope -->
-      <div class="flex flex-col gap-1.5">
-        <span class="text-sm font-medium text-text-main">What the link carries</span>
-        <div class="flex flex-wrap gap-2">
+      <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[16px] text-text-muted">category</span>
+          <span class="text-xs font-semibold text-text-main">What the link carries</span>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-2">
           {#each [{ v: 'single', l: 'This provider' }, { v: 'bulk', l: 'This provider + all keys' }, { v: 'set', l: 'Several providers' }] as opt (opt.v)}
             <button
               type="button"
               onclick={() => (scope = opt.v as Scope)}
-              class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {scope === opt.v
+              class="cursor-pointer rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors {scope === opt.v
                 ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                 : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
             >
@@ -339,13 +342,16 @@
 
       {#if scope === 'single'}
         <!-- Credentials -->
-        <div class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium text-text-main">Credential</span>
-          <div class="flex flex-wrap gap-2">
+        <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-text-muted">vpn_key</span>
+            <span class="text-xs font-semibold text-text-main">Credential</span>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               onclick={() => (credentialScope = 'none')}
-              class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {credentialScope === 'none'
+              class="cursor-pointer rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors {credentialScope === 'none'
                 ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                 : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
             >
@@ -354,7 +360,7 @@
             <button
               type="button"
               onclick={() => (credentialScope = 'single')}
-              class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {credentialScope === 'single'
+              class="cursor-pointer rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors {credentialScope === 'single'
                 ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                 : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
             >
@@ -363,19 +369,19 @@
           </div>
           {#if credentialScope === 'single'}
             {#if keyedConnections.length === 0}
-              <p class="text-xs text-text-muted">This provider has no active connection to share a key from.</p>
+              <p class="mt-2 text-xs text-text-muted">This provider has no active connection to share a key from.</p>
             {:else}
               <select
                 bind:value={pickedKeyId}
-                class="w-full rounded-[10px] border border-transparent bg-surface-2 px-3 py-2 text-sm text-text-main focus:border-brand-500/40 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                class="mt-2 w-full cursor-pointer rounded-lg border border-border bg-background px-3 py-2 text-sm text-text-main focus:border-primary focus:outline-none"
               >
                 {#each keyedConnections as c (c.id)}
                   <option value={c.id}>{c.name || c.id}</option>
                 {/each}
               </select>
-              {#if exportError}<p class="text-xs text-error">{exportError}</p>{/if}
+              {#if exportError}<p class="mt-1.5 text-xs text-error">{exportError}</p>{/if}
               {#if pickedKey}
-                <p class="font-mono text-xs text-text-muted">
+                <p class="mt-1.5 font-mono text-xs text-text-muted">
                   {pickedKey.slice(0, 6)}…{pickedKey.slice(-4)}
                 </p>
               {/if}
@@ -384,14 +390,17 @@
         </div>
 
         <!-- Models -->
-        <div class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium text-text-main">Models</span>
-          <div class="flex flex-wrap gap-2">
+        <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-text-muted">smart_toy</span>
+            <span class="text-xs font-semibold text-text-main">Models</span>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-2">
             {#each [{ v: 'auto', l: 'Auto-fetch' }, { v: 'ask', l: 'Ask receiver' }, { v: 'none', l: 'None' }, { v: 'free', l: 'Free only' }, { v: 'filter', l: 'Filter…' }, { v: 'specified', l: 'Specified…' }] as opt (opt.v)}
               <button
                 type="button"
                 onclick={() => (modelMode = opt.v as typeof modelMode)}
-                class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {modelMode === opt.v
+                class="cursor-pointer rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors {modelMode === opt.v
                   ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                   : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
               >
@@ -400,21 +409,21 @@
             {/each}
           </div>
           {#if modelMode === 'filter'}
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               <input
                 bind:value={modelFilter.caps}
                 placeholder="capability, e.g. vision"
-                class="rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+                class="rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-primary focus:outline-none"
               />
               <input
                 bind:value={modelFilter.ctxAtLeast}
                 placeholder="min context, e.g. 128k"
-                class="rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+                class="rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-primary focus:outline-none"
               />
               <input
                 bind:value={modelFilter.limit}
                 placeholder="limit, e.g. 50"
-                class="rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+                class="rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-primary focus:outline-none"
               />
             </div>
           {/if}
@@ -423,25 +432,28 @@
               bind:value={modelIDs}
               rows={4}
               placeholder="model-id, model-id (one per line or comma-separated)"
-              class="w-full rounded-[8px] border border-transparent bg-surface-2 px-3 py-2 font-mono text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+              class="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-text-main placeholder:text-text-muted/70 focus:border-primary focus:outline-none"
             ></textarea>
           {/if}
         </div>
 
         <!-- Endpoint fields -->
         {#if isCompatibleNode}
-          <div class="flex flex-col gap-1.5">
-            <span class="text-sm font-medium text-text-main">Endpoint fields</span>
-            <div class="flex flex-wrap gap-4">
-              <label class="flex items-center gap-2 text-xs text-text-main">
+          <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+            <div class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-text-muted">lan</span>
+              <span class="text-xs font-semibold text-text-main">Endpoint fields</span>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-4">
+              <label class="flex cursor-pointer items-center gap-2 text-xs text-text-main">
                 <input type="checkbox" bind:checked={includeURL} class="accent-brand-500" />
                 Base URL
               </label>
-              <label class="flex items-center gap-2 text-xs text-text-main">
+              <label class="flex cursor-pointer items-center gap-2 text-xs text-text-main">
                 <input type="checkbox" bind:checked={includePrefix} class="accent-brand-500" />
                 Prefix
               </label>
-              <label class="flex items-center gap-2 text-xs text-text-main">
+              <label class="flex cursor-pointer items-center gap-2 text-xs text-text-main">
                 <input type="checkbox" bind:checked={includeName} class="accent-brand-500" />
                 Display name
               </label>
@@ -451,42 +463,48 @@
       {/if}
 
       {#if scope === 'bulk'}
-        <div class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium text-text-main">Keys to include</span>
+        <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-text-muted">vpn_key</span>
+            <span class="text-xs font-semibold text-text-main">Keys to include</span>
+          </div>
           {#if bulkKeys.length === 0}
-            <p class="text-xs text-text-muted">This provider has no connections to share.</p>
+            <p class="mt-2 text-xs text-text-muted">This provider has no connections to share.</p>
           {:else}
-            <div class="flex flex-col gap-1.5 rounded-lg border border-border-subtle bg-surface-2/40 p-2">
+            <div class="mt-2 flex flex-col gap-1.5">
               {#each bulkKeys as row, index (row.id)}
                 <div class="flex items-center gap-2">
-                  <input type="checkbox" bind:checked={row.checked} class="accent-brand-500" />
+                  <input type="checkbox" bind:checked={row.checked} class="shrink-0 accent-brand-500" />
                   <input
                     bind:value={row.name}
                     aria-label="Connection name"
-                    class="min-w-0 flex-1 rounded-[8px] border border-transparent bg-surface-2 px-2 py-1 text-xs text-text-main focus:border-brand-500/40 focus:outline-none"
+                    class="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1 text-xs text-text-main focus:border-primary focus:outline-none"
                   />
                   <span class="shrink-0 font-mono text-[10px] text-text-muted">#{index + 1}</span>
                 </div>
               {/each}
             </div>
-            <p class="text-xs text-text-muted">
+            <p class="mt-2 text-xs text-text-muted">
               Each key becomes a connection on the receiver, named as above. The number is its rotation order.
             </p>
             {#if bulkMissingKeys}
-              <p class="text-xs text-warning">Reading the stored keys…</p>
+              <p class="mt-1 text-xs text-warning">Reading the stored keys…</p>
             {/if}
           {/if}
         </div>
       {/if}
       {#if scope === 'set'}
-        <div class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium text-text-main">Providers to include</span>
+        <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-text-muted">hub</span>
+            <span class="text-xs font-semibold text-text-main">Providers to include</span>
+          </div>
           {#if availableProviders.length === 0}
-            <p class="text-xs text-text-muted">No providers available.</p>
+            <p class="mt-2 text-xs text-text-muted">No providers available.</p>
           {:else}
-            <div class="max-h-48 overflow-y-auto rounded-lg border border-border-subtle bg-surface-2/40 p-2">
+            <div class="mt-2 max-h-48 divide-y divide-border-subtle overflow-y-auto">
               {#each availableProviders as p (p.id)}
-                <label class="flex items-center gap-2 px-1 py-1 text-xs text-text-main">
+                <label class="flex cursor-pointer items-center gap-2 py-1.5 text-xs text-text-main">
                   <input type="checkbox" bind:checked={setSelection[p.id]} class="accent-brand-500" />
                   {p.name || p.id}
                   {#if p.id === providerId}<span class="text-text-muted">(current)</span>{/if}
@@ -494,7 +512,7 @@
               {/each}
             </div>
           {/if}
-          <p class="text-xs text-text-muted">
+          <p class="mt-2 text-xs text-text-muted">
             Each checked provider is added on the receiver with its model catalogue auto-fetched. Credentials are not
             carried — the receiver pastes them.
           </p>
@@ -502,73 +520,90 @@
       {/if}
 
       <!-- Note -->
-      <div class="flex flex-col gap-1.5">
-        <label class="text-sm font-medium text-text-main" for="share-note">Note to the receiver (optional)</label>
+      <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[16px] text-text-muted">sticky_note_2</span>
+          <label class="text-xs font-semibold text-text-main" for="share-note">Note to the receiver</label>
+          <span class="text-[11px] text-text-subtle">optional</span>
+        </div>
         <input
           id="share-note"
           bind:value={note}
           maxlength="200"
           placeholder="e.g. prod account, do not rotate"
-          class="w-full rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+          class="mt-2 w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-primary focus:outline-none"
         />
       </div>
 
       <!-- Warnings -->
       {#if hasCredential}
-        <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
-          This link contains a live API key. Anyone who obtains it can spend your quota. Treat it like a password.
+        <p class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
+          <span class="material-symbols-outlined shrink-0 text-[16px] text-warning">warning</span>
+          <span>This link contains a live API key. Anyone who obtains it can spend your quota. Treat it like a password.</span>
         </p>
       {/if}
       {#if scope === 'set'}
-        <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
-          A multi-provider link is encoded, not encrypted — anyone who obtains it can read everything in it.
+        <p class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
+          <span class="material-symbols-outlined shrink-0 text-[16px] text-warning">warning</span>
+          <span>A multi-provider link is encoded, not encrypted — anyone who obtains it can read everything in it.</span>
         </p>
       {/if}
       {#if shownTier === 'split'}
-        <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
-          This link is {shownURL.length} characters — too long for many chat clients and browser history. Use
-          <strong>Copy in two parts</strong> and send the credentials separately.
+        <p class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
+          <span class="material-symbols-outlined shrink-0 text-[16px] text-warning">warning</span>
+          <span>
+            This link is {shownURL.length} characters — too long for many chat clients and browser history. Use
+            <strong>Copy in two parts</strong> and send the credentials separately.
+          </span>
         </p>
       {/if}
       {#if shownTier === 'refuse'}
-        <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
-          This link would be {shownURL.length} characters, which no client can carry reliably. Share the provider link
-          without credentials and send the keys through <strong>Export Keys</strong> instead.
+        <p class="flex items-start gap-2 rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
+          <span class="material-symbols-outlined shrink-0 text-[16px] text-error">error</span>
+          <span>
+            This link would be {shownURL.length} characters, which no client can carry reliably. Share the provider link
+            without credentials and send the keys through <strong>Export Keys</strong> instead.
+          </span>
         </p>
       {/if}
       {#if buildError}<p class="text-xs text-error">{buildError}</p>{/if}
 
       <!-- Preview: three output forms, one codec -->
-      <div class="flex flex-col gap-1.5">
+      <div class="rounded-lg border border-border bg-surface-2/40 p-3">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-sm font-medium text-text-main">Share as</span>
-          {#each [{ v: 'url', l: 'URL' }, { v: 'scheme', l: '9router://' }, { v: 'file', l: '.9router.json' }] as opt (opt.v)}
-            <button
-              type="button"
-              onclick={() => (outputFormat = opt.v as typeof outputFormat)}
-              class="rounded-[8px] border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer {outputFormat === opt.v
-                ? 'border-brand-500 bg-brand-500/10 text-brand-500'
-                : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
-            >
-              {opt.l}
-            </button>
-          {/each}
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-text-muted">ios_share</span>
+            <span class="text-xs font-semibold text-text-main">Share as</span>
+          </div>
+          <div class="ml-auto flex flex-wrap gap-1.5">
+            {#each [{ v: 'url', l: 'URL' }, { v: 'scheme', l: '9router://' }, { v: 'file', l: '.9router.json' }] as opt (opt.v)}
+              <button
+                type="button"
+                onclick={() => (outputFormat = opt.v as typeof outputFormat)}
+                class="cursor-pointer rounded-[8px] border px-2 py-1 text-[11px] font-medium transition-colors {outputFormat === opt.v
+                  ? 'border-brand-500 bg-brand-500/10 text-brand-500'
+                  : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
+              >
+                {opt.l}
+              </button>
+            {/each}
+          </div>
         </div>
         {#if outputFormat === 'file'}
           <textarea
             readonly
             rows={5}
             value={fileBody}
-            class="w-full rounded-[8px] border border-border-subtle bg-surface-2 px-3 py-2 font-mono text-xs text-text-main"
+            class="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-text-main"
           ></textarea>
         {:else}
           <input
             readonly
             value={shownOutput}
-            class="w-full rounded-[8px] border border-border-subtle bg-surface-2 px-3 py-2 font-mono text-xs text-text-main"
+            class="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-text-main"
           />
         {/if}
-        <div class="flex items-center justify-between gap-2">
+        <div class="mt-2 flex items-center justify-between gap-2">
           <p class="text-xs text-text-muted">{shownOutput.length} characters</p>
           {#if outputFormat === 'file'}
             <Button variant="secondary" onclick={downloadFile}>
@@ -579,7 +614,7 @@
         </div>
         {#if outputFormat === 'scheme' && schemeToken}
           <!-- The scheme token is short enough to scan; the URL form usually is not. -->
-          <div class="flex flex-col items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-2/40 p-3">
+          <div class="mt-2 flex flex-col items-center gap-1.5 rounded-lg bg-surface-2/60 p-3">
             {#await qrDataURL(schemeToken) then dataURL}
               {#if dataURL}
                 <img src={dataURL} alt="QR code for this share link" width={168} height={168} class="rounded" />
@@ -591,9 +626,12 @@
           </div>
         {/if}
         {#if shownOutputTier === 'refuse' && outputFormat === 'url'}
-          <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
-            This URL would be {shownOutput.length} characters, which no client can carry reliably. Use the
-            <strong>9router://</strong> token or download a <strong>.9router.json</strong> file instead.
+          <p class="mt-2 flex items-start gap-2 rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
+            <span class="material-symbols-outlined shrink-0 text-[16px] text-error">error</span>
+            <span>
+              This URL would be {shownOutput.length} characters, which no client can carry reliably. Use the
+              <strong>9router://</strong> token or download a <strong>.9router.json</strong> file instead.
+            </span>
           </p>
         {/if}
       </div>
