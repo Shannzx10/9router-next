@@ -115,6 +115,17 @@ changes:
   and Save / Cancel in the shell footer. The shared capacity
   limits field becomes a boxed collapsible section with the
   same mini-header, so the Add node dialog picks the look up too.
+- The Add API Key modal loses its macOS traffic-light header for
+  the house chip header, its Single / Bulk Add switch becomes a
+  segmented control, and both modes get a fixed footer bar.
+  Single mode is sectioned into Connection (name, credential,
+  check verdict as a tinted status box), provider panels (AWS,
+  Cloudflare, Azure) as mini-header boxes, a Session credential
+  box for the DeepSeek cookie / OpenDesign control key, Routing
+  (region, default model) and Serving (priority, proxy pool,
+  ignore rate limit). Bulk mode becomes one box with the format
+  hint, a bordered mono textarea and a tinted result box. All
+  fields move to the bordered background-surface style.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

@@ -43,13 +43,14 @@
   const NONE_PROXY_POOL_VALUE = '__none__'
   const BULK_PLACEHOLDER = 'name1|sk-key1\nname2|sk-key2\nsk-key-only-auto-named'
 
-  // Field styling mirrors upstream shared Input/Select (bg-surface-2, rounded 10px).
+  // Field styling follows the house form look: bordered fields on the page
+  // background, so they stay readable inside the tinted section boxes.
   const labelCls = 'block text-sm font-medium text-text-main mb-1.5'
   const inputCls =
-    'w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder:text-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out'
+    'w-full px-3 py-2 text-sm text-text-main bg-background rounded-lg border border-border placeholder:text-text-muted/70 focus:outline-none focus:border-primary transition-colors'
   const selectWrapCls = 'relative'
   const selectCls =
-    'w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-[10px] appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150'
+    'w-full px-3 py-2 pr-10 text-sm text-text-main bg-background border border-border rounded-lg appearance-none focus:outline-none focus:border-primary transition-colors cursor-pointer'
 
   // Provider-specific branches (upstream AddApiKeyModal).
   let catalogItem = $derived(PROVIDER_CATALOG.find((p) => p.id === providerId))
@@ -482,95 +483,116 @@
       onclick={onClose}
       role="presentation"
     ></div>
-    <div class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-md">
-      <div class="flex items-center justify-between p-2 border-b border-border-subtle">
-        <div class="flex items-center">
-          <div class="hidden md:flex items-center gap-2 mr-4 ml-2">
-            <button
-              type="button"
-              onclick={onClose}
-              aria-label="Close"
-              title="Close"
-              class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center group/dot"
-            >
-              <span class="text-[9px] font-bold text-white opacity-0 group-hover/dot:opacity-100 transition-opacity leading-none">✕</span>
-            </button>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-          </div>
-          <h2 class="text-lg font-semibold text-text-main">
-            {modalTitle}
-          </h2>
+    <div class="relative flex max-h-[85vh] w-full max-w-md flex-col rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-elev)] fade-in">
+      <div class="flex items-center gap-3 border-b border-border-subtle px-5 py-4">
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+          <span class="material-symbols-outlined text-[20px]">vpn_key</span>
         </div>
+        <h2 class="min-w-0 flex-1 truncate text-base font-semibold text-text-main">
+          {modalTitle}
+        </h2>
         <button
           type="button"
           onclick={onClose}
           aria-label="Close"
-          class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors cursor-pointer"
+          class="shrink-0 cursor-pointer rounded-[10px] p-1.5 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
         >
           <span class="material-symbols-outlined text-[20px]">close</span>
         </button>
       </div>
 
-      <div class="p-6 max-h-[calc(85vh-100px)] overflow-y-auto custom-scrollbar">
-      <div class="flex flex-col gap-4">
+      <div class="shrink-0 px-5 pt-4">
         <!-- Mode switcher -->
-        <div class="flex gap-2">
-          <Button
-            size="sm"
-            variant={mode === 'single' ? 'primary' : 'ghost'}
+        <div class="grid grid-cols-2 gap-1 rounded-[10px] bg-surface-2 p-1">
+          <button
+            type="button"
             onclick={() => {
               mode = 'single'
               bulkResult = null
-            }}>Single</Button
+            }}
+            class="cursor-pointer rounded-[8px] py-1.5 text-xs font-semibold transition-colors {mode === 'single'
+              ? 'bg-brand-500 text-white shadow-sm'
+              : 'text-text-muted hover:text-text-main'}"
           >
-          <Button
-            size="sm"
-            variant={mode === 'bulk' ? 'primary' : 'ghost'}
+            Single
+          </button>
+          <button
+            type="button"
             onclick={() => {
               mode = 'bulk'
               bulkResult = null
-            }}>Bulk Add</Button
+            }}
+            class="cursor-pointer rounded-[8px] py-1.5 text-xs font-semibold transition-colors {mode === 'bulk'
+              ? 'bg-brand-500 text-white shadow-sm'
+              : 'text-text-muted hover:text-text-main'}"
           >
+            Bulk Add
+          </button>
         </div>
+      </div>
 
         {#if mode === 'bulk'}
-          <div class="flex flex-col gap-3">
-            <p class="text-xs text-text-muted">
-              {#if isCloudflareAi}
-                One key per line. Format: <code>name|apiKey|accountId</code> or just <code>apiKey</code> (auto-named by index).
-              {:else if providerId === 'qoder'}
-                One PAT per line. Format: <code>name|pt-...</code> or just <code>pt-...</code> (auto-named by index).
-              {:else}
-                One key per line. Format: <code>name|apiKey</code> or just <code>apiKey</code> (auto-named by index).
-              {/if}
-            </p>
-            <textarea
-              class="w-full rounded border border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] text-text-main focus:outline-none focus:ring-1 focus:ring-primary"
-              placeholder={bulkPlaceholder}
-              bind:value={bulkText}
-            ></textarea>
-            {#if bulkResult}
-              <div class="text-sm font-medium {bulkResult.failed > 0 ? 'text-yellow-400' : 'text-green-400'}">
-                ✓ {bulkResult.success} added{bulkResult.failed > 0 ? `, ✗ ${bulkResult.failed} failed` : ''}
+          <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4 custom-scrollbar">
+            <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px] text-text-muted">playlist_add</span>
+                <span class="text-xs font-semibold text-text-main">Bulk add</span>
               </div>
-            {/if}
-            <div class="flex gap-2">
-              <Button onclick={handleBulkSubmit} fullWidth disabled={saving || !bulkText.trim()}>
-                {saving ? 'Adding...' : 'Add All Keys'}
-              </Button>
-              <Button onclick={onClose} variant="ghost" fullWidth>Cancel</Button>
+              <p class="mt-2 text-xs text-text-muted">
+                {#if isCloudflareAi}
+                  One key per line. Format: <code>name|apiKey|accountId</code> or just <code>apiKey</code> (auto-named by index).
+                {:else if providerId === 'qoder'}
+                  One PAT per line. Format: <code>name|pt-...</code> or just <code>pt-...</code> (auto-named by index).
+                {:else}
+                  One key per line. Format: <code>name|apiKey</code> or just <code>apiKey</code> (auto-named by index).
+                {/if}
+              </p>
+              <textarea
+                class="mt-2 min-h-[140px] w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-xs text-text-main placeholder:text-text-muted/70 focus:border-primary focus:outline-none"
+                placeholder={bulkPlaceholder}
+                bind:value={bulkText}
+              ></textarea>
+              {#if bulkResult}
+                {#if bulkResult.failed > 0}
+                  <div class="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+                    <span class="material-symbols-outlined text-base text-amber-600 dark:text-amber-400">warning</span>
+                    <p class="text-xs font-medium text-amber-600 dark:text-amber-400">
+                      {bulkResult.success} added, {bulkResult.failed} failed
+                    </p>
+                  </div>
+                {:else}
+                  <div class="mt-3 flex items-center gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2">
+                    <span class="material-symbols-outlined text-base text-green-600 dark:text-green-400">check_circle</span>
+                    <p class="text-xs font-medium text-green-600 dark:text-green-400">{bulkResult.success} added</p>
+                  </div>
+                {/if}
+              {/if}
             </div>
           </div>
+          <div class="flex shrink-0 items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
+            <Button onclick={onClose} variant="secondary">Cancel</Button>
+            <Button onclick={handleBulkSubmit} disabled={saving || !bulkText.trim()}>
+              {saving ? 'Adding...' : 'Add All Keys'}
+            </Button>
+          </div>
         {:else}
-          <form onsubmit={handleSubmit} class="flex flex-col gap-4">
+          <form onsubmit={handleSubmit} class="flex min-h-0 flex-1 flex-col">
+            <div class="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              <div class="flex flex-col gap-3">
+                <!-- Connection -->
+                <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+                  <div class="flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-text-muted">vpn_key</span>
+                    <span class="text-xs font-semibold text-text-main">Connection</span>
+                  </div>
+                  <div class="mt-3 flex flex-col gap-4">
             {#if isMistral}
               <div class="flex flex-col gap-1.5">
                 <span class={labelCls}>Usage Lane / Key Type</span>
                 <div class="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    class="flex flex-col items-start p-2.5 rounded-lg border text-left transition-all {formMistralUsageType === 'vibe' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-accent/20 bg-surface-2 hover:bg-surface-3'}"
+                    class="flex cursor-pointer flex-col items-start rounded-lg border p-2.5 text-left transition-all {formMistralUsageType === 'vibe' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-background hover:bg-surface-3'}"
                     onclick={() => {
                       formMistralUsageType = 'vibe'
                       if (!formName || formName === 'Mistral API') formName = 'Mistral Vibe'
@@ -584,7 +606,7 @@
                   </button>
                   <button
                     type="button"
-                    class="flex flex-col items-start p-2.5 rounded-lg border text-left transition-all {formMistralUsageType === 'api' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-accent/20 bg-surface-2 hover:bg-surface-3'}"
+                    class="flex cursor-pointer flex-col items-start rounded-lg border p-2.5 text-left transition-all {formMistralUsageType === 'api' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-border bg-background hover:bg-surface-3'}"
                     onclick={() => {
                       formMistralUsageType = 'api'
                       if (!formName || formName === 'Mistral Vibe') formName = 'Mistral API'
@@ -666,9 +688,34 @@
               </div>
             {/if}
 
+            {#if validation === 'success' || validation === 'failed'}
+              {#if validation === 'success'}
+                <div class="flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2">
+                  <span class="material-symbols-outlined shrink-0 text-base text-green-600 dark:text-green-400">check_circle</span>
+                  <p class="text-xs font-medium text-green-600 dark:text-green-400">
+                    Valid{#if validationNote}<span class="font-normal text-text-muted"> — {validationNote}</span>{/if}
+                  </p>
+                </div>
+              {:else}
+                <div class="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+                  <span class="material-symbols-outlined shrink-0 text-base text-red-600 dark:text-red-400">error</span>
+                  <p class="break-words text-xs font-medium text-red-600 dark:text-red-400">
+                    Invalid{#if validationNote}<span class="font-normal"> — {validationNote}</span>{/if}
+                  </p>
+                </div>
+              {/if}
+            {:else if validationNote}
+              <p class="break-words text-xs text-text-muted">{validationNote}</p>
+            {/if}
+                  </div>
+                </div>
+
             {#if usesAwsCredentialForm}
-              <div class="bg-sidebar/50 p-4 rounded-lg border border-accent/20 flex flex-col gap-3">
-                <h3 class="font-semibold text-sm">AWS Bedrock Credentials</h3>
+              <div class="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-text-muted">cloud</span>
+                  <span class="text-xs font-semibold text-text-main">AWS Bedrock Credentials</span>
+                </div>
                 <div>
                   <label for="awsAccessKeyId" class={labelCls}>Access Key ID</label>
                   <input
@@ -719,22 +766,6 @@
               </div>
             {/if}
 
-            {#if validation === 'success' || validation === 'failed'}
-              <div class="flex items-center gap-2 -mt-2">
-                <span
-                  class="inline-flex items-center gap-1.5 rounded-full font-semibold px-2.5 py-1 text-xs {validation === 'success'
-                    ? 'bg-green-500/10 text-green-600 dark:text-green-400'
-                    : 'bg-red-500/10 text-red-600 dark:text-red-400'}"
-                >
-                  {validation === 'success' ? 'Valid' : 'Invalid'}
-                </span>
-                {#if validationNote}
-                  <span class="text-xs {validation === 'success' ? 'text-text-muted' : 'text-red-500'} break-words">{validationNote}</span>
-                {/if}
-              </div>
-            {:else if validationNote}
-              <p class="text-xs text-text-muted break-words -mt-2">{validationNote}</p>
-            {/if}
             {#if isXaiApiKey}
               <p class="text-xs text-text-muted">
                 Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.
@@ -758,7 +789,7 @@
                 this is where the credential is pasted, and the mistake it warns
                 about is the one that signs the account out.
               -->
-              <div class="rounded-[10px] border border-warning/40 bg-warning/10 p-3">
+              <div class="rounded-lg border border-warning/40 bg-warning/10 p-3">
                 <p class="text-xs font-semibold text-text-main">
                   Sign in through a throwaway browser
                 </p>
@@ -829,7 +860,7 @@
                 rather than only in the catalog hint because this is where the
                 credential is pasted.
               -->
-              <div class="rounded-[10px] border border-warning/40 bg-warning/10 p-3">
+              <div class="rounded-lg border border-warning/40 bg-warning/10 p-3">
                 <p class="text-xs font-semibold text-text-main">
                   Sign in through a throwaway browser
                 </p>
@@ -889,6 +920,12 @@
               </div>
             {/if}
 
+            {#if providerId === 'deepseek-web' || isOpenDesign}
+              <div class="flex flex-col gap-4 rounded-lg border border-border bg-surface-2/40 p-3">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-text-muted">cookie</span>
+                  <span class="text-xs font-semibold text-text-main">Session credential</span>
+                </div>
             {#if providerId === 'deepseek-web'}
               <div>
                 <label for="connDeepSeekCookie" class={labelCls}>
@@ -925,7 +962,14 @@
                 </p>
               </div>
             {/if}
+              </div>
+            {/if}
 
+            <div class="flex flex-col gap-4 rounded-lg border border-border bg-surface-2/40 p-3">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px] text-text-muted">route</span>
+                <span class="text-xs font-semibold text-text-main">Routing</span>
+              </div>
             {#if providerRegions}
               <div>
                 <label for="connRegion" class={labelCls}>Region</label>
@@ -966,10 +1010,14 @@
                 Leave blank to use <code>http://localhost:11434</code>. For remote Ollama, enter the full host URL (e.g. <code>http://192.168.1.10:11434</code>).
               </p>
             {/if}
+            </div>
 
             {#if isCloudflareAi}
-              <div class="bg-sidebar/50 p-4 rounded-lg border border-accent/20 flex flex-col gap-3">
-                <h3 class="font-semibold mb-3 text-sm">Cloudflare Workers AI</h3>
+              <div class="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-text-muted">public</span>
+                  <span class="text-xs font-semibold text-text-main">Cloudflare Workers AI</span>
+                </div>
                 <div>
                   <label for="cfAccountId" class={labelCls}>Account ID</label>
                   <input
@@ -990,9 +1038,12 @@
             {/if}
 
             {#if isAzure}
-              <div class="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-                <h3 class="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
-                <div class="flex flex-col gap-3">
+              <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-text-muted">window</span>
+                  <span class="text-xs font-semibold text-text-main">Azure OpenAI Configuration</span>
+                </div>
+                <div class="mt-3 flex flex-col gap-3">
                   <div>
                     <label for="azureEndpoint" class={labelCls}>Azure Endpoint</label>
                     <input
@@ -1038,9 +1089,16 @@
             {/if}
 
             {#if error}
-              <p class="text-xs text-red-500 break-words">{error}</p>
+              <div class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+                <p class="break-words text-xs text-red-600 dark:text-red-400" role="alert">{error}</p>
+              </div>
             {/if}
 
+            <div class="flex flex-col gap-4 rounded-lg border border-border bg-surface-2/40 p-3">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px] text-text-muted">tune</span>
+                <span class="text-xs font-semibold text-text-main">Serving</span>
+              </div>
             {#if isCompatible}
               <p class="text-xs text-text-muted">
                 Enter the model ID exactly as your compatible endpoint expects it. This model will be saved as the
@@ -1099,17 +1157,17 @@
                 waiting the window out. Model locks and OAuth re-login parks still apply.
               </p>
             </div>
-
-            <div class="flex gap-2">
-              <Button type="submit" fullWidth disabled={saveDisabled}>
+            </div>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
+              <Button onclick={onClose} variant="secondary">Cancel</Button>
+              <Button type="submit" disabled={saveDisabled}>
                 {saving ? 'Saving...' : 'Save'}
               </Button>
-              <Button onclick={onClose} variant="ghost" fullWidth>Cancel</Button>
             </div>
           </form>
         {/if}
-      </div>
-      </div>
     </div>
   </div>
 {/if}
