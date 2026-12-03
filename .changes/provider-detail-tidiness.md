@@ -45,3 +45,14 @@ changes:
   control still lives in Quota Tracker for the OAuth accounts that
   do carry emails (the shared store default is unmasked, so nothing
   is locked behind the removed button).
+- Fifth screenshot round: the row's right side is now only the
+  kebab menu. The Proxy picker and the on/off switch moved inside
+  it — Enable/Disable as a menu item, and one "Proxy: <pool>" item
+  per pool with a check on the assigned one ("Proxy: none
+  available" when the instance has no pools) — reusing the same
+  toggleConnectionActive and assignProxyPool actions, so the
+  fixed-position dropdown, its backdrop, and its position state
+  are deleted. The cooldown pill shrinks to the exact geometry of
+  the status badges (same padding, gap and type size, hourglass at
+  badge size, no border), so Quota Exhausted sits beside the error
+  badge as an equal instead of looming over the row.

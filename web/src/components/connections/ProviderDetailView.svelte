@@ -826,8 +826,6 @@
   let oneByOneStatuses = $state<Record<string, ProbeStatus>>({})
 
   // Row UI state
-  let activeProxyDropdownId = $state<string | null>(null)
-  let dropdownPos = $state<{ top: number; right: number }>({ top: 0, right: 0 })
   let updatingProxyConnId = $state<string | null>(null)
   let copiedModelId = $state<string | null>(null)
   let modelTestStatuses = $state<Record<string, ModelTestStatus>>({})
@@ -1830,7 +1828,6 @@
   }
 
   async function assignProxyPool(conn: ProviderConnection, poolId: string | null) {
-    activeProxyDropdownId = null
     updatingProxyConnId = conn.id
     try {
       await api.updateConnection(conn.id, proxyAssignmentPayload(poolId))
@@ -4444,11 +4441,10 @@
               <div class="group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 rounded-lg p-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02] sm:flex-nowrap sm:justify-between">
                 <!-- Left info -->
                 <div class="flex min-w-[170px] flex-1 items-center gap-2 sm:gap-3">
-                  <!-- Reorder buttons. z-[60] sits above the row proxy
-                       dropdown's fixed inset-0 click-away backdrop (z-40): a
-                       positioned backdrop paints above unpositioned content, so
-                       without this the first chevron click after opening a
-                       dropdown is always swallowed. -->
+                  <!-- Reorder buttons. The relative positioning keeps them
+                       above the row's hover wash; the z-index dates from the
+                       removed proxy dropdown's backdrop and is kept so the
+                       chevrons stay clickable above the row menu layer. -->
                   <div class="relative z-[60] flex shrink-0 flex-col">
                     <button
                       type="button"
@@ -4536,12 +4532,12 @@
                           </span>
                         {:else}
                           <span
-                            class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-semibold px-2 py-0.5 text-[10px] border {cooldownInfo.isExhausted
-                              ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
-                              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'}"
+                            class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-semibold px-2 py-0.5 text-[10px] {cooldownInfo.isExhausted
+                              ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'}"
                             title={cooldownInfo.title}
                           >
-                            <span class="material-symbols-outlined text-[12px] animate-pulse">hourglass_top</span>
+                            <span class="material-symbols-outlined text-[10px]">hourglass_top</span>
                             {cooldownInfo.label}
                           </span>
                         {/if}
@@ -4676,87 +4672,11 @@
                   </div>
                 </div>
 
-                <!-- Right actions -->
-                <div class="ml-auto flex items-center gap-1.5">
-                  <!-- The proxy picker stays a control of its own: it is a
-                       two-tap choice between pools, not a verb. Everything that
-                       runs and is done moved into one menu, because four to five
-                       labelled buttons in a row left the connection name almost
-                       no width (issue #224). -->
-                  <div class="flex items-center gap-1">
-                    <!-- Proxy dropdown -->
-                    <div class="relative">
-                      <button
-                        type="button"
-                        onclick={(e) => {
-                          e.stopPropagation()
-                          if (activeProxyDropdownId === conn.id) {
-                            activeProxyDropdownId = null
-                          } else {
-                            activeProxyDropdownId = conn.id
-                            const rect = e.currentTarget.getBoundingClientRect()
-                            dropdownPos = {
-                              top: rect.bottom + 4,
-                              right: Math.max(8, window.innerWidth - rect.right)
-                            }
-                          }
-                        }}
-                        disabled={updatingProxyConnId === conn.id}
-                        title="Proxy pool"
-                        class="flex h-8 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 {proxyBadge.hasAnyProxy ? 'text-primary' : 'text-text-muted hover:text-primary'} cursor-pointer"
-                      >
-                        <span class="material-symbols-outlined text-[18px] {updatingProxyConnId === conn.id ? 'animate-spin' : ''}">
-                          {updatingProxyConnId === conn.id ? 'progress_activity' : 'lan'}
-                        </span>
-                        <span class="hidden text-[11px] font-medium min-[421px]:inline">Proxy</span>
-                      </button>
-
-                      {#if activeProxyDropdownId === conn.id}
-                        <!-- Backdrop -->
-                        <div
-                          class="fixed inset-0 z-[80]"
-                          onclick={() => (activeProxyDropdownId = null)}
-                          role="presentation"
-                        ></div>
-                        <div
-                          class="fixed z-[85] max-w-[78vw] min-w-[180px] rounded-lg border border-border bg-bg py-1 shadow-lg"
-                          style="top: {dropdownPos.top}px; right: {dropdownPos.right}px;"
-                        >
-                          {#if proxyPools.length === 0}
-                            <div class="px-3 py-2 text-xs text-text-muted">
-                              <p>No proxy pools available.</p>
-                              <a
-                                href="/dashboard/proxypools"
-                                class="mt-1.5 inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                              >
-                                <span class="material-symbols-outlined text-sm">add</span>
-                                Create proxy pool
-                              </a>
-                            </div>
-                          {:else}
-                            <button
-                              type="button"
-                              onclick={() => assignProxyPool(conn, null)}
-                              class="flex w-full items-center px-3 py-1.5 text-xs hover:bg-surface-2 transition-colors cursor-pointer {!assignedPoolId ? 'text-primary font-medium' : 'text-text-main'}"
-                            >
-                              None
-                            </button>
-                            {#each proxyPools as pool}
-                              <button
-                                type="button"
-                                onclick={() => assignProxyPool(conn, pool.id)}
-                                class="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-surface-2 transition-colors cursor-pointer {assignedPoolId === pool.id ? 'text-primary font-medium' : 'text-text-main'}"
-                              >
-                                <span class="truncate">{pool.name}</span>
-                                {#if !pool.isActive}
-                                  <span class="text-[10px] text-text-muted shrink-0">(inactive)</span>
-                                {/if}
-                              </button>
-                            {/each}
-                          {/if}
-                        </div>
-                      {/if}
-                    </div>
+                <!-- Right actions: a single menu. The proxy picker and the
+                     on/off switch used to sit beside it and squeezed the
+                     name and badges into a narrow column; both live inside
+                     the menu now, so the row keeps its full width. -->
+                <div class="ml-auto flex items-center">
                     <Menu
                       label="Actions for this connection"
                       triggerIcon="more_horiz"
@@ -4798,25 +4718,37 @@
 
                       <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
+                      <MenuItem
+                        label={isConnActive ? 'Disable' : 'Enable'}
+                        icon={isConnActive ? 'pause_circle' : 'play_circle'}
+                        onSelect={() => toggleConnectionActive(conn)}
+                      />
+
+                      <div class="my-1 border-t border-border-subtle" role="separator"></div>
+
+                      {#if proxyPools.length === 0}
+                        <MenuItem label="Proxy: none available" icon="lan" disabled />
+                      {:else}
+                        <MenuItem
+                          label="Proxy: None"
+                          icon={!assignedPoolId ? 'check' : 'lan'}
+                          disabled={updatingProxyConnId === conn.id}
+                          onSelect={() => assignProxyPool(conn, null)}
+                        />
+                        {#each proxyPools as pool (pool.id)}
+                          <MenuItem
+                            label={`Proxy: ${pool.name}${pool.isActive ? '' : ' (inactive)'}`}
+                            icon={assignedPoolId === pool.id ? 'check' : 'lan'}
+                            disabled={updatingProxyConnId === conn.id}
+                            onSelect={() => assignProxyPool(conn, pool.id)}
+                          />
+                        {/each}
+                      {/if}
+
+                      <div class="my-1 border-t border-border-subtle" role="separator"></div>
+
                       <MenuItem label="Delete" icon="delete" danger onSelect={() => handleDeleteConnection(conn)} />
                     </Menu>
-                  </div>
-
-                  <!-- Active toggle switch -->
-                  <div class="flex items-center gap-3">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="Toggle connection active"
-                      aria-checked={isConnActive}
-                      onclick={() => toggleConnectionActive(conn)}
-                      class="relative inline-flex shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500/30 {isConnActive ? 'bg-brand-500' : 'bg-surface-3'} w-8 h-4"
-                    >
-                      <span
-                        class="pointer-events-none inline-block rounded-full bg-white shadow-sm transform transition duration-200 ease-in-out {isConnActive ? 'translate-x-4' : 'translate-x-0.5'} size-3 mt-0.5"
-                      ></span>
-                    </button>
-                  </div>
                 </div>
               </div>
             </div>
