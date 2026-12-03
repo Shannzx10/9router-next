@@ -1,0 +1,5 @@
+---
+type: Changed
+---
+
+The provider pages no longer speak through the browser's native dialogs. All seven confirm() calls on the provider detail page (delete connection, delete selected connections, delete or disable selected models, remove models, delete a custom model, delete a provider endpoint) now open the shared ConfirmModal with a proper title and a labelled danger/primary button, through a promise-based askConfirm that keeps each handler's early-return shape. The roughly forty alert() calls across the detail page, the connections view, and the overview became toasts in the existing notification stack — errors as error toasts, partial outcomes (a batch that deleted some and failed others, a node saved without its limits) as warnings, successes as successes, and plain notices as info. The overview's "Test All" button turned out to be a stub that only popped an alert and never tested anything; it is removed from the OAuth, Free Tier, and API Key section headers rather than left pretending.

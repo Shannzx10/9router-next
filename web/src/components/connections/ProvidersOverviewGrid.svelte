@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Download, Play, Plus, Search, Server } from 'lucide-svelte'
+  import { ChevronDown, Download, Plus, Search, Server } from 'lucide-svelte'
   import type { Snippet } from 'svelte'
   import type { ProviderConnection, ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
@@ -171,12 +171,6 @@
   </div>
 {/snippet}
 
-{#snippet testAllButton()}
-  <Button size="sm" variant="outline" class="w-full text-xs sm:w-auto" onclick={() => alert('Testing connections...')}>
-    <Play class="mr-1 h-3.5 w-3.5" /> Test All
-  </Button>
-{/snippet}
-
 <div class="flex animate-fade-in flex-col gap-4">
   <!-- Page head -->
   <section
@@ -300,8 +294,7 @@
         'OAuth Providers',
         'Sign in with the provider account — no API key to manage',
         oauthProviders.length,
-        'oauth',
-        testAllButton
+        'oauth'
       )}
       {#if !collapsedSections.oauth}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -329,8 +322,7 @@
         'Free Tier Providers',
         'A free tier is enough to start routing',
         freeTierProviders.length,
-        'free',
-        testAllButton
+        'free'
       )}
       {#if !collapsedSections.free}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -359,8 +351,7 @@
         'API Key Providers',
         'Connect with an API key or a browser cookie',
         apikeyProviders.length,
-        'apikey',
-        testAllButton
+        'apikey'
       )}
       {#if !collapsedSections.apikey}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">

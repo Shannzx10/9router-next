@@ -47,6 +47,8 @@
   import Menu from '../../lib/ui/Menu.svelte'
   import MenuItem from '../../lib/ui/MenuItem.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
+  import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
+  import { notifications } from '../../lib/notifications'
   import {
     buildAvailableModels,
     fetchProviderModelsData,
@@ -285,6 +287,40 @@
   let noticeIsRiskNotice = $derived(/^\s*risk notice\b/i.test(providerNoticeText))
   let showGenericRiskBox = $derived(hasRiskNotice && !noticeIsRiskNotice)
 
+  // One shared confirmation dialog for the whole page, in place of the
+  // browser's native confirm(): askConfirm returns the same boolean the
+  // native call did, so handlers keep their early-return shape. The
+  // dialog itself is the shared ConfirmModal other pages already use.
+  let pendingConfirm = $state<{
+    title: string
+    message: string
+    confirmText: string
+    variant: 'danger' | 'primary'
+    resolve: (ok: boolean) => void
+  } | null>(null)
+
+  function askConfirm(
+    message: string,
+    opts?: { title?: string; confirmText?: string; variant?: 'danger' | 'primary' },
+  ): Promise<boolean> {
+    pendingConfirm?.resolve(false)
+    return new Promise((resolve) => {
+      pendingConfirm = {
+        title: opts?.title ?? 'Confirm',
+        message,
+        confirmText: opts?.confirmText ?? 'Confirm',
+        variant: opts?.variant ?? 'danger',
+        resolve,
+      }
+    })
+  }
+
+  function settleConfirm(ok: boolean) {
+    const pending = pendingConfirm
+    pendingConfirm = null
+    pending?.resolve(ok)
+  }
+
   // MiniMax Code lease auth: the connection borrows the desktop app's sign-in
   // over its local broker, so there is no browser login and no stored refresh
   // token. Only the two MiniMax Code lanes have that broker.
@@ -330,7 +366,7 @@
       )
       onRefresh()
     } catch (err) {
-      alert(`Toggle provider failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Toggle provider failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
   // Upstream parity: compatible-node detection drives the details card,
@@ -608,7 +644,7 @@
       const models = res.models || []
       if (models.length === 0) {
         closeImportPreview()
-        alert('No models returned from /models.')
+        notifications.info('No models returned from /models.')
         return
       }
       const list: typeof importPreviewModels = []
@@ -649,7 +685,7 @@
       importPreviewModels = list
     } catch (err) {
       closeImportPreview()
-      alert(err instanceof Error ? err.message : 'Failed to fetch models')
+      notifications.error(err instanceof Error ? err.message : 'Failed to fetch models')
     } finally {
       isImportPreviewLoading = false
     }
@@ -672,7 +708,7 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to add model')
+      notifications.error(err instanceof Error ? err.message : 'Failed to add model')
     }
   }
 
@@ -688,7 +724,7 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Failed to remove model: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to remove model: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -719,13 +755,13 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
       if (out.skipped.length > 0) {
-        alert(
+        notifications.warning(
           `Added ${out.added.length} of ${modelIds.length}.\n\nNot added:\n` +
             out.skipped.map((s) => `${s.id} — ${s.reason}`).join('\n'),
         )
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to add models')
+      notifications.error(err instanceof Error ? err.message : 'Failed to add models')
     } finally {
       isImportPreviewLoading = false
     }
@@ -736,7 +772,7 @@
   // the first failure.
   async function handlePreviewRemoveAll(modelIds: string[]) {
     if (isImportPreviewLoading || modelIds.length === 0) return
-    if (!confirm(`Remove ${modelIds.length} model(s) from ${displayAlias()}? This cannot be undone.`)) return
+    if (!(await askConfirm(`Remove ${modelIds.length} model(s) from ${displayAlias()}? This cannot be undone.`, { title: 'Remove models', confirmText: 'Remove' }))) return
     isImportPreviewLoading = true
     const failures: string[] = []
     try {
@@ -758,7 +794,7 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
       if (failures.length > 0) {
-        alert(`Removed ${modelIds.length - failures.length} of ${modelIds.length}.\n\nNot removed:\n` + failures.join('\n'))
+        notifications.warning(`Removed ${modelIds.length - failures.length} of ${modelIds.length}.\n\nNot removed:\n` + failures.join('\n'))
       }
     } finally {
       isImportPreviewLoading = false
@@ -1329,7 +1365,7 @@
       }, 2500)
     } catch (err) {
       isAuthorizingFreebuff = false
-      alert(`Failed to start Freebuff flow: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to start Freebuff flow: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -1693,7 +1729,7 @@
 
   async function handleDeleteSelected() {
     if (selectedConnIds.length === 0) return
-    if (!confirm(`Delete ${selectedConnIds.length} selected connection(s)? This cannot be undone.`)) return
+    if (!(await askConfirm(`Delete ${selectedConnIds.length} selected connection(s)? This cannot be undone.`, { title: 'Delete connections', confirmText: 'Delete' }))) return
     let failed = 0
     for (const id of selectedConnIds) {
       try {
@@ -1706,7 +1742,7 @@
     selectedConnIds = []
     onRefresh()
     if (failed > 0) {
-      alert(`Deleted with ${failed} failed request(s).`)
+      notifications.warning(`Deleted with ${failed} failed request(s).`)
     }
   }
 
@@ -1826,10 +1862,10 @@
     renewingConnId = conn.id
     try {
       await api.renewDeepSeekCredential(conn.id)
-      alert('The credential was renewed.')
+      notifications.success('The credential was renewed.')
       onRefresh()
     } catch (err) {
-      alert(`The renewal failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`The renewal failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       renewingConnId = null
     }
@@ -1853,7 +1889,7 @@
       await api.reorderConnection(conn.id, delta < 0 ? 'up' : 'down')
       onRefresh()
     } catch (err) {
-      alert(`Reorder failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Reorder failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       reorderingConnId = null
     }
@@ -1865,17 +1901,17 @@
       await api.updateConnection(conn.id, { isActive: conn.isActive === 1 ? 0 : 1 })
       onRefresh()
     } catch (err) {
-      alert(`Toggle failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Toggle failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
   async function handleDeleteConnection(conn: ProviderConnection) {
-    if (!confirm(`Delete connection "${formatEmailLabel(conn.name || conn.id, $emailPrivacy)}"? This cannot be undone.`)) return
+    if (!(await askConfirm(`Delete connection "${formatEmailLabel(conn.name || conn.id, $emailPrivacy)}"? This cannot be undone.`, { title: 'Delete connection', confirmText: 'Delete' }))) return
     try {
       await api.deleteConnection(conn.id)
       onRefresh()
     } catch (err) {
-      alert(`Delete failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Delete failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -1901,7 +1937,7 @@
       await api.updateConnection(conn.id, proxyAssignmentPayload(poolId))
       onRefresh()
     } catch (err) {
-      alert(`Failed to update proxy: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to update proxy: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       updatingProxyConnId = null
     }
@@ -1933,9 +1969,9 @@
       onRefresh()
       showApplyProxyModal = false
       if (applyProxyAbort) {
-        alert(`Cancelled after ${applyProxyDone} of ${assignments.length} connection(s).`)
+        notifications.warning(`Cancelled after ${applyProxyDone} of ${assignments.length} connection(s).`)
       } else if (failed > 0) {
-        alert(`Updated with ${failed} failed request(s).`)
+        notifications.warning(`Updated with ${failed} failed request(s).`)
       }
     } finally {
       isApplyingProxy = false
@@ -1959,7 +1995,7 @@
 
   async function handleApplyProxyRotate() {
     if (activeProxyPools.length === 0) {
-      alert('No active proxy pools available.')
+      notifications.info('No active proxy pools available.')
       return
     }
     // One-to-one (rotate): connection i gets active pool i, wrapping around.
@@ -2089,7 +2125,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700')
       }
     } catch (err) {
-      alert(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -2141,7 +2177,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700')
       }
     } catch (err) {
-      alert(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -2240,7 +2276,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700')
       }
     } catch (err) {
-      alert(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -2266,7 +2302,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700')
       }
     } catch (err) {
-      alert(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
   function resetKiroMethod() {
@@ -2620,7 +2656,7 @@
         window.open(oauthAuthUrl, '_blank', 'width=600,height=700')
       }
     } catch (err) {
-      alert(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -3063,7 +3099,7 @@
       refreshCapsBothKeys()
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Failed to save custom model: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to save custom model: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -3079,7 +3115,7 @@
       refreshCapsBothKeys()
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Models were saved but the list could not be reloaded: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Models were saved but the list could not be reloaded: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -3105,13 +3141,13 @@
   }
 
   async function handleDeleteProviderNode(nodeId: string) {
-    if (!confirm('Delete custom provider endpoint and all attached credentials?')) return
+    if (!(await askConfirm('Delete custom provider endpoint and all attached credentials?', { title: 'Delete provider', confirmText: 'Delete' }))) return
     try {
       await api.deleteProviderNode(nodeId)
       onBack()
       onRefresh()
     } catch (err) {
-      alert(`Delete failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Delete failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -3147,7 +3183,7 @@
         const saved = await api.setProviderNodeLimits(savedId, data.limits)
         selectedNode = { ...selectedNode, id: savedId, limits: saved.limits }
       } catch (err) {
-        alert(
+        notifications.warning(
           `Provider node saved, but its capacity limits did not: ${err instanceof Error ? err.message : String(err)}`,
         )
       }
@@ -3157,7 +3193,7 @@
       }
       onRefresh()
     } catch (err) {
-      alert(`Save failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Save failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -3224,7 +3260,7 @@
     if (isImportingLiveCatalogModels) return
     const active = providerConnections.find((c) => c.isActive !== 0)
     if (!active) {
-      alert('Add an active connection first to fetch models.')
+      notifications.info('Add an active connection first to fetch models.')
       return
     }
     isImportingLiveCatalogModels = true
@@ -3323,7 +3359,7 @@
     const pid = providerId
     const active = providerConnections.find((c) => c.isActive !== 0)
     if (!active) {
-      alert('Add an active connection first to fetch models.')
+      notifications.info('Add an active connection first to fetch models.')
       return
     }
     isCheckingLatest = true
@@ -3375,7 +3411,7 @@
       refreshCapsBothKeys()
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Failed to add model: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to add model: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -3452,7 +3488,7 @@
     const pid = providerId
     const ids = selectedVisibleIds(selectedModelIds, filteredRows)
     if (ids.length === 0) return
-    if (!confirm(`Disable ${ids.length} selected model(s)? They stop appearing in this provider's model list.`)) return
+    if (!(await askConfirm(`Disable ${ids.length} selected model(s)? They stop appearing in this provider's model list.`, { title: 'Disable models', confirmText: 'Disable', variant: 'primary' }))) return
     const updated = Array.from(new Set([...disabledModelIds, ...ids]))
     disabledModelIds = updated
     try {
@@ -3482,7 +3518,7 @@
     const parts = [`Delete ${rows.length} selected model(s)?`]
     if (customCount > 0) parts.push(`${customCount} custom/imported model(s) are removed permanently.`)
     if (registryCount > 0) parts.push(`${registryCount} registry model(s) cannot be deleted and will be disabled instead.`)
-    if (!confirm(parts.join(' '))) return
+    if (!(await askConfirm(parts.join(' '), { title: 'Delete models', confirmText: 'Delete' }))) return
 
     let deleted = 0
     const deletedIds: string[] = []
@@ -3519,7 +3555,11 @@
     const summary = [`${deleted} deleted`]
     if (disabledOnly > 0) summary.push(`${disabledOnly} disabled`)
     if (failures.length > 0) summary.push(`${failures.length} failed`)
-    alert(`${summary.join(', ')}.${failures.length > 0 ? `\n\n${failures.join('\n')}` : ''}`)
+    if (failures.length > 0) {
+      notifications.warning(`${summary.join(', ')}.\n\n${failures.join('\n')}`)
+    } else {
+      notifications.success(`${summary.join(', ')}.`)
+    }
   }
 
   // Delete is only real for custom models; registry models are static, so an
@@ -3534,13 +3574,13 @@
         (m.providerAlias === storageAlias || m.providerAlias === providerId)
     )
     if (custom) {
-      if (!confirm(`Delete custom model "${modelId}"?`)) return
+      if (!(await askConfirm(`Delete custom model "${modelId}"?`, { title: 'Delete model', confirmText: 'Delete' }))) return
       try {
         await api.deleteCustomModel(customModelKeyFor(storageAlias, modelId, custom.type))
         await pruneDeletedFromDisabled([modelId])
         notifyCustomModelsChanged()
       } catch (err) {
-        alert(`Failed to delete model: ${err instanceof Error ? err.message : String(err)}`)
+        notifications.error(`Failed to delete model: ${err instanceof Error ? err.message : String(err)}`)
       }
       return
     }
@@ -3575,13 +3615,13 @@
       await refreshDeprecations()
       if (res.revived > 0) {
         await reloadDeprecations()
-        alert(`Sync complete — ${res.revived} model(s) are serving again and no longer marked Deprecated.`)
+        notifications.success(`Sync complete — ${res.revived} model(s) are serving again and no longer marked Deprecated.`)
       } else {
         await reloadDeprecations()
-        alert('Sync complete. Models the provider no longer serves stay marked until a live request confirms they are gone.')
+        notifications.success('Sync complete. Models the provider no longer serves stay marked until a live request confirms they are gone.')
       }
     } catch (err) {
-      alert(`Model sync failed: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Model sync failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       if (pid === providerId) isSyncingModels = false
     }
@@ -5077,6 +5117,17 @@
   />
 {/if}
 
+<!-- Shared confirmation dialog (replaces the native confirm()) -->
+<ConfirmModal
+  isOpen={!!pendingConfirm}
+  onClose={() => settleConfirm(false)}
+  onConfirm={() => settleConfirm(true)}
+  title={pendingConfirm?.title ?? 'Confirm'}
+  message={pendingConfirm?.message ?? ''}
+  confirmText={pendingConfirm?.confirmText ?? 'Confirm'}
+  variant={pendingConfirm?.variant ?? 'danger'}
+/>
+
 <!-- 1. Risk Notice Modal -->
 <Modal
   isOpen={showRiskNoticeModal}
@@ -5545,7 +5596,7 @@
     connection={editingConnection}
     onClose={() => (editingConnection = null)}
     onSave={saveEditingConnection}
-    onSaveError={(message) => alert(message)}
+    onSaveError={(message) => notifications.error(message)}
   />
 {/if}
 

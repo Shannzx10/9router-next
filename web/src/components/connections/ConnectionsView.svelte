@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type ProviderConnection, type ProviderNode, type ProviderNodeLimitsPatch } from '../../api/client'
   import { hasAnyNodeLimitPatch } from '../../lib/node-limits'
+  import { notifications } from '../../lib/notifications'
   import ProvidersOverviewGrid from './ProvidersOverviewGrid.svelte'
   import ProviderDetailView from './ProviderDetailView.svelte'
   import AddCompatibleNodeModal from './AddCompatibleNodeModal.svelte'
@@ -67,7 +68,7 @@
         try {
           await api.setProviderNodeLimits(node.id, data.limits)
         } catch (err) {
-          alert(
+          notifications.warning(
             `Provider node created, but its capacity limits did not save: ${err instanceof Error ? err.message : String(err)}`,
           )
         }
@@ -77,7 +78,7 @@
       selectedProviderId = node.id
       onSelectProvider?.(node.id)
     } catch (err) {
-      alert(`Failed to add provider node: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to add provider node: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 </script>
