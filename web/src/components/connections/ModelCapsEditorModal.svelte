@@ -164,9 +164,14 @@
           <p class="text-[11px] text-text-subtle">
             Pin what this model supports. A field left on Auto keeps the detected value.
           </p>
+          <!-- The model leads: a compatible node's provider id is a long
+               UUID, so a combined "{providerId}/{model}" chip truncated
+               the model away entirely and the operator could not tell
+               which model they were pinning. -->
           <code class="mt-1.5 inline-block max-w-full truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-text-muted">
-            {providerId}/{model}
+            {model}
           </code>
+          <p class="mt-0.5 max-w-full truncate text-[10px] text-text-subtle">{providerId}</p>
         </div>
         <button
           type="button"

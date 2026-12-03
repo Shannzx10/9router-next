@@ -228,3 +228,8 @@ changes:
   answered with it. A both-keys refresh (alias + id, the pair
   loadData merges) now follows every custom-row write, and the
   caps editor's onSaved uses it too.
+- The caps editor's header chip now leads with the model id and
+  puts the provider id underneath: the combined
+  "{provider}/{model}" chip truncated the model away entirely
+  on compatible nodes, whose provider ids are long UUIDs, so the
+  operator could not tell which model they were pinning.
