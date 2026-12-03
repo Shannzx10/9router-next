@@ -270,3 +270,10 @@ changes:
   the warning, footer action bar for the risk confirmation). The
   connect modal's steps and logic are untouched; the shell adds
   the height cap and scroll it never had.
+- The connections empty state is text only now — a centered icon
+  and "No connections yet" (plus the dual-auth hint where it
+  applies) — with no buttons of its own. Every provider's
+  add/connect action already lives in the bottom action row, so
+  the empty state's duplicate buttons (Connect Google Account
+  twice on Antigravity, Authorize/Connect/Add elsewhere) are
+  gone: one action, one place.

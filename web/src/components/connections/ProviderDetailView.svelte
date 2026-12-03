@@ -4093,77 +4093,19 @@
 
     <!-- Connections List -->
       {#if tabConnections.length === 0}
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex items-center gap-3">
-          <div class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-primary/10 text-primary shrink-0">
-            <span class="material-symbols-outlined text-[18px]">{isOAuth ? 'lock' : 'key'}</span>
-          </div>
-          <div class="min-w-0">
-            <p class="text-sm text-text-muted">No connections yet</p>
-            {#if hasDualAuthModes}
-              <p class="text-xs text-text-muted">
-                Choose {oauthButtonLabel} or {apiKeyButtonLabel}.
-              </p>
-            {/if}
-          </div>
+      <!-- Empty state is text only, centered: the add/connect action
+           lives once, in the bottom action row, so a provider's
+           connect button can never appear twice on the same card. -->
+      <div class="flex flex-col items-center gap-2 px-4 py-8 text-center">
+        <div class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <span class="material-symbols-outlined text-[20px]">{isOAuth ? 'lock' : 'key'}</span>
         </div>
-        <div class="flex gap-2">
-        {#if providerId === 'freebuff'}
-          <button
-            type="button"
-            onclick={startFreebuffFlow}
-            disabled={isAuthorizingFreebuff}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">vpn_key</span>
-            {isAuthorizingFreebuff ? 'Polling Authorization...' : 'Authorize Freebuff CLI'}
-          </button>
-        {:else if providerId === 'antigravity' || providerId === 'agy-acp'}
-          <button
-            type="button"
-            onclick={handleAddConnectionClick}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">login</span>
-            Connect Google Account
-          </button>
-        {:else if providerId === 'kiro'}
-          <button
-            type="button"
-            onclick={handleAddConnectionClick}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">login</span>
-            Connect Kiro
-          </button>
-        {:else if hasDualAuthModes}
-          <button
-            type="button"
-            onclick={handleAddConnectionClick}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-8 px-4 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">lock</span>
-            {oauthButtonLabel}
-          </button>
-          <button
-            type="button"
-            onclick={openAddKeyModal}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">key</span>
-            {apiKeyButtonLabel}
-          </button>
-        {:else}
-          <button
-            type="button"
-            onclick={handleAddConnectionClick}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
-          >
-            <span class="material-symbols-outlined text-[18px]">add</span>
-            Add Connection
-          </button>
+        <p class="text-sm text-text-muted">No connections yet</p>
+        {#if hasDualAuthModes}
+          <p class="text-xs text-text-muted">
+            Choose {oauthButtonLabel} or {apiKeyButtonLabel} below.
+          </p>
         {/if}
-        </div>
       </div>
     {:else}
       <!-- relative z-50: the open row proxy dropdown paints a fixed inset-0
