@@ -3627,19 +3627,12 @@
               <h1 class="truncate text-xl font-semibold tracking-tight sm:text-2xl">
                 {providerName}
               </h1>
-              <!-- No link beside the name when the notice box below
-                   carries its own button for the same URL. -->
-              {#if providerWebsite && !(providerNoticeText && noticeButtonUrl)}
-                <a
-                  href={providerWebsite}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                >
-                  <span class="material-symbols-outlined text-sm">open_in_new</span>
-                  {providerWebsiteLabel}
-                </a>
-              {/if}
+              <!-- No website link beside the name: when a provider
+                   has a destination URL it lives once, as the button
+                   in the notice box below — a second copy up here was
+                   pure clutter (and providers without a notice box,
+                   like DeepSeek Web, showed a stray "Sign up / Learn
+                   more" that duplicated the connect flow's own link). -->
               {#if isProviderAllDisabled}
                 <Badge variant="default" size="sm">
                   <span class="flex items-center gap-1">

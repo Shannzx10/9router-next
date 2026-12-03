@@ -284,3 +284,9 @@ changes:
   warnings as soon as an OAuth connection existed; the generic
   box now renders only when the registry notice is not already
   one, keeping a single warning in the provider's own words.
+- The website link beside the provider name is gone entirely.
+  A provider's destination URL now lives in exactly one place —
+  the button in its notice box — instead of also sitting next to
+  the title; providers without a notice box (DeepSeek Web) no
+  longer show a stray "Sign up / Learn more" in the header that
+  duplicated the connect flow's own link.
