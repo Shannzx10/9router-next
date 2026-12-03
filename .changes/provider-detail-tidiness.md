@@ -73,6 +73,12 @@ changes:
   (handleCheckAllModels, handleAutoDisableDeadModels) go. The
   compatible panel's Disable dead models button goes with them;
   its Test all models stays.
+- The FREE badge on model rows is removed — the free tier is
+  already in the model names and the Caps filter; the badge was
+  noise. (Sync Models itself stays: it is wired to
+  POST /api/models/sync and only clears stale Deprecated badges
+  against the provider's live catalogue, a different job from
+  Check Latest Models, which lists not-yet-added models.)
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they
