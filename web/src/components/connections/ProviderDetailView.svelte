@@ -3780,7 +3780,8 @@
     </button>
 
     <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5">
-      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex flex-col gap-4">
+        <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-center gap-3 sm:gap-4">
           <div
             class="flex size-12 shrink-0 items-center justify-center rounded-lg"
@@ -3849,27 +3850,29 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-3">
-          <div class="grid flex-1 grid-cols-3 gap-2 lg:w-80 lg:flex-none">
-            {#each [{ value: String(providerConnections.length), label: 'Connections', danger: false }, { value: String(tabCounts.error), label: 'Errors', danger: tabCounts.error > 0 }, { value: String(headerModelCount), label: 'Models', danger: false }] as stat (stat.label)}
-              <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
-                <div class="text-sm font-bold {stat.danger ? 'text-error' : 'text-text-main'}">
-                  {stat.value}
-                </div>
-                <div class="text-[10px] font-medium tracking-wider text-text-subtle uppercase">
-                  {stat.label}
-                </div>
-              </div>
-            {/each}
-          </div>
           {#if providerConnections.length > 0}
-            <Toggle
-              size="sm"
-              checked={isProviderActive}
-              onChange={handleToggleProvider}
-              title={isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider'}
-            />
+            <div class="shrink-0 pt-1.5">
+              <Toggle
+                size="sm"
+                checked={isProviderActive}
+                onChange={handleToggleProvider}
+                title={isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider'}
+              />
+            </div>
           {/if}
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          {#each [{ value: String(providerConnections.length), label: 'Connections', danger: false }, { value: String(tabCounts.error), label: 'Errors', danger: tabCounts.error > 0 }, { value: String(headerModelCount), label: 'Models', danger: false }] as stat (stat.label)}
+            <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
+              <div class="text-sm font-bold {stat.danger ? 'text-error' : 'text-text-main'}">
+                {stat.value}
+              </div>
+              <div class="text-[10px] font-medium tracking-wider text-text-subtle uppercase">
+                {stat.label}
+              </div>
+            </div>
+          {/each}
         </div>
       </div>
     </div>
@@ -3973,17 +3976,22 @@
       <!-- Status only: the policy is edited in the node's dialog (the same fields as
            Name and Base URL there), so this line answers "what is this node allowed"
            without turning the page into a form. -->
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border-subtle bg-surface-2/40 px-3 py-2 text-xs text-text-muted">
-        <span class="font-medium text-text-main">Capacity</span>
-        <span class="font-mono">{nodeLimitsSummary(nodeLimitsDraftOf(selectedNode.limits ?? null))}</span>
-        {#if selectedNode.limits}
-          <span class="text-text-subtle">·</span>
-          <span class="font-mono">{nodeLimitsUsageSummary(selectedNode.limits)}</span>
-          {#if selectedNode.limits.expired}
+      <div class="rounded-lg border border-border-subtle bg-surface-2/40 px-3 py-2.5">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
+          <span class="font-medium text-text-main">Capacity</span>
+          <span class="font-mono">{nodeLimitsSummary(nodeLimitsDraftOf(selectedNode.limits ?? null))}</span>
+          {#if selectedNode.limits?.expired}
             <Badge tone="error">Contract ended</Badge>
-          {:else if selectedNode.limits.tokenQuota > 0 && selectedNode.limits.usedTokens >= selectedNode.limits.tokenQuota}
+          {:else if selectedNode.limits && selectedNode.limits.tokenQuota > 0 && selectedNode.limits.usedTokens >= selectedNode.limits.tokenQuota}
             <Badge tone="error">Quota spent</Badge>
           {/if}
+        </div>
+        {#if selectedNode.limits}
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            {#each nodeLimitsUsageSummary(selectedNode.limits).split('·') as part (part)}
+              <span class="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-muted">{part.trim()}</span>
+            {/each}
+          </div>
         {/if}
       </div>
     </div>

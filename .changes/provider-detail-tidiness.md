@@ -21,3 +21,8 @@ changes:
 - Compatible model rows are tighter, and the model-id chip now flexes
   and truncates so the copy / test / visibility actions stay on the
   same line instead of wrapping underneath it.
+- Follow-up from the second screenshot round: the provider toggle
+  moved to the far right of the provider title row, with the stat
+  boxes as their own full-width row underneath; and the capacity
+  summary's usage parts (tokens, this minute, in flight) render as
+  separate pills instead of one wrapping mono line.
