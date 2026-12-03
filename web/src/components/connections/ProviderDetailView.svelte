@@ -12,7 +12,13 @@
     type ProxyPool,
     type Settings
   } from '../../api/client'
-  import { PROVIDER_CATALOG, PROVIDER_CATALOG_MAP, type ProviderCatalogItem } from '../../lib/providers'
+  import {
+    PROVIDER_CATALOG,
+    PROVIDER_CATALOG_MAP,
+    isProviderCatalogLoaded,
+    loadProviderCatalog,
+    type ProviderCatalogItem
+  } from '../../lib/providers'
   import ClaudeCacheTtl from '../quota/ClaudeCacheTtl.svelte'
   import {
     clearCallback,
@@ -129,10 +135,28 @@
     onSelectProvider
   }: Props = $props()
 
+  // PROVIDER_CATALOG is a plain array filled in place by the async catalog
+  // load, so a derived reading it directly freezes on whatever was there at
+  // mount. On a direct URL load that is an empty catalog: the notice box,
+  // provider name, color and website never appear until the operator
+  // detours through /providers (whose grid flips the same flag for itself).
+  // Mirror the overview: flip a $state flag when the shared load settles and
+  // let the catalog deriveds read it.
+  let catalogReady = $state(isProviderCatalogLoaded())
+
+  $effect(() => {
+    if (catalogReady) return
+    loadProviderCatalog().then(
+      () => (catalogReady = true),
+      () => (catalogReady = true)
+    )
+  })
+
   // Catalog & Node resolution
-  let selectedCatalogItem = $derived<ProviderCatalogItem | undefined>(
-    PROVIDER_CATALOG.find((p) => p.id === providerId)
-  )
+  let selectedCatalogItem = $derived.by<ProviderCatalogItem | undefined>(() => {
+    void catalogReady
+    return PROVIDER_CATALOG.find((p) => p.id === providerId)
+  })
   let selectedNode = $derived<ProviderNode | undefined>(
     providerNodes.find((n) => n.id === providerId)
   )
@@ -1105,6 +1129,7 @@
   // instance actually holds a connection for. A provider with no credential is
   // not shareable — the receiver would get a row that cannot answer.
   let shareableProviders = $derived.by(() => {
+    void catalogReady
     const withConnections = new Set(providerConnections.filter((c) => c.isActive !== 0).map((c) => c.provider))
     const out: Array<{ id: string; name: string; isCompatible: boolean }> = []
     for (const n of providerNodes) out.push({ id: n.id, name: n.name || n.id, isCompatible: true })
