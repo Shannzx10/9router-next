@@ -1265,18 +1265,15 @@ func TestReleaseNewer(t *testing.T) {
 // does not exist on the site and 404s. The rule is the same one the linker
 // already applies to images and anchors, and this test pins the visible
 // consequence rather than the mechanism.
-func TestHomeComparisonLinksResolve(t *testing.T) {
+func TestHomeWikiLinksResolve(t *testing.T) {
 	home, err := os.ReadFile(filepath.Join("..", "..", "wiki", "index.md"))
 	if err != nil {
 		t.Fatalf("read wiki/index.md: %v", err)
 	}
 	src := string(home)
-	// Every wiki-internal link in the comparison section must name a page that
+	// Every wiki-internal link on the home page must name a page that
 	// exists, and every repository file link must be absolute.
-	section := src[strings.Index(src, "## How it compares with 9Router"):]
-	if next := strings.Index(section[4:], "\n## "); next >= 0 {
-		section = section[:next+4]
-	}
+	section := src
 	for _, m := range mdLinkRe.FindAllStringSubmatch(section, -1) {
 		dest := m[1]
 		if strings.HasPrefix(dest, "http") {

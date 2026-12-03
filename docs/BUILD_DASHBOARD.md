@@ -40,7 +40,7 @@ bun run build
 cd ..
 ```
 
-`bun run build` runs the TypeScript project build and Vite production build. It must produce at least `web/dist/index.html` and the referenced assets. The current `web/package.json` does not define a `test` script; do not document `bun run test` as an available build prerequisite. Frontend test automation is tracked in `ROADMAP.md` until the manifest and CI provide a test command.
+`bun run build` runs the TypeScript project build and Vite production build. It must produce at least `web/dist/index.html` and the referenced assets. The current `web/package.json` does not define a `test` script; do not document `bun run test` as an available build prerequisite. Frontend test automation is tracked in `TECHNICAL_DEBT.md` until the manifest and CI provide a test command.
 
 `web/dist` is generated, not source. Remove or rebuild it when diagnosing stale assets. A stale dashboard on a running binary has a third cause worth checking first: the process was started before the rebuild and still has the previous bundle embedded, so restart it before suspecting the build.
 
@@ -95,7 +95,7 @@ curl -I http://127.0.0.1:20130/
 
 With a fresh, valid embedded bundle, `/` and client-side dashboard routes return the SPA; missing asset paths return 404 rather than silently becoming HTML. Browser dashboard routes may redirect to `/login` when login is required. The login/session API is separate from the client API-key routes; do not infer authorization from the fact that a page loads.
 
-Before using an existing SQLite file, verify that its schema is compatible with the current Go handlers. The Go database layer currently has an idempotent `upstream_leases` table bootstrap, not the full upstream versioned migration runner. Fresh-database schema bootstrap and legacy migration are therefore explicit hardening work in `ROADMAP.md`; this guide does not promise a no-action migration.
+Before using an existing SQLite file, verify that its schema is compatible with the current Go handlers. The Go database layer currently has an idempotent `upstream_leases` table bootstrap, not the full upstream versioned migration runner. Fresh-database schema bootstrap and legacy migration are therefore explicit hardening work in `TECHNICAL_DEBT.md`; this guide does not promise a no-action migration.
 
 ## Docker build
 

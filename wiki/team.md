@@ -42,3 +42,10 @@ Pull requests are welcome — see
 [Contributing](contributing.html) and the repository's
 [`AGENTS.md`](https://github.com/Shannzx10/9router-next/blob/main/AGENTS.md).
 Everyone whose commit lands in the repository is credited on this page.
+
+## Not listed
+
+`imgbot[bot]` appears in the repository's commit history. The GitHub API reports
+that account's type as `Bot`: it compresses images and keeps the
+dependency graph current, and is not a person, so it is not
+listed among the contributors.

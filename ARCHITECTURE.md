@@ -318,4 +318,4 @@ The web package has no frontend unit/component test script. Dashboard verificati
 
 The upstream project was a Next.js/React application with a JavaScript SSE/routing core and SQLite migrator. 9router-next ports the proxy behavior, selected data shapes, route/auth contracts, and dashboard behavior into a Go/Svelte single process. References to upstream Next.js code in comments and changelog entries identify provenance for a contract; they do not identify the current runtime.
 
-Database migration/bootstrap support, frontend automated tests, additional unported upstream features, and parity gaps belong in `ROADMAP.md` or `TECHNICAL_DEBT.md` only as future work until implemented and verified.
+Database migration/bootstrap support, frontend automated tests, additional unported upstream features, and parity gaps belong in `TECHNICAL_DEBT.md` only as future work until implemented and verified.

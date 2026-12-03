@@ -322,13 +322,13 @@ func TestWikiProviderCountMatchesRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read wiki/providers.md: %v", err)
 	}
-	// The page writes "supports 40+ providers". Extract the number and the "+",
+	// The page writes "150+ provider". Extract the number and the "+",
 	// and require the registry count to be at least it — the "+" promises "at
 	// least", so a growing registry is fine and a shrinking one is not.
-	re := regexp.MustCompile(`supports (\d+)\+? providers`)
+	re := regexp.MustCompile(`(\d+)\+ provider`)
 	m := re.FindStringSubmatch(string(raw))
 	if m == nil {
-		t.Fatalf("wiki/providers.md no longer states a provider count in the expected form (\"supports N+ providers\"); update this test or the page")
+		t.Fatalf("wiki/providers.md no longer states a provider count in the expected form (\"N+ provider\"); update this test or the page")
 	}
 	var claimed int
 	if _, err := fmt.Sscanf(m[1], "%d", &claimed); err != nil {
