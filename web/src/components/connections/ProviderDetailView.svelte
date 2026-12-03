@@ -478,9 +478,9 @@
   // A compatible node has no registry behind it: its rows are its own
   // custom models of every kind plus legacy aliases, none of which live in
   // allAvailableModels (chat-only), so its grid items are built from the
-  // row views instead. Custom rows stay custom (edit/delete); an alias row
-  // wears isCustom false, so its × disables like a registry row's, while
-  // the batch Delete can still remove the alias itself.
+  // row views instead. Custom rows stay custom (the edit button, the batch
+  // Delete); an alias row wears isCustom false, so it has nothing to edit.
+  // The tile's × disables on a node regardless — see the tile comment.
   let gridModels = $derived.by<ModelItem[]>(() => {
     const showDisabled =
       modelListFilter.status.disabled || modelListFilter.status.unavailable
@@ -4848,24 +4848,31 @@
             >
               <span class="material-symbols-outlined text-sm">tune</span>
             </button>
-            <!-- Disable button -->
+            <!-- Disable button. On a compatible node every model is a
+                 custom row, so a × that deleted (the registered rule for
+                 custom models) would make the node's whole list one
+                 misclick from gone; the node follows the registry rule
+                 instead — × disables and the model collects in the
+                 Disabled models pills below. Permanent removal on a node
+                 is the batch bar's Delete selected. -->
             <button
               type="button"
-              onclick={() => (model.isCustom ? handleDeleteModel(model.id) : handleDisableModel(model.id))}
+              onclick={() => (model.isCustom && !isCompatibleNode ? handleDeleteModel(model.id) : handleDisableModel(model.id))}
               class="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-              title={model.isCustom ? 'Delete this custom model' : 'Disable this model'}
+              title={model.isCustom && !isCompatibleNode ? 'Delete this custom model' : 'Disable this model'}
             >
               <span class="material-symbols-outlined text-sm">close</span>
             </button>
             {#if testStatus === 'error'}
               <!-- Unusable model: delete it. Custom models are removed from the
                    store; built-in registry models are static, so those are
-                   disabled instead (the closest equivalent). -->
+                   disabled instead (the closest equivalent). A node disables
+                   here too, for the same reason as the × above. -->
               <button
                 type="button"
-                onclick={() => handleDeleteModel(model.id)}
+                onclick={() => (isCompatibleNode ? handleDisableModel(model.id) : handleDeleteModel(model.id))}
                 class="rounded p-0.5 text-red-500 opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-                title={model.isCustom ? 'Delete unusable model' : 'Unusable — disable this registry model'}
+                title={isCompatibleNode ? 'Unusable — disable this model' : model.isCustom ? 'Delete unusable model' : 'Unusable — disable this registry model'}
               >
                 <span class="material-symbols-outlined text-sm">delete</span>
               </button>

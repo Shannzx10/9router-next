@@ -198,3 +198,12 @@ changes:
   them the always-visible red trash icon the rows used to carry —
   the standard tile's × (and its error-state delete) is the only
   row delete left, on every provider.
+- Follow-up to the single Models card: on a compatible node the
+  tile × now disables instead of deleting. Every model on a node
+  is a custom row, so the registered × rule (custom = delete)
+  made the whole list one misclick from gone; the node follows
+  the registry rule — the model moves to the Disabled models
+  pills and a click there brings it back. The error-state delete
+  button disables on a node too. Permanent removal stays
+  available through the batch bar's Delete selected, which
+  already knew how to remove a node's custom rows and aliases.
