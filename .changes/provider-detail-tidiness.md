@@ -296,3 +296,7 @@ changes:
   none apply — DeepSeek Web among them — the box showed a header
   and nothing else; it now only renders when at least one of its
   fields does.
+- An empty connections tab no longer claims "No connections yet"
+  when the provider has connections in other tabs: the empty state
+  now distinguishes the two, reading "No connections in this tab"
+  (with the dual-auth hint kept for the genuinely empty provider).

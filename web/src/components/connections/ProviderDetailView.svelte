@@ -4102,11 +4102,17 @@
         <div class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <span class="material-symbols-outlined text-[20px]">{isOAuth ? 'lock' : 'key'}</span>
         </div>
-        <p class="text-sm text-text-muted">No connections yet</p>
-        {#if hasDualAuthModes}
-          <p class="text-xs text-text-muted">
-            Choose {oauthButtonLabel} or {apiKeyButtonLabel} below.
-          </p>
+        {#if providerConnections.length === 0}
+          <p class="text-sm text-text-muted">No connections yet</p>
+          {#if hasDualAuthModes}
+            <p class="text-xs text-text-muted">
+              Choose {oauthButtonLabel} or {apiKeyButtonLabel} below.
+            </p>
+          {/if}
+        {:else}
+          <!-- The provider has connections; only this tab is empty, so
+               the text says that instead of claiming there are none. -->
+          <p class="text-sm text-text-muted">No connections in this tab</p>
         {/if}
       </div>
     {:else}
