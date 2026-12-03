@@ -233,3 +233,14 @@ changes:
   "{provider}/{model}" chip truncated the model away entirely
   on compatible nodes, whose provider ids are long UUIDs, so the
   operator could not tell which model they were pinning.
+- Backend: the caps editor's Auto values now include a custom
+  row's saved flags on a cold process. Detection resolves through
+  a process-wide registry that learns a custom row only when a
+  publisher registers it; the caps list and /v1/models publish,
+  the override endpoint never did, so after every restart the
+  editor reported a saved Vision flag as "Auto: off" until an
+  unrelated list call warmed the registry — while the list
+  itself (and the Edit Model toggles) told the truth. Both
+  override handlers now publish the provider's custom rows
+  before resolving, with a regression test that reads the
+  editor before any list call.

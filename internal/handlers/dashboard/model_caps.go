@@ -170,6 +170,33 @@ func (h *DashboardHandler) customModelCaps(provider, resolved string, staticMode
 	return caps
 }
 
+// publishProviderCustomCaps registers every saved custom row belonging to
+// one provider in the capability registry, the way the caps list above and
+// /v1/models do before they resolve. The caps-override editor resolves
+// through the same registry but has no publisher on its own path, so on a
+// freshly started process it reported a saved flag as "Auto: off" until an
+// unrelated list call happened to publish the row — the editor and the
+// list openly disagreed about the same model in the same session.
+func (h *DashboardHandler) publishProviderCustomCaps(provider, resolved string) {
+	if h.Repo == nil {
+		return
+	}
+	customs, err := h.Repo.GetCustomModels()
+	if err != nil {
+		return
+	}
+	aliases := []string{provider, resolved}
+	if node, _, err := h.Repo.GetProviderNodeByPrefix(provider); err == nil && node != nil {
+		aliases = append(aliases, node.ID)
+	}
+	for _, cm := range customs {
+		if cm == nil || !isLLMCustomModelType(cm.Type) || !slices.Contains(aliases, cm.ProviderAlias) {
+			continue
+		}
+		publishCustomModelCaps(cm)
+	}
+}
+
 // publishCustomModelCaps registers one custom model's saved block in the
 // capability registry under the provider alias the row is stored against — the
 // same publication /v1/models performs before it resolves a capability, so

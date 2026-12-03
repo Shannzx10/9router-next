@@ -101,6 +101,37 @@ func TestModelCapsOverrideRoundTrip(t *testing.T) {
 	}
 }
 
+// The editor's Auto values must include a custom row's saved flags even
+// when nothing else has published them yet. Detection reads a process-wide
+// registry that learns a custom row only when a publisher registers it;
+// the list endpoint publishes, this one historically did not, so on a
+// freshly started process a model whose Vision the operator had switched
+// on in Edit Model still read "Auto: off" here.
+func TestModelCapsOverrideDetectedIncludesSavedCustomCaps(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	if err := repo.SetKV("customModels", "node-kalt|kalt-1|llm",
+		`{"providerAlias":"node-kalt","id":"kalt-1","type":"llm","caps":{"vision":true}}`); err != nil {
+		t.Fatalf("seed custom model: %v", err)
+	}
+	r := modelCapsRouter(repo)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/providers/node-kalt/models/kalt-1/caps", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET = %d: %s", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Detected map[string]any `json:"detected"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode GET: %v", err)
+	}
+	if got.Detected["vision"] != true {
+		t.Errorf("detected vision = %v, want true from the saved custom row", got.Detected["vision"])
+	}
+}
+
 // A malformed body and a non-object payload are 400s, never a silent clear:
 // an operator who typed a payload and read "saved" would not find out until a
 // request went out with the wrong window.

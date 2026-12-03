@@ -28,6 +28,11 @@ func (h *DashboardHandler) HandleGetModelCapsOverride(w http.ResponseWriter, r *
 		return
 	}
 	canonical := providers.ResolveAlias(provider)
+	// Detection reads the capability registry, which only learns a custom
+	// row's saved flags when a publisher registers them (see
+	// publishProviderCustomCaps). Without this the editor's Auto values
+	// ignored the Edit Model toggles until a list call warmed the process.
+	h.publishProviderCustomCaps(provider, canonical)
 
 	stored := map[string]any{}
 	row, err := h.Repo.GetModelCapOverride(canonical, model)
@@ -109,6 +114,7 @@ func (h *DashboardHandler) HandleSaveModelCapsOverride(w http.ResponseWriter, r 
 	// The cache is keyed by the resolved capabilities, so a write has to retire
 	// it or the next read keeps answering with the pre-edit block.
 	providers.InvalidateModelCapsOverrideCache()
+	h.publishProviderCustomCaps(provider, canonical)
 
 	saved := map[string]any{}
 	if !override.Empty() {
