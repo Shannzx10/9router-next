@@ -1,6 +1,5 @@
 <script lang="ts">
   import { api } from '../api/client'
-  import ProviderIcon from './connections/ProviderIcon.svelte'
   import ChangelogModal from './ChangelogModal.svelte'
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
@@ -8,13 +7,11 @@
   import { type ActiveTab } from '../lib/router'
   import { promptInstall, subscribeInstallPrompt } from '../lib/pwa'
 
-  // pageTitle/pageDescription remain in the props type (App.svelte passes
-  // them) but are deliberately not destructured: the header no longer
-  // renders a page title, so nothing reads them.
+  // activeTab, pageTitle/pageDescription and selectedProvider/
+  // onBackToProviders remain in the props type (App.svelte passes them) but
+  // are deliberately not destructured: the header no longer renders a page
+  // title or the provider breadcrumb, so nothing reads them.
   let {
-    activeTab = 'endpoint',
-    selectedProvider = null,
-    onBackToProviders,
     onMenuClick,
     onLogout,
     onOpenSearch,
@@ -34,7 +31,7 @@
   // The group invite rotates. Everything user-facing points at the redirect
   // page instead, so a revoked link is repaired by editing site/tg.html alone
   // and every already-installed dashboard follows the new one.
-  const TELEGRAM_GROUP_URL = 'https://luqman-v1.github.io/9router-go/tg'
+  const TELEGRAM_GROUP_URL = 'https://Shannzx10.github.io/9router-next/tg'
 
   let isDonateOpen = $state(false)
   let isChangelogOpen = $state(false)
@@ -89,31 +86,12 @@
       </button>
     {/if}
 
-    {#if activeTab === 'connections' && selectedProvider}
-      <div class="flex items-center gap-2 min-w-0">
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            onclick={onBackToProviders}
-            class="hidden sm:block text-text-muted hover:text-primary transition-colors cursor-pointer text-sm font-normal"
-          >
-            Providers
-          </button>
-        </div>
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="hidden sm:inline material-symbols-outlined text-text-muted text-base">chevron_right</span>
-          <div class="flex items-center gap-2 min-w-0">
-            <ProviderIcon id={selectedProvider.id} size="sm" />
-            <h1 class="text-base lg:text-2xl font-semibold text-text-main tracking-tight truncate">
-              {selectedProvider.name}
-            </h1>
-          </div>
-        </div>
-      </div>
-    {/if}
     <!-- No page icon or title in the header (9router-next): the sidebar and
          the page itself already say where the operator is, so the strip
-         carries only the menu toggle and the actions. -->
+         carries only the menu toggle and the actions. The provider detail
+         page used to repeat its icon and name here as a breadcrumb; the
+         detail card carries the name, and Back to Providers lives on the
+         page, so the strip stays identical on every page. -->
   </div>
 
   <!-- Right: one menu. Donate, install, theme, changelog and logout were five
