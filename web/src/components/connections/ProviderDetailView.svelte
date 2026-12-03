@@ -37,7 +37,6 @@
   import { runAutoclawCaptcha, type AutoclawCaptchaConfig } from '../../lib/autoclawCaptcha'
   import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { copyToClipboard } from '../../lib/clipboard'
-  import { parseModelIds } from '../../lib/bulk-models'
   import { inferModelKind, customModelKeyFor } from '../../lib/modelKindInference'
   import type { CustomModelType } from './modelTypeOptions'
   import {
@@ -537,8 +536,6 @@
   // Compatible nodes (upstream CompatibleModelsSection): rows = custom models
   // + legacy aliases, both keyed by the node row id; display = node prefix.
   let modelAliases = $state<Record<string, string>>({})
-  let newCompatibleModel = $state('')
-  let isAddingCompatibleModel = $state(false)
   let isImportingCompatibleModels = $state(false)
   let isImportingLiveCatalogModels = $state(false)
   let compatibleTesting = $state<Record<string, boolean>>({})
@@ -3104,70 +3101,6 @@
     }
   }
 
-  // The Model ID field above is where an operator actually pastes a provider's model
-  // list, so it takes one id or a whole list. Splitting happens on the same separators
-  // the Add Model dialog uses (spaces, commas, semicolons, newlines), because "paste
-  // three ids and get one model whose id contains the spaces" is what this field did
-  // before — a row nothing can address without reproducing them exactly.
-  let newCompatibleModelsPlan = $derived(parseModelIds(newCompatibleModel, storageAlias))
-
-  async function handleAddCompatibleModel() {
-    const plan = parseModelIds(newCompatibleModel.trim(), storageAlias)
-    if (plan.ids.length === 0 || isAddingCompatibleModel) return
-    if (plan.ids.length === 1) {
-      await addOneCompatibleModel(plan.ids[0])
-      return
-    }
-    isAddingCompatibleModel = true
-    try {
-      // One request for the list, so a refused line cannot stop the ones after it, and
-      // the response says which lines landed instead of leaving it to the refresh.
-      const out = await api.saveCustomModelsBulk({
-        providerAlias: storageAlias,
-        models: plan.ids.map((id) => ({ id, type: inferModelKind(id) })),
-      })
-      newCompatibleModel = ''
-      await refreshCompatibleModels()
-      notifyCustomModelsChanged()
-      if (out.skipped.length > 0) {
-        alert(
-          `Added ${out.added.length} of ${plan.ids.length}.\n\nNot added:\n` +
-            out.skipped.map((skip) => `${skip.id} — ${skip.reason}`).join('\n'),
-        )
-      }
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to add models')
-      console.error('Error adding models:', err)
-    } finally {
-      isAddingCompatibleModel = false
-    }
-  }
-
-  async function addOneCompatibleModel(modelId: string) {
-    if (compatibleRows.some((r) => r.id === modelId)) {
-      alert('Model already exists for this provider.')
-      return
-    }
-    isAddingCompatibleModel = true
-    try {
-      await api.saveCustomModel(customModelKeyFor(storageAlias, modelId), {
-        id: modelId,
-        providerAlias: storageAlias,
-        type: inferModelKind(modelId),
-      })
-      newCompatibleModel = ''
-      await refreshCompatibleModels()
-      notifyCustomModelsChanged()
-    } catch (err) {
-      // A refusal (the id cannot be an address, or it already means something else) has
-      // to reach the user, like the other import paths on this page.
-      alert(err instanceof Error ? err.message : 'Failed to add model')
-      console.error('Error adding model:', err)
-    } finally {
-      isAddingCompatibleModel = false
-    }
-  }
-
   async function handleDeleteCompatibleModel(row: { id: string; source: string; alias?: string; kind?: string }) {
     try {
       if (row.source === 'custom') {
@@ -3439,6 +3372,12 @@
       const known = new Set<string>([
         ...builtInModels.map((m) => m.id),
         ...providerCustomModels.map((m) => m.id),
+        // Non-chat custom models (an imported TTS or video row on a node) are
+        // already added too; the chat-only filter above would offer them as
+        // "new" and the add would just upsert the same row.
+        ...customModels
+          .filter((m) => m.providerAlias === storageAlias || m.providerAlias === providerId)
+          .map((m) => m.id),
       ])
       for (const m of res.models || []) {
         const item = typeof m === 'string'
@@ -4738,7 +4677,9 @@
   </div>
   {/if}
 
-  <!-- 4. Models Card: compatible nodes use upstream CompatibleModelsSection layout -->
+  <!-- 4. Models Card: compatible nodes share the registered branch's layout
+       (header, filters, footer actions); only the rows differ, because a
+       node's models are all custom rows with their own probe state. -->
   {#if isCompatibleNode}
   <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <div class="flex flex-col gap-4">
@@ -4769,95 +4710,6 @@
               <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
             {/each}
           </select>
-        {/if}
-      </div>
-      <!-- Row 1: the field and its own button. Row 2: the bulk actions, which
-           are a different kind of thing — they act on the whole list, not on
-           what was typed — so they get their own line instead of competing
-           with the input for width. The two cost notes stay visible under
-           row 2: they are warnings about quota and about deleting imported
-           work, and hiding them behind a hover means an operator meets the
-           consequence only after clicking. -->
-      <div class="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
-        <div class="flex flex-wrap items-end gap-2">
-          <div class="min-w-[200px] flex-1">
-            <label for="new-compatible-model-input" class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">Model ID</label>
-            <input
-              id="new-compatible-model-input"
-              type="text"
-              bind:value={newCompatibleModel}
-              onkeydown={(e) => { if (e.key === 'Enter') handleAddCompatibleModel() }}
-              placeholder={isAnthropicCompatibleNode ? 'claude-3-opus-20240229' : 'gpt-4o — paste a list for several'}
-              class="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-text-main placeholder:text-text-muted focus:outline-none focus:border-primary"
-            />
-            {#if newCompatibleModelsPlan.ids.length > 1 || newCompatibleModelsPlan.invalid.length > 0}
-              <p class="mt-1 text-xs text-text-muted">
-                {newCompatibleModelsPlan.ids.length} id{newCompatibleModelsPlan.ids.length === 1 ? '' : 's'} to add
-                {#if newCompatibleModelsPlan.duplicates.length > 0}
-                  · {newCompatibleModelsPlan.duplicates.length} repeated
-                {/if}
-                {#if newCompatibleModelsPlan.invalid.length > 0}
-                  · {newCompatibleModelsPlan.invalid.length} rejected (no slash, pipe or quotes in an id)
-                {/if}
-              </p>
-            {/if}
-          </div>
-          <button
-            type="button"
-            onclick={handleAddCompatibleModel}
-            disabled={!newCompatibleModel.trim() || isAddingCompatibleModel}
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm transition-all duration-150 ease-out hover:bg-brand-600 active:scale-[0.97] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <span class="material-symbols-outlined text-[16px]">add</span>
-            {isAddingCompatibleModel ? 'Adding...' : 'Add'}
-          </button>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onclick={() => handleImportCompatibleModels(false)}
-            disabled={!canImportCompatible || isImportingCompatibleModels}
-            title="Fetch this endpoint's /models into a preview panel; add models one by one from there"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <span class="material-symbols-outlined text-[16px]">download</span>
-            {isImportingCompatibleModels ? 'Fetching...' : 'Import from /models'}
-          </button>
-          <button
-            type="button"
-            onclick={() => handleImportCompatibleModels(true)}
-            disabled={!canImportCompatible || isImportingCompatibleModels}
-            title="Same fetch as Import, but the preview panel only lists the provider's free-tier ids"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <span class="material-symbols-outlined text-[16px]">savings</span>
-            Import free only
-          </button>
-          <button
-            type="button"
-            onclick={handleTestAllCompatibleModels}
-            disabled={compatibleRows.length === 0 || compatibleTestAllRunning}
-            title="Test all sends a real completion per model and consumes account quota"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <span class="material-symbols-outlined text-[16px]">{compatibleTestAllRunning ? 'progress_activity' : 'science'}</span>
-            {compatibleTestAllRunning ? `Testing ${compatibleTestSummary.total}/${compatibleRows.length}...` : 'Test all models'}
-          </button>
-          <button
-            type="button"
-            onclick={handleRemoveAllCompatibleModels}
-            disabled={compatibleRows.length === 0 || isRemovingCompatibleModels || compatibleTestAllRunning}
-            title="Remove all deletes this node's imported models and the aliases pointing at them; models that ship with the build stay"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <span class="material-symbols-outlined text-[16px]">{isRemovingCompatibleModels ? 'progress_activity' : 'delete_sweep'}</span>
-            {isRemovingCompatibleModels ? 'Removing...' : 'Remove all models'}
-          </button>
-        </div>
-        <p class="text-xs text-text-muted">Test all sends a real completion per model and consumes account quota.</p>
-        <p class="text-xs text-text-muted">Remove all deletes this node's imported models and the aliases pointing at them; models that ship with the build stay.</p>
-        {#if !canImportCompatible}
-          <p class="text-xs text-text-muted">Add a connection to enable importing models.</p>
         {/if}
       </div>
       <!-- Filters: same labelled section as the registered branch — search,
@@ -5007,13 +4859,142 @@
               <button
                 type="button"
                 onclick={() => handleDeleteCompatibleModel(row)}
-                class="p-1 hover:bg-red-50 rounded text-red-500 cursor-pointer"
+                class="shrink-0 cursor-pointer rounded p-1 text-text-muted transition-colors hover:bg-red-500/10 hover:text-red-500"
                 title="Remove model"
               >
                 <span class="material-symbols-outlined text-sm">delete</span>
               </button>
             </div>
           {/each}
+        </div>
+      {/if}
+      <!-- Actions: the same footer row as the registered branch. Adding goes
+           through the shared Add Model dialog (its paste-a-list covers the old
+           inline field); Check Latest and Sync read the node's own /v1/models
+           through an active connection, exactly like a registered provider.
+           Import and Test all stay because a node has no registry catalog to
+           fall back on, and Remove all is the only way to clear disabled rows
+           the batch bar cannot select. -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onclick={() => {
+            editingModel = null
+            showAddCustomModelModal = true
+          }}
+          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 py-2 text-xs text-primary transition-colors hover:border-primary hover:bg-primary/5 sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-sm">add</span>
+          Add Model
+        </button>
+        <button
+          type="button"
+          onclick={() => handleImportCompatibleModels(false)}
+          disabled={!canImportCompatible || isImportingCompatibleModels}
+          title="Fetch this endpoint's /models into a preview panel; add models one by one from there"
+          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-sm {isImportingCompatibleModels ? 'animate-spin' : ''}">
+            {isImportingCompatibleModels ? 'progress_activity' : 'download'}
+          </span>
+          {isImportingCompatibleModels ? 'Fetching...' : 'Import from /models'}
+        </button>
+        <button
+          type="button"
+          onclick={() => handleImportCompatibleModels(true)}
+          disabled={!canImportCompatible || isImportingCompatibleModels}
+          title="Same fetch as Import, but the preview panel only lists the provider's free-tier ids"
+          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-sm">savings</span>
+          Import free only
+        </button>
+        <button
+          type="button"
+          onclick={handleTestAllCompatibleModels}
+          disabled={compatibleRows.length === 0 || compatibleTestAllRunning}
+          title="Test all sends a real completion per model and consumes account quota"
+          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-sm {compatibleTestAllRunning ? 'animate-spin' : ''}">
+            {compatibleTestAllRunning ? 'progress_activity' : 'science'}
+          </span>
+          {compatibleTestAllRunning ? `Testing ${compatibleTestSummary.total}/${compatibleRows.length}...` : 'Test all models'}
+        </button>
+        {#if canListLiveModels && providerConnections.some((c) => c.isActive !== 0)}
+          <button
+            type="button"
+            onclick={handleCheckLatestModels}
+            disabled={isCheckingLatest}
+            class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            title="Fetch the provider's live catalog and list models you have not added yet"
+          >
+            <span class="material-symbols-outlined text-sm">{isCheckingLatest ? 'progress_activity' : 'cached'}</span>
+            {isCheckingLatest ? 'Checking...' : 'Check Latest Models'}
+          </button>
+        {/if}
+        {#if providerConnections.some((c) => c.isActive !== 0)}
+          <button
+            type="button"
+            onclick={handleSyncModelDeprecations}
+            disabled={isSyncingModels}
+            class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            title="Re-read the provider's live catalog and clear the Deprecated badge from any model it still serves"
+          >
+            <span class="material-symbols-outlined text-sm {isSyncingModels ? 'animate-spin' : ''}">
+              {isSyncingModels ? 'progress_activity' : 'sync'}
+            </span>
+            {isSyncingModels ? 'Syncing...' : 'Sync Models'}
+          </button>
+        {/if}
+        <button
+          type="button"
+          onclick={handleRemoveAllCompatibleModels}
+          disabled={compatibleRows.length === 0 || isRemovingCompatibleModels || compatibleTestAllRunning}
+          title="Remove all deletes this node's imported models and the aliases pointing at them; models that ship with the build stay"
+          class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-sm {isRemovingCompatibleModels ? 'animate-spin' : ''}">
+            {isRemovingCompatibleModels ? 'progress_activity' : 'delete_sweep'}
+          </span>
+          {isRemovingCompatibleModels ? 'Removing...' : 'Remove all models'}
+        </button>
+      </div>
+      {#if latestModels.length > 0 || latestError}
+        <div class="w-full rounded-lg border border-border bg-surface-2 p-3">
+          <div class="flex items-start justify-between gap-2">
+            {#if latestModels.length > 0}
+              <p class="text-xs text-text-muted">{latestModels.length} new model(s) not yet added:</p>
+            {:else}
+              <p class="text-xs text-text-muted">{latestError}</p>
+            {/if}
+            <button
+              type="button"
+              onclick={() => { latestModels = []; latestError = null }}
+              class="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
+              title="Dismiss result"
+              aria-label="Dismiss latest models result"
+            >
+              <span class="material-symbols-outlined text-[14px]">close</span>
+            </button>
+          </div>
+          {#if latestModels.length > 0}
+            <div class="mt-2 flex flex-col gap-1.5">
+              {#each latestModels as m (m.id)}
+                <div class="flex items-center gap-2">
+                  <code class="min-w-0 flex-1 break-all rounded bg-sidebar px-1.5 py-1 font-mono text-xs sm:truncate">{m.id}</code>
+                  <button
+                    type="button"
+                    onclick={() => handleAddLatestModel(m.id, m.name)}
+                    class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-primary/40 px-2 py-1 text-xs text-primary hover:bg-primary/10"
+                  >
+                    <span class="material-symbols-outlined text-[13px]">add</span>
+                    Add
+                  </button>
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       {/if}
     </div>
@@ -5998,7 +5979,6 @@
 {/if}
 
 <!-- 5. Add Custom Model Modal -->
-{#if !isCompatibleNode}
 <AddCustomModelModal
   isOpen={showAddCustomModelModal}
   providerAlias={storageAlias}
@@ -6010,7 +5990,6 @@
   onSave={submitAddCustomModel}
   onBulkSaved={handleBulkModelsSaved}
 />
-{/if}
 
 <!-- 5a. Per-provider header overrides (upstream CustomConfigCard parity) -->
 <ProviderHeaderOverridesModal

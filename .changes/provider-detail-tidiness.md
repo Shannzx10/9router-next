@@ -126,6 +126,20 @@ changes:
   ignore rate limit). Bulk mode becomes one box with the format
   hint, a bordered mono textarea and a tinted result box. All
   fields move to the bordered background-surface style.
+- The compatible-node Models card is unified with the registered
+  branch: the inline Model ID field and its loose action row are
+  gone, replaced by the same footer row — Add Model (dashed,
+  opening the shared dialog, whose paste-a-list covers the old
+  field), Import from /models, Import free only, Test all,
+  Check Latest Models, Sync Models, Remove all — with the Check
+  Latest result box underneath. Both Check Latest and Sync read
+  the node's own /v1/models through an active connection via the
+  existing handlers; the Add Model dialog's `!isCompatibleNode`
+  render guard is dropped since its save path writes the same
+  custom-model store the node rows read. The row delete button
+  takes the registered rows' muted styling, and Check Latest's
+  known set now includes non-chat custom models so an imported
+  TTS/video row is not offered as new.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they
