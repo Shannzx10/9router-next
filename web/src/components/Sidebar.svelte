@@ -44,7 +44,7 @@
   // The white-label branding card in Settings writes these two; an empty value
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
-  const displayBrandName = $derived(brandName || '9router-go')
+  const displayBrandName = $derived(brandName || '9router-next')
   const displayBrandLogo = $derived(brandLogo || '/favicon.svg')
   const INSTALL_CMD = '9router-go update'
   let copied = $state(false)
@@ -202,7 +202,7 @@
     </div>
   {/if}
 
-  <!-- Brand header: 9router-go with official favicon.svg logo -->
+  <!-- Brand header: 9router-next with the favicon.svg logo -->
   <div class="{iconRail ? 'px-2 py-4' : 'px-6 py-4'} flex flex-col gap-2 shrink-0">
     <a
       href={TAB_ROUTES.endpoint}

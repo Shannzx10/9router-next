@@ -192,7 +192,7 @@
           </div>
           <div>
             <h2 class="text-base font-semibold text-text-main">
-              Update 9router-go{updateInfo?.latestVersion ? ` to v${updateInfo.latestVersion}` : ''}
+              Update 9router-next{updateInfo?.latestVersion ? ` to v${updateInfo.latestVersion}` : ''}
             </h2>
             <p class="text-xs text-text-muted">
               Current version: v{currentVersion || '1.9.1'}

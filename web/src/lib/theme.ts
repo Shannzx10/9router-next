@@ -35,7 +35,7 @@ export const THEME_FAMILIES: ThemeFamily[] = [
   {
     id: 'classic',
     name: 'Classic',
-    description: 'The original 9router-go look this fork started from — warm paper and charcoal.',
+    description: 'The original look this project started from — warm paper and charcoal.',
     swatches: ['#1a1a1a', '#303030', '#e56a4a'],
   },
   {

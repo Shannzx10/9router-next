@@ -158,7 +158,7 @@
       <div class="flex items-center justify-between pb-3 border-b border-border">
         <h2 class="text-base font-bold text-text-main flex items-center gap-2">
           <span class="material-symbols-outlined text-pink-500">volunteer_activism</span>
-          Support 9router-go
+          Support 9router-next
         </h2>
         <button
           type="button"
@@ -171,7 +171,7 @@
       </div>
 
       <p class="text-sm text-text-muted leading-relaxed">
-        9router-go is a fast, lightweight and open-source high-throughput AI gateway in Go. If 9router-go saves you time and tokens, consider supporting the project!
+        9router-next is a fast, lightweight and open-source high-throughput AI gateway in Go. If 9router-next saves you time and tokens, consider supporting the project!
       </p>
 
       <!-- Three destinations, stacked rather than tiled: a 2-column grid leaves
@@ -179,7 +179,7 @@
            reads as a list, which is what these are. -->
       <div class="flex flex-col gap-2.5">
         <a
-          href="https://github.com/luqman-v1/9router-go"
+          href="https://github.com/Shannzx10/9router-next"
           target="_blank"
           rel="noopener noreferrer"
           class="flex items-center gap-3 p-3.5 rounded-lg border border-border bg-surface-2 hover:border-brand-500/40 transition-colors group"
@@ -196,7 +196,7 @@
         </a>
 
         <a
-          href="https://github.com/luqman-v1/9router-go/releases"
+          href="https://github.com/Shannzx10/9router-next/releases"
           target="_blank"
           rel="noopener noreferrer"
           class="flex items-center gap-3 p-3.5 rounded-lg border border-border bg-surface-2 hover:border-pink-500/40 transition-colors group"
