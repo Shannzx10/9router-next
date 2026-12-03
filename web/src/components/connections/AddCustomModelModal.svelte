@@ -186,119 +186,142 @@
   }
 </script>
 
-<Modal {isOpen} {onClose} title={editing ? 'Edit Model' : 'Add Custom Model'}>
-  <div class="flex flex-col gap-4">
-    <div>
-      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-type">Model type</label>
-      <select
-        id="add-custom-model-type"
-        value={modelType}
-        disabled={!!editing || saving || bulkSaving || testStatus === 'testing'}
-        onchange={(e) => {
-          modelType = (e.target as HTMLSelectElement).value as CustomModelType
-          testStatus = null
-          testError = ''
-        }}
-        class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {#each MODEL_TYPE_OPTIONS as option (option.value)}
-          <option value={option.value}>{option.label}</option>
-        {/each}
-      </select>
-      <p class="text-xs text-text-muted mt-1">
-        Stored as the model's kind, which is what decides the endpoint a client is
-        forwarded to. Leave it on Chat / LLM unless the id would be misread.
-      </p>
-    </div>
-
-    <div>
-      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-id">Model ID</label>
-      <div class="flex gap-2">
-        <input
-          id="add-custom-model-id"
-          type="text"
-          value={modelId}
-          oninput={(e) => {
-            modelId = (e.target as HTMLInputElement).value
-            bulkResult = null
+<Modal {isOpen} {onClose} title={editing ? 'Edit Model' : 'Add Custom Model'} icon="smart_toy">
+  <div class="flex flex-col gap-3">
+    <!-- Identity: what the model is and the id it answers to, in one box. -->
+    <div class="flex flex-col gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
+      <div>
+        <label class="mb-1.5 block text-xs font-medium text-text-main" for="add-custom-model-type">Model type</label>
+        <select
+          id="add-custom-model-type"
+          value={modelType}
+          disabled={!!editing || saving || bulkSaving || testStatus === 'testing'}
+          onchange={(e) => {
+            modelType = (e.target as HTMLSelectElement).value as CustomModelType
             testStatus = null
             testError = ''
           }}
-          readonly={!!editing}
-          onkeydown={handleKeyDown}
-          placeholder="e.g. claude-opus-4-5 — paste a list to add several"
-          class="flex-1 px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
-        />
-        {#if !isPaste}
-          <Button
-            variant="secondary"
-            loading={testStatus === 'testing'}
-            onclick={handleTest}
-            disabled={!modelId.trim() || testStatus === 'testing'}
-          >
-            {#if testStatus !== 'testing'}
-              <span class="material-symbols-outlined text-[18px]">science</span>
-            {/if}
-            {testStatus === 'testing' ? 'Testing...' : 'Test'}
-          </Button>
+          class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {#each MODEL_TYPE_OPTIONS as option (option.value)}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+        <p class="mt-1 text-xs text-text-muted">
+          Stored as the model's kind, which is what decides the endpoint a client is
+          forwarded to. Leave it on Chat / LLM unless the id would be misread.
+        </p>
+      </div>
+
+      <div>
+        <label class="mb-1.5 block text-xs font-medium text-text-main" for="add-custom-model-id">Model ID</label>
+        <div class="flex gap-2">
+          <input
+            id="add-custom-model-id"
+            type="text"
+            value={modelId}
+            oninput={(e) => {
+              modelId = (e.target as HTMLInputElement).value
+              bulkResult = null
+              testStatus = null
+              testError = ''
+            }}
+            readonly={!!editing}
+            onkeydown={handleKeyDown}
+            placeholder="e.g. claude-opus-4-5 — paste a list to add several"
+            class="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+          />
+          {#if !isPaste}
+            <Button
+              variant="secondary"
+              loading={testStatus === 'testing'}
+              onclick={handleTest}
+              disabled={!modelId.trim() || testStatus === 'testing'}
+            >
+              {#if testStatus !== 'testing'}
+                <span class="material-symbols-outlined text-[18px]">science</span>
+              {/if}
+              {testStatus === 'testing' ? 'Testing...' : 'Test'}
+            </Button>
+          {/if}
+        </div>
+        {#if isPaste}
+          <p class="mt-1 text-xs text-text-muted">
+            {plan.ids.length} id{plan.ids.length === 1 ? '' : 's'} to add
+            {#if plan.duplicates.length > 0}· {plan.duplicates.length} repeated in the paste{/if}
+            {#if plan.invalid.length > 0}· {plan.invalid.length} rejected{/if}
+            — separated by spaces, commas or newlines, a
+            <code class="rounded bg-sidebar px-1 font-mono">{providerAlias}/</code> prefix is stripped, and the
+            capabilities and token limits below apply to every id.
+          </p>
+          {#if plan.ids.length > 0}
+            <div class="mt-2 flex flex-wrap gap-1">
+              {#each plan.ids as id (id)}
+                <code class="rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs">{id}</code>
+              {/each}
+            </div>
+          {/if}
+          {#if plan.invalid.length > 0}
+            <ul class="mt-1 space-y-0.5 text-xs text-red-500">
+              {#each plan.invalid as id (id)}
+                <li><code class="font-mono">{id}</code> — not a usable id (pipe, quotes or angle brackets)</li>
+              {/each}
+            </ul>
+          {/if}
+        {:else}
+          <p class="mt-1 text-xs text-text-muted">
+            Sent to provider as:
+            <code class="rounded bg-sidebar px-1 font-mono">{cleanId || 'model-id'}</code>
+          </p>
         {/if}
       </div>
-      {#if isPaste}
-        <p class="text-xs text-text-muted mt-1">
-          {plan.ids.length} id{plan.ids.length === 1 ? '' : 's'} to add
-          {#if plan.duplicates.length > 0}· {plan.duplicates.length} repeated in the paste{/if}
-          {#if plan.invalid.length > 0}· {plan.invalid.length} rejected{/if}
-          — separated by spaces, commas or newlines, a
-          <code class="font-mono bg-sidebar px-1 rounded">{providerAlias}/</code> prefix is stripped, and the
-          capabilities and token limits below apply to every id.
-        </p>
-        {#if plan.ids.length > 0}
-          <div class="mt-2 flex flex-wrap gap-1">
-            {#each plan.ids as id (id)}
-              <code class="font-mono text-xs bg-sidebar px-1.5 py-0.5 rounded">{id}</code>
-            {/each}
-          </div>
-        {/if}
-        {#if plan.invalid.length > 0}
-          <ul class="text-xs text-red-500 mt-1 space-y-0.5">
-            {#each plan.invalid as id (id)}
-              <li><code class="font-mono">{id}</code> — not a usable id (pipe, quotes or angle brackets)</li>
-            {/each}
-          </ul>
-        {/if}
-      {:else}
-        <p class="text-xs text-text-muted mt-1">
-          Sent to provider as:
-          <code class="font-mono bg-sidebar px-1 rounded">{cleanId || 'model-id'}</code>
-        </p>
-      {/if}
     </div>
 
     {#if bulkResult}
-      <div class="text-sm font-medium {bulkResult.skipped.length > 0 ? 'text-yellow-400' : 'text-green-400'}">
-        ✓ {summarizeBulkModels(plan, bulkResult.added.length)}
+      <div
+        class="rounded-lg border px-3 py-2 {bulkResult.skipped.length > 0
+          ? 'border-amber-500/30 bg-amber-500/10'
+          : 'border-green-500/30 bg-green-500/10'}"
+      >
+        <div
+          class="flex items-center gap-2 text-sm font-medium {bulkResult.skipped.length > 0
+            ? 'text-amber-600 dark:text-amber-400'
+            : 'text-green-600 dark:text-green-400'}"
+        >
+          <span class="material-symbols-outlined text-base">check_circle</span>
+          {summarizeBulkModels(plan, bulkResult.added.length)}
+        </div>
+        {#if bulkResult.skipped.length > 0}
+          <ul class="mt-1.5 space-y-0.5 text-xs text-text-muted">
+            {#each bulkResult.skipped as skip (skip.id)}
+              <li>
+                <code class="font-mono">{skip.id}</code>
+                — {skip.reason}
+              </li>
+            {/each}
+          </ul>
+        {/if}
       </div>
-      {#if bulkResult.skipped.length > 0}
-        <ul class="text-xs text-text-muted space-y-0.5">
-          {#each bulkResult.skipped as skip (skip.id)}
-            <li>
-              <code class="font-mono">{skip.id}</code>
-              — {skip.reason}
-            </li>
-          {/each}
-        </ul>
-      {/if}
     {/if}
     {#if bulkError}
-      <p class="text-xs text-red-600 dark:text-red-400" role="alert">{bulkError}</p>
+      <div class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+        <p class="text-xs text-red-600 dark:text-red-400" role="alert">{bulkError}</p>
+      </div>
     {/if}
 
     {#if modelType === 'llm'}
-      <div>
-        <label class="text-sm font-medium mb-1.5 block">Capabilities</label>
-        <div class="flex flex-wrap gap-4">
+      <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[16px] text-text-muted">bolt</span>
+          <span class="text-xs font-semibold text-text-main">Capabilities</span>
+        </div>
+        <div class="divide-y divide-border-subtle">
           {#each Object.entries(CAPACITY_META) as [key, meta]}
-            <div class="flex items-center gap-2">
+            <div class="flex items-center justify-between gap-3 py-2">
+              <div class="leading-tight">
+                <div class="text-sm">{meta.label}</div>
+                <div class="text-xs text-text-muted">{meta.desc}</div>
+              </div>
               <Toggle
                 checked={caps[key as keyof ModelCaps]}
                 onchange={(v: boolean) => {
@@ -307,20 +330,20 @@
                 label={meta.label}
                 size="sm"
               />
-              <div class="leading-tight">
-                <div class="text-sm">{meta.label}</div>
-                <div class="text-xs text-text-muted">{meta.desc}</div>
-              </div>
             </div>
           {/each}
         </div>
       </div>
 
-      <div>
-        <label class="text-sm font-medium mb-1.5 block">Token limits (optional)</label>
-        <div class="grid gap-3 sm:grid-cols-2">
+      <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[16px] text-text-muted">data_usage</span>
+          <span class="text-xs font-semibold text-text-main">Token limits</span>
+          <span class="text-[11px] text-text-subtle">optional</span>
+        </div>
+        <div class="mt-2.5 grid gap-3 sm:grid-cols-2">
           <div>
-            <label class="text-xs text-text-muted mb-1 block" for="add-custom-model-ctx">Context window</label>
+            <label class="mb-1 block text-xs text-text-muted" for="add-custom-model-ctx">Context window</label>
             <input
               id="add-custom-model-ctx"
               type="text"
@@ -330,11 +353,11 @@
               oninput={(e) => {
                 limits = { ...limits, contextWindow: parseLimit((e.target as HTMLInputElement).value) }
               }}
-              class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+              class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
             />
           </div>
           <div>
-            <label class="text-xs text-text-muted mb-1 block" for="add-custom-model-out">Max output</label>
+            <label class="mb-1 block text-xs text-text-muted" for="add-custom-model-out">Max output</label>
             <input
               id="add-custom-model-out"
               type="text"
@@ -346,16 +369,16 @@
               }}
               aria-describedby={limitsError ? 'add-custom-model-limits-error' : undefined}
               aria-invalid={limitsError ? 'true' : undefined}
-              class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+              class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
             />
           </div>
         </div>
-        <p class="text-xs text-text-muted mt-1">
-          Published to <code class="font-mono bg-sidebar px-1 rounded">/v1/models</code> instead of a guessed
+        <p class="mt-2 text-xs text-text-muted">
+          Published to <code class="rounded bg-sidebar px-1 font-mono">/v1/models</code> instead of a guessed
           value. Leave blank to keep the default.
         </p>
         {#if limitsError}
-          <p id="add-custom-model-limits-error" class="text-xs text-red-600 dark:text-red-400 mt-1" role="alert">
+          <p id="add-custom-model-limits-error" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
             {limitsError}
           </p>
         {/if}
@@ -367,36 +390,35 @@
     {/if}
 
     {#if testStatus === 'ok'}
-      <div class="flex items-center gap-2 text-sm text-green-600">
+      <div class="flex items-center gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2 text-sm text-green-600 dark:text-green-400">
         <span class="material-symbols-outlined text-base">check_circle</span>
         Model is reachable
       </div>
     {/if}
     {#if testStatus === 'error'}
-      <div class="flex items-start gap-2 text-sm text-red-500">
-        <span class="material-symbols-outlined text-base shrink-0">cancel</span>
+      <div class="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+        <span class="material-symbols-outlined shrink-0 text-base">cancel</span>
         <span>{testError || 'Model not reachable'}</span>
       </div>
     {/if}
-
-    <div class="flex gap-2 pt-1">
-      <Button onclick={onClose} variant="ghost" fullWidth size="sm">Cancel</Button>
-      <Button
-        onclick={handleSubmit}
-        fullWidth
-        size="sm"
-        disabled={plan.ids.length === 0 || saving || bulkSaving || !!limitsError || !!extraBody.error}
-      >
-        {#if saving || bulkSaving}
-          {editing ? 'Saving...' : 'Adding...'}
-        {:else if editing}
-          Save
-        {:else if isPaste}
-          Add {plan.ids.length} Model{plan.ids.length === 1 ? '' : 's'}
-        {:else}
-          Add Model
-        {/if}
-      </Button>
-    </div>
   </div>
+
+  {#snippet footer()}
+    <Button onclick={onClose} variant="ghost" size="sm">Cancel</Button>
+    <Button
+      onclick={handleSubmit}
+      size="sm"
+      disabled={plan.ids.length === 0 || saving || bulkSaving || !!limitsError || !!extraBody.error}
+    >
+      {#if saving || bulkSaving}
+        {editing ? 'Saving...' : 'Adding...'}
+      {:else if editing}
+        Save
+      {:else if isPaste}
+        Add {plan.ids.length} Model{plan.ids.length === 1 ? '' : 's'}
+      {:else}
+        Add Model
+      {/if}
+    </Button>
+  {/snippet}
 </Modal>

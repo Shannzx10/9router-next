@@ -83,6 +83,18 @@ changes:
   up-to-date / error message) gets a dismiss (×) at its top right
   that clears both the list and the message — same treatment as
   the connection sweep summary.
+- The Thinking picker leaves the title cluster: on both Models
+  headers it now sits at the far right of the header row
+  (ml-auto), aligned with the card edge instead of crowding the
+  title and count pill.
+- Add Custom Model modal redesigned (markup only, every handler
+  and state field untouched): the form is sectioned into bordered
+  boxes in the Filters-panel language — identity (type + id +
+  Test), Capabilities as divided toggle rows with the switch on
+  the right, Token limits with its own header — bulk results,
+  bulk errors and probe verdicts render as tinted status boxes
+  instead of bare coloured text, the header gains the smart_toy
+  icon, and Cancel / Add move into the Modal shell's footer bar.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

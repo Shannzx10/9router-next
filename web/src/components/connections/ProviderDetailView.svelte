@@ -4752,24 +4752,24 @@
             <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
               {compatibleRows.length}
             </span>
-            {#if providerThinkingLevels}
-              <select
-                aria-label="Provider thinking mode"
-                title="Sets per-provider thinking override for requests routed to this provider"
-                value={thinkingLevel}
-                onchange={handleThinkingChange}
-                class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-              >
-                {#each providerThinkingLevels as opt (opt)}
-                  <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
-                {/each}
-              </select>
-            {/if}
           </div>
           <p class="text-[11px] text-text-subtle">
             Add {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
           </p>
         </div>
+        {#if providerThinkingLevels}
+          <select
+            aria-label="Provider thinking mode"
+            title="Sets per-provider thinking override for requests routed to this provider"
+            value={thinkingLevel}
+            onchange={handleThinkingChange}
+            class="ml-auto shrink-0 cursor-pointer rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          >
+            {#each providerThinkingLevels as opt (opt)}
+              <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
+            {/each}
+          </select>
+        {/if}
       </div>
       <!-- Row 1: the field and its own button. Row 2: the bulk actions, which
            are a different kind of thing — they act on the whole list, not on
@@ -5040,22 +5040,22 @@
               {modelDeprecationCount} deprecated
             </span>
           {/if}
-          {#if providerThinkingLevels}
-          <select
-            aria-label="Provider thinking mode"
-            title="Sets per-provider thinking override (and appends (level) suffix to copied model names when supported)"
-            value={thinkingLevel}
-            onchange={handleThinkingChange}
-            class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-          >
-            {#each providerThinkingLevels as opt (opt)}
-              <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
-            {/each}
-          </select>
-          {/if}
         </div>
         <p class="text-[11px] text-text-subtle">All models this provider can serve.</p>
       </div>
+      {#if providerThinkingLevels}
+        <select
+          aria-label="Provider thinking mode"
+          title="Sets per-provider thinking override (and appends (level) suffix to copied model names when supported)"
+          value={thinkingLevel}
+          onchange={handleThinkingChange}
+          class="ml-auto shrink-0 cursor-pointer rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        >
+          {#each providerThinkingLevels as opt (opt)}
+            <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
+          {/each}
+        </select>
+      {/if}
     </div>
 
     {#if activeModelTestError}
