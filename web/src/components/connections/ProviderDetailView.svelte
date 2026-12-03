@@ -4196,15 +4196,6 @@
           <div class="my-1 border-t border-border-subtle" role="separator"></div>
           <MenuItem label="Apply Proxy" icon="lan" onSelect={() => (showApplyProxyModal = true)} />
         {/if}
-        {#if selectedConnIds.length > 0}
-          <div class="my-1 border-t border-border-subtle" role="separator"></div>
-          <MenuItem
-            label={`Delete Selected (${selectedConnIds.length})`}
-            icon="delete"
-            danger
-            onSelect={handleDeleteSelected}
-          />
-        {/if}
       </Menu>
     </div>
 
@@ -4240,6 +4231,17 @@
               Running: {formatEmailLabel(providerConnections.find((conn) => conn.id === oneByOneCurrentId)?.name || oneByOneCurrentId, $emailPrivacy)}
             </span>
           {/if}
+          {#if !isTestingOneByOne}
+            <button
+              type="button"
+              onclick={() => (oneByOneSummary = null)}
+              class="ml-auto inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+              title="Dismiss result"
+              aria-label="Dismiss test result"
+            >
+              <span class="material-symbols-outlined text-[14px]">close</span>
+            </button>
+          {/if}
         </div>
       </div>
     {/if}
@@ -4248,7 +4250,7 @@
          these rows are API keys, and the mask control still lives in Quota
          Tracker for the OAuth accounts that do carry emails.) -->
     {#if providerConnections.length > 0}
-      <div class="mb-3 flex items-center gap-2 border-b border-black/[0.03] pb-2 dark:border-white/[0.03]">
+      <div class="mb-3 flex items-center justify-between gap-2 border-b border-black/[0.03] pb-2 dark:border-white/[0.03]">
         <label class="flex cursor-pointer items-center gap-1.5 text-xs text-text-muted hover:text-primary">
           <input
             type="checkbox"
@@ -4258,6 +4260,17 @@
           />
           Select All
         </label>
+
+        {#if selectedConnIds.length > 0}
+          <button
+            type="button"
+            onclick={handleDeleteSelected}
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-600 transition-colors hover:bg-red-500/20 dark:text-red-400"
+          >
+            <span class="material-symbols-outlined text-[15px]">delete</span>
+            Delete Selected ({selectedConnIds.length})
+          </button>
+        {/if}
       </div>
     {/if}
 
