@@ -46,6 +46,11 @@ type ModelCapsOverride struct {
 	Search      *bool `json:"search,omitempty"`
 	Tools       *bool `json:"tools,omitempty"`
 	Reasoning   *bool `json:"reasoning,omitempty"`
+	// Jailbreak joined the pin store so the Edit Model dialog can offer the
+	// same Auto/Manual choice for it as for vision and reasoning: the custom
+	// row's own caps map is additive-only (it can force a capability ON but
+	// never OFF), so a manual OFF for any of the three needs a pin.
+	Jailbreak *bool `json:"jailbreak,omitempty"`
 	// Limits are positive integers; 0 is never stored because "no opinion" and
 	// "zero tokens" would be indistinguishable to a client.
 	ContextWindow *int `json:"contextWindow,omitempty"`
@@ -57,7 +62,7 @@ type ModelCapsOverride struct {
 func (o ModelCapsOverride) Empty() bool {
 	return o.Vision == nil && o.PDF == nil && o.AudioInput == nil && o.VideoInput == nil &&
 		o.ImageOutput == nil && o.AudioOutput == nil && o.Search == nil && o.Tools == nil &&
-		o.Reasoning == nil && o.ContextWindow == nil && o.MaxOutput == nil
+		o.Reasoning == nil && o.Jailbreak == nil && o.ContextWindow == nil && o.MaxOutput == nil
 }
 
 // decodeJSONObject decodes one JSON object. An array, a scalar or malformed
@@ -106,6 +111,7 @@ func NormalizeModelCapsOverride(raw map[string]any) (ModelCapsOverride, error) {
 	setBool(&out.Search, "search")
 	setBool(&out.Tools, "tools")
 	setBool(&out.Reasoning, "reasoning")
+	setBool(&out.Jailbreak, "jailbreak")
 	setNum := func(dst **int, key string) {
 		if n, ok := capsOverrideNumber(raw[key]); ok {
 			*dst = &n
@@ -345,6 +351,7 @@ func (o *ModelCapsOverride) applyToCapabilities(c *Capabilities) {
 	set(&c.Search, o.Search)
 	set(&c.Tools, o.Tools)
 	set(&c.Reasoning, o.Reasoning)
+	set(&c.Jailbreak, o.Jailbreak)
 	if o.ContextWindow != nil {
 		c.ContextWindow = *o.ContextWindow
 	}
@@ -375,6 +382,7 @@ func (o *ModelCapsOverride) applyToDetail(d *CapabilitiesDetail) {
 	set(&d.Search, o.Search)
 	set(&d.Tools, o.Tools)
 	set(&d.Reasoning, o.Reasoning)
+	set(&d.Jailbreak, o.Jailbreak)
 	if o.ContextWindow != nil {
 		d.ContextWindow = *o.ContextWindow
 	}
@@ -405,6 +413,7 @@ func CapsOverrideFields() []CapsOverrideField {
 		{"search", "Web search", "Built-in web search / grounding", "boolean"},
 		{"tools", "Tool calling", "Function / tool calling", "boolean"},
 		{"reasoning", "Reasoning", "Thinking / reasoning", "boolean"},
+		{"jailbreak", "Jailbreak", "Uncensored / unrestricted", "boolean"},
 		{"contextWindow", "Context window", "Max input tokens", "number"},
 		{"maxOutput", "Max output", "Max output tokens", "number"},
 	}

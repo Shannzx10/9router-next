@@ -84,7 +84,13 @@ describe('explicit custom model type', () => {
     expect(PROVIDER_SRC).toContain('const kind = modelType ?? inferModelKind(modelId)')
     expect(PROVIDER_SRC).toContain('customModelKeyFor(storageAlias, modelId, kind)')
     expect(PROVIDER_SRC).toContain('type: kind,')
-    expect(PROVIDER_SRC).toContain("...(kind !== 'llm' ? {} : caps ? { caps } : {}),")
+    // The three capability fields are no longer written into the row's
+    // caps map on a single save: the dialog reports Auto/On/Off modes
+    // and the caller stores On/Off as capability pins (the row map is
+    // additive-only, so a stored "off" there could never override
+    // detection). The spread that used to carry them into the new row
+    // is gone on purpose; the pin save is the contract now.
+    expect(PROVIDER_SRC).toContain('await saveCapabilityPins(modelId, capModes)')
   })
 
   it('keeps the key third segment and the stored type in agreement', () => {

@@ -92,7 +92,7 @@
   import { buildImportPreviewActiveIds, type ImportPreviewModel } from './modelImportPreview'
   import AddConnectionModal from './AddConnectionModal.svelte'
   import { buildEditedRow, pruneDisabledAfterDelete } from '../../lib/customModelEdit'
-  import AddCustomModelModal from './AddCustomModelModal.svelte'
+  import AddCustomModelModal, { type ModelCaps as ModelCapModes } from './AddCustomModelModal.svelte'
   import { nodeLimitsDraftOf, nodeLimitsSummary, nodeLimitsUsageSummary } from '../../lib/node-limits'
   import type { ProviderNodeLimitsPatch } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
@@ -2977,9 +2977,31 @@
   }
 
   // Custom Model & Node handlers
+  /**
+   * The Edit/Add Model dialog's three capability fields are conditions,
+   * not flags: Auto follows detection and stores nothing, On/Off are the
+   * operator's manual word. Manual lives in the capability pin store —
+   * the same one the Model capabilities editor writes — merged over the
+   * pins already stored so the fields this dialog does not show (PDF,
+   * audio, the token limits) survive. The custom row's own caps map is
+   * additive-only, so a "manual off" written there could never turn a
+   * detected capability off; the row keeps no keys for these three
+   * fields anymore (see the edit branch below).
+   */
+  async function saveCapabilityPins(modelId: string, modes: ModelCapModes) {
+    const current = await api.getModelCapsOverride(providerId, modelId).catch(() => null)
+    const merged: Record<string, boolean | number> = { ...(current?.capsOverride ?? {}) }
+    for (const key of ['vision', 'reasoning', 'jailbreak'] as const) {
+      if (modes[key] === 'on') merged[key] = true
+      else if (modes[key] === 'off') merged[key] = false
+      else delete merged[key]
+    }
+    await api.saveModelCapsOverride(providerId, modelId, merged)
+  }
+
   async function submitAddCustomModel(
     modelId: string,
-    caps?: { vision?: boolean; reasoning?: boolean; jailbreak?: boolean },
+    capModes?: ModelCapModes,
     limits?: { contextWindow?: number; maxOutput?: number },
     modelType?: CustomModelType,
     extraBody?: Record<string, unknown>,
@@ -2990,10 +3012,18 @@
     try {
       if (editingModel) {
         const stored = editingModel
+        // The three capability fields are pins now (saveCapabilityPins):
+        // strip them from the row so a stale row flag cannot force a
+        // capability on behind the pin store's back. Every other caps
+        // key the row carried is preserved untouched.
+        const rowCaps: Record<string, boolean> = { ...(stored.caps ?? {}) }
+        delete rowCaps.vision
+        delete rowCaps.reasoning
+        delete rowCaps.jailbreak
         await api.saveCustomModel(
           customModelKeyFor(storageAlias, stored.id, stored.type),
           buildEditedRow(stored, {
-            caps: { vision: false, reasoning: false, jailbreak: false, ...caps },
+            caps: rowCaps,
             contextWindow: limits?.contextWindow ?? 0,
             maxOutput: limits?.maxOutput ?? 0,
             extraBody,
@@ -3003,11 +3033,13 @@
         id: modelId,
         providerAlias: storageAlias,
         type: kind,
-        ...(kind !== 'llm' ? {} : caps ? { caps } : {}),
         ...(limits?.contextWindow ? { contextWindow: limits.contextWindow } : {}),
         ...(limits?.maxOutput ? { maxOutput: limits.maxOutput } : {}),
         ...(extraBody ? { extraBody } : {}),
       })
+      if (kind === 'llm' && capModes) {
+        await saveCapabilityPins(modelId, capModes)
+      }
       showAddCustomModelModal = false
       editingModel = null
       const modelsData = await fetchProviderModelsData(providerId, storageAlias)

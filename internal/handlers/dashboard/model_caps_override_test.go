@@ -52,8 +52,11 @@ func TestModelCapsOverrideRoundTrip(t *testing.T) {
 	if len(initial.CapsOverride) != 0 {
 		t.Errorf("fresh install reported overrides: %#v", initial.CapsOverride)
 	}
-	if len(initial.Fields) != 11 {
-		t.Errorf("fields = %d, want the 11 editable capability fields", len(initial.Fields))
+	// 12 since jailbreak joined the pin store: the Edit Model dialog
+	// offers Auto/Manual for it like vision and reasoning, and a manual
+	// off needs a pin because the row caps map is additive-only.
+	if len(initial.Fields) != 12 {
+		t.Errorf("fields = %d, want the 12 editable capability fields", len(initial.Fields))
 	}
 
 	putBody := `{"capsOverride":{"vision":true,"contextWindow":200000}}`

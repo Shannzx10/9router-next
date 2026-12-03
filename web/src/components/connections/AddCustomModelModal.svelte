@@ -2,7 +2,6 @@
   // Port of upstream AddCustomModelModal.js (dashboard/providers/[id]).
   import Button from '../../lib/ui/Button.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
-  import Toggle from '../../lib/ui/Toggle.svelte'
   import { api, type CustomModelBatchEntry } from '../../api/client'
   import { parseModelIds, summarizeBulkModels } from '../../lib/bulk-models'
   import { parseExtraBodyInput } from '../../lib/extraBody'
@@ -11,10 +10,20 @@
   import type { CustomModelData } from './types'
   import { MODEL_TYPE_OPTIONS, type CustomModelType } from './modelTypeOptions'
 
+  /**
+   * One capability's condition. 'auto' follows backend detection and
+   * stores nothing; 'on'/'off' are the operator's manual word, stored as
+   * a capability pin (the same store the Model capabilities editor
+   * writes), because the custom row's own caps map is additive-only —
+   * a saved false there could never turn a detected capability off, so
+   * a plain toggle lied about what "off" meant.
+   */
+  export type CapMode = 'auto' | 'on' | 'off'
+
   export interface ModelCaps {
-    vision: boolean
-    reasoning: boolean
-    jailbreak: boolean
+    vision: CapMode
+    reasoning: CapMode
+    jailbreak: CapMode
   }
 
   /** The operator's own declaration of what the endpoint takes. 0 = unknown. */
@@ -50,7 +59,7 @@
     jailbreak: { label: 'Jailbreak', desc: 'Uncensored / unrestricted — accepts prompts a filtered model refuses' },
   }
 
-  const defaultCaps = (): ModelCaps => ({ vision: false, reasoning: false, jailbreak: false })
+  const defaultCaps = (): ModelCaps => ({ vision: 'auto', reasoning: 'auto', jailbreak: 'auto' })
   const defaultLimits = (): ModelLimits => ({ contextWindow: 0, maxOutput: 0 })
 
   let modelId = $state('')
@@ -101,11 +110,54 @@
   let showExtraBody = $derived(providerAlias === 'openrouter' && modelType === 'llm' && !isPaste)
   let extraBody = $derived(showExtraBody ? parseExtraBodyInput(extraBodyText) : { value: undefined, error: '' })
 
+  // What detection currently resolves for the model being edited, and
+  // whether the operator has touched the capability selects yet — the
+  // override fetch below lands asynchronously and must not stomp a
+  // choice made while it was in flight.
+  let detectedCaps = $state<{ vision: boolean; reasoning: boolean; jailbreak: boolean } | null>(null)
+  let capsTouched = $state(false)
+
   // Reset state when modal opens (upstream parity).
   $effect(() => {
     if (isOpen) {
       modelId = editing?.id ?? ''
-      caps = { ...defaultCaps(), ...editing?.caps }
+      // A stored row flag that is on reads as Manual On (it was forcing
+      // the capability on); anything else is Auto, because a stored
+      // false never decided anything — detection did.
+      caps = {
+        vision: editing?.caps?.vision === true ? 'on' : 'auto',
+        reasoning: editing?.caps?.reasoning === true ? 'on' : 'auto',
+        jailbreak: editing?.caps?.jailbreak === true ? 'on' : 'auto',
+      }
+      detectedCaps = null
+      capsTouched = false
+      if (editing) {
+        // The pins and the detected values live behind the caps
+        // override endpoint, the same one the Model capabilities
+        // editor reads. A pin outranks the row flag, so it wins the
+        // initial mode when one exists.
+        const target = editing.id
+        api
+          .getModelCapsOverride(providerAlias, target)
+          .then((data) => {
+            if (!isOpen || editing?.id !== target) return
+            const det = data.detected ?? {}
+            detectedCaps = {
+              vision: det.vision === true,
+              reasoning: det.reasoning === true,
+              jailbreak: det.jailbreak === true,
+            }
+            if (!capsTouched) {
+              const pins = data.capsOverride ?? {}
+              const next = { ...caps }
+              for (const key of ['vision', 'reasoning', 'jailbreak'] as const) {
+                if (typeof pins[key] === 'boolean') next[key] = pins[key] ? 'on' : 'off'
+              }
+              caps = next
+            }
+          })
+          .catch(() => {})
+      }
       limits = { contextWindow: editing?.contextWindow ?? 0, maxOutput: editing?.maxOutput ?? 0 }
       modelType = (editing?.type as CustomModelType | undefined) ?? 'llm'
       testStatus = null
@@ -152,12 +204,22 @@
         // below are what landed instead of what was asked for. One entry per id, each
         // carrying the same capabilities: the form applies them to the whole paste
         // (D10), and the endpoint stays general for a caller that does not.
+        // The batch endpoint takes plain flags: Manual On forces the
+        // capability on for every pasted row; Auto and Manual Off both
+        // store false, which the additive row caps read as "no force"
+        // — the same outcome a paste has today. Pins are per-model and
+        // belong to the single-save path only.
+        const bulkCaps = {
+          vision: caps.vision === 'on',
+          reasoning: caps.reasoning === 'on',
+          jailbreak: caps.jailbreak === 'on',
+        }
         bulkResult = await api.saveCustomModelsBulk({
           providerAlias,
           type: modelType,
           models: plan.ids.map(
             (id): CustomModelBatchEntry =>
-              modelType === 'llm' ? { id, type: modelType, ...caps, ...limits } : { id, type: modelType },
+              modelType === 'llm' ? { id, type: modelType, ...bulkCaps, ...limits } : { id, type: modelType },
           ),
         })
         onBulkSaved?.()
@@ -315,21 +377,34 @@
           <span class="material-symbols-outlined text-[16px] text-text-muted">bolt</span>
           <span class="text-xs font-semibold text-text-main">Capabilities</span>
         </div>
+        <p class="mt-1 text-xs text-text-muted">
+          Auto follows detection. On or Off is your manual word and overrides it.
+        </p>
         <div class="divide-y divide-border-subtle">
           {#each Object.entries(CAPACITY_META) as [key, meta]}
             <div class="flex items-center justify-between gap-3 py-2">
               <div class="leading-tight">
                 <div class="text-sm">{meta.label}</div>
                 <div class="text-xs text-text-muted">{meta.desc}</div>
+                {#if detectedCaps}
+                  <div class="text-xs text-text-muted">
+                    Auto: {detectedCaps[key as keyof ModelCaps] ? 'on' : 'off'}
+                  </div>
+                {/if}
               </div>
-              <Toggle
-                checked={caps[key as keyof ModelCaps]}
-                onchange={(v: boolean) => {
-                  caps = { ...caps, [key]: v }
+              <select
+                aria-label={`${meta.label} mode`}
+                value={caps[key as keyof ModelCaps]}
+                onchange={(e) => {
+                  capsTouched = true
+                  caps = { ...caps, [key]: (e.target as HTMLSelectElement).value as CapMode }
                 }}
-                label={meta.label}
-                size="sm"
-              />
+                class="cursor-pointer rounded-lg border border-border bg-background px-2 py-1 text-xs text-text-main outline-none focus:border-primary"
+              >
+                <option value="auto">Auto</option>
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </select>
             </div>
           {/each}
         </div>

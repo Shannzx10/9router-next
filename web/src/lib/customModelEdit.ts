@@ -5,7 +5,10 @@ export interface StoredCustomModel {
 }
 
 export interface EditFormValues {
-  caps: { vision: boolean; reasoning: boolean; jailbreak: boolean }
+  /** The row's caps map after the edit. The dialog's three capability
+   * fields are capability pins now, so the caller passes the stored map
+   * with those keys stripped (and any other keys preserved). */
+  caps: Record<string, boolean>
   contextWindow: number
   maxOutput: number
   /** undefined = textarea blank, which clears a stored extraBody. */
@@ -33,7 +36,10 @@ export function extraBodyToText(v: unknown): string {
 export function buildEditedRow(stored: StoredCustomModel, form: EditFormValues): Record<string, unknown> {
   const row: Record<string, unknown> = { ...stored }
   const isLlm = (stored.type || 'llm') === 'llm'
-  if (isLlm) row.caps = { ...form.caps }
+  if (isLlm) {
+    if (Object.keys(form.caps).length > 0) row.caps = { ...form.caps }
+    else delete row.caps
+  }
   if (form.contextWindow > 0) row.contextWindow = form.contextWindow
   else delete row.contextWindow
   if (form.maxOutput > 0) row.maxOutput = form.maxOutput
