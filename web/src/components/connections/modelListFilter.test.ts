@@ -320,6 +320,11 @@ describe("selectionState", () => {
   test("selection outside the visible rows does not count", () => {
     deepStrictEqual(selectionState(new Set(["a", "zzz"]), rows), { selected: 1, total: 3, allSelected: false, indeterminate: true });
   });
+
+  test("disabled rows are not selectable and do not count", () => {
+    const mixed = [row({ id: "a" }), row({ id: "b", disabled: true }), row({ id: "c" })];
+    deepStrictEqual(selectionState(new Set(["a", "b", "c"]), mixed), { selected: 2, total: 2, allSelected: true, indeterminate: false });
+  });
 });
 
 describe("toggleSelectAll", () => {
@@ -340,6 +345,13 @@ describe("toggleSelectAll", () => {
     const next = toggleSelectAll(new Set(["a", "b", "kept"]), rows, false);
     deepStrictEqual([...next], ["kept"]);
   });
+
+  test("select all skips disabled rows", () => {
+    const mixed = [row({ id: "a" }), row({ id: "b", disabled: true })];
+    const next = toggleSelectAll(new Set(), mixed, true);
+    ok(next.has("a"));
+    ok(!next.has("b"));
+  });
 });
 
 describe("selectedVisibleIds", () => {
@@ -351,5 +363,10 @@ describe("selectedVisibleIds", () => {
 
   test("drops ids not in the visible list", () => {
     deepStrictEqual(selectedVisibleIds(new Set(["a", "gone"]), rows), ["a"]);
+  });
+
+  test("drops disabled rows even when their id is in the set", () => {
+    const mixed = [row({ id: "a" }), row({ id: "b", disabled: true })];
+    deepStrictEqual(selectedVisibleIds(new Set(["a", "b"]), mixed), ["a"]);
   });
 });

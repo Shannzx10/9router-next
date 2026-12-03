@@ -57,6 +57,15 @@ changes:
   check when on, and that dropdown — icon dropped — moves to the
   far right of the Filters header row. ModelFilterChips is renamed
   ModelFilterSelect for what it now is.
+- Model selection only covers active models: selectionState,
+  toggleSelectAll and selectedVisibleIds in modelListFilter.ts now
+  skip disabled rows (with tests), so Select all on a provider
+  with 5 of 10 models disabled selects 5, and the batch bar counts
+  match. Compatible rows render a disabled model's checkbox
+  disabled. With only active models selectable, the batch bar's
+  Enable selected is pointless and its Clear is redundant with
+  unchecking Select all — both buttons, their props, and the two
+  orphaned handlers are removed.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they

@@ -266,8 +266,12 @@ export interface SelectionState {
 }
 
 export function selectionState(selectedIds: ReadonlySet<string>, visibleRows: ModelRowView[]): SelectionState {
-  const selected = visibleRows.filter((r) => selectedIds.has(r.id)).length
-  const total = visibleRows.length
+  // Disabled rows are not selectable: both counts cover only the rows an
+  // operator can actually act on, so a switched-off model never inflates
+  // the total or counts toward the selection.
+  const selectable = visibleRows.filter((r) => !r.disabled)
+  const selected = selectable.filter((r) => selectedIds.has(r.id)).length
+  const total = selectable.length
   return {
     selected,
     total,
@@ -289,6 +293,7 @@ export function toggleSelectAll(
 ): Set<string> {
   const next = new Set(selectedIds)
   for (const row of visibleRows) {
+    if (row.disabled) continue
     if (selectAll) next.add(row.id)
     else next.delete(row.id)
   }
@@ -297,5 +302,5 @@ export function toggleSelectAll(
 
 /** Ids of the selected rows that are still visible — what a batch acts on. */
 export function selectedVisibleIds(selectedIds: ReadonlySet<string>, visibleRows: ModelRowView[]): string[] {
-  return visibleRows.filter((r) => selectedIds.has(r.id)).map((r) => r.id)
+  return visibleRows.filter((r) => !r.disabled && selectedIds.has(r.id)).map((r) => r.id)
 }

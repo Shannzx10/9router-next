@@ -3539,10 +3539,6 @@
     selectedModelIds = next
   }
 
-  function handleToolbarClearSelection() {
-    selectedModelIds = new Set()
-  }
-
   // Compatible nodes probe at concurrency 2 (each probe is a real
   // completion that spends account quota), so the batch reuses that
   // ceiling rather than the registry sweep's 6.
@@ -3585,23 +3581,6 @@
       await api.saveDisabledModels(storageAlias, updated)
     } catch (err) {
       console.error('Failed to disable selected models:', err)
-      if (pid === providerId) {
-        const modelsData = await fetchProviderModelsData(providerId, storageAlias)
-        disabledModelIds = modelsData.disabledModelIds
-      }
-    }
-  }
-
-  async function handleEnableSelectedModels() {
-    const pid = providerId
-    const ids = new Set(selectedVisibleIds(selectedModelIds, filteredRows))
-    if (ids.size === 0) return
-    const updated = disabledModelIds.filter((id) => !ids.has(id))
-    disabledModelIds = updated
-    try {
-      await api.saveDisabledModels(storageAlias, updated)
-    } catch (err) {
-      console.error('Failed to enable selected models:', err)
       if (pid === providerId) {
         const modelsData = await fetchProviderModelsData(providerId, storageAlias)
         disabledModelIds = modelsData.disabledModelIds
@@ -4970,9 +4949,7 @@
           onToggleAll={handleToolbarToggleAll}
           onTest={handleTestSelectedCompatibleModels}
           onDisable={handleDisableSelectedModels}
-          onEnable={handleEnableSelectedModels}
           onDelete={handleDeleteSelectedModels}
-          onClear={handleToolbarClearSelection}
         />
       </div>
       {#if filteredRows.length === 0 && compatibleRows.length > 0}
@@ -4991,7 +4968,8 @@
                 type="checkbox"
                 checked={selectedModelIds.has(row.id)}
                 onchange={() => toggleModelSelected(row.id)}
-                class="mt-1.5 size-3.5 shrink-0 accent-brand-500 cursor-pointer"
+                disabled={row.disabled}
+                class="mt-1.5 size-3.5 shrink-0 accent-brand-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Select {row.id}"
               />
               <span
@@ -5242,9 +5220,7 @@
         onToggleAll={handleToolbarToggleAll}
         onTest={handleTestSelectedModels}
         onDisable={handleDisableSelectedModels}
-        onEnable={handleEnableSelectedModels}
         onDelete={handleDeleteSelectedModels}
-        onClear={handleToolbarClearSelection}
       />
     </div>
     {#if gridModels.length === 0 && allAvailableModels.length > 0}

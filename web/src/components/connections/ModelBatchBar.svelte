@@ -11,9 +11,7 @@
     onToggleAll: () => void
     onTest: () => void
     onDisable: () => void
-    onEnable: () => void
     onDelete: () => void
-    onClear: () => void
   }
 
   let {
@@ -24,9 +22,7 @@
     onToggleAll,
     onTest,
     onDisable,
-    onEnable,
     onDelete,
-    onClear,
   }: Props = $props()
 
   let active = $derived(selection.selected > 0)
@@ -71,10 +67,6 @@
         <span class="material-symbols-outlined text-[14px]">block</span>
         Disable selected
       </button>
-      <button type="button" class={actionClass()} onclick={onEnable} disabled={busy} title="Show the selected models again">
-        <span class="material-symbols-outlined text-[14px]">visibility</span>
-        Enable selected
-      </button>
     {/if}
 
     {#if canDelete}
@@ -83,9 +75,5 @@
         Delete selected
       </button>
     {/if}
-
-    <button type="button" class="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-text-muted transition-colors hover:text-text-main cursor-pointer" onclick={onClear}>
-      Clear
-    </button>
   {/if}
 </div>
