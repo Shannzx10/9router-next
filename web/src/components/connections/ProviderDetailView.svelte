@@ -358,6 +358,10 @@
     // in-place sort is safe.
     return rows.sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }))
   })
+  // Head-card stat: compatible nodes count their manual rows, everyone else
+  // counts the catalog models available to the provider. Declared here, after
+  // isCompatibleNode / allAvailableModels / compatibleRows all exist.
+  let headerModelCount = $derived(isCompatibleNode ? compatibleRows.length : allAvailableModels.length)
   let modelListFilter = $state<ModelListFilter>({ ...EMPTY_MODEL_LIST_FILTER })
   let selectedModelIds = $state<Set<string>>(new Set())
 
@@ -3763,7 +3767,7 @@
   })
 </script>
 
-<div class="flex min-w-0 flex-col gap-6 px-1 sm:gap-8 sm:px-0">
+<div class="flex min-w-0 flex-col gap-4 px-1 sm:gap-5 sm:px-0">
   <!-- 0. Header: Back button + Provider Icon & Name -->
   <div class="min-w-0">
     <button
@@ -3775,63 +3779,99 @@
       Back to Providers
     </button>
 
-    <div class="flex min-w-0 items-center justify-between gap-3 sm:gap-4">
-      <div class="flex min-w-0 items-center gap-3 sm:gap-4">
-        <div
-          class="flex size-12 shrink-0 items-center justify-center rounded-lg"
-          style="background-color: {providerColor}15;"
-        >
-          <ProviderIcon
-            id={providerId}
-            apiType={selectedNode?.apiType}
-            size="lg"
-            class="border-transparent bg-transparent"
-          />
+    <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+          <div
+            class="flex size-12 shrink-0 items-center justify-center rounded-lg"
+            style="background-color: {providerColor}15;"
+          >
+            <ProviderIcon
+              id={providerId}
+              apiType={selectedNode?.apiType}
+              size="lg"
+              class="border-transparent bg-transparent"
+            />
+          </div>
+
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-3">
+              <h1 class="truncate text-xl font-semibold tracking-tight sm:text-2xl">
+                {providerName}
+              </h1>
+              {#if providerWebsite}
+                <a
+                  href={providerWebsite}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                >
+                  <span class="material-symbols-outlined text-sm">open_in_new</span>
+                  {providerWebsiteLabel}
+                </a>
+              {/if}
+              {#if isProviderAllDisabled}
+                <Badge variant="default" size="sm">
+                  <span class="flex items-center gap-1">
+                    <PauseCircle class="w-3 h-3" />
+                    Disabled
+                  </span>
+                </Badge>
+              {/if}
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-text-muted">
+              {#if isNoAuth}
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="size-1.5 rounded-full bg-success"></span>
+                  Ready — no auth needed
+                </span>
+              {:else if providerConnections.length === 0}
+                <span>No connections yet</span>
+              {:else}
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="size-1.5 rounded-full bg-success"></span>
+                  {tabCounts.active} active
+                </span>
+                {#if tabCounts.error > 0}
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="size-1.5 rounded-full bg-error"></span>
+                    {tabCounts.error} errors
+                  </span>
+                {/if}
+                {#if tabCounts.banned > 0}
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="size-1.5 rounded-full bg-warning"></span>
+                    {tabCounts.banned} banned
+                  </span>
+                {/if}
+              {/if}
+            </div>
+          </div>
         </div>
 
-        <div class="min-w-0">
-          <div class="flex items-center gap-3 flex-wrap">
-            <h1 class="truncate text-2xl font-semibold tracking-tight sm:text-3xl">
-              {providerName}
-            </h1>
-            {#if providerWebsite}
-              <a
-                href={providerWebsite}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-xs text-primary hover:underline inline-flex items-center gap-1"
-              >
-                <span class="material-symbols-outlined text-sm">open_in_new</span>
-                {providerWebsiteLabel}
-              </a>
-            {/if}
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="grid w-full shrink-0 grid-cols-3 gap-2 sm:w-auto">
+            {#each [{ value: String(providerConnections.length), label: 'Connections', danger: false }, { value: String(tabCounts.error), label: 'Errors', danger: tabCounts.error > 0 }, { value: String(headerModelCount), label: 'Models', danger: false }] as stat (stat.label)}
+              <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
+                <div class="text-sm font-bold {stat.danger ? 'text-error' : 'text-text-main'}">
+                  {stat.value}
+                </div>
+                <div class="text-[10px] font-medium tracking-wider text-text-subtle uppercase">
+                  {stat.label}
+                </div>
+              </div>
+            {/each}
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <p class="text-text-muted">
-              {providerConnections.length} connection{providerConnections.length === 1 ? '' : 's'}
-            </p>
-            {#if isProviderAllDisabled}
-              <Badge variant="default" size="sm">
-                <span class="flex items-center gap-1">
-                  <PauseCircle class="w-3 h-3" />
-                  Disabled
-                </span>
-              </Badge>
-            {/if}
-          </div>
+          {#if providerConnections.length > 0}
+            <Toggle
+              size="sm"
+              checked={isProviderActive}
+              onChange={handleToggleProvider}
+              title={isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider'}
+            />
+          {/if}
         </div>
       </div>
-
-      {#if providerConnections.length > 0}
-        <div class="flex shrink-0 items-center gap-2 self-center ml-auto">
-          <Toggle
-            size="sm"
-            checked={isProviderActive}
-            onChange={handleToggleProvider}
-            title={isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider'}
-          />
-        </div>
-      {/if}
     </div>
   </div>
 
@@ -3842,7 +3882,7 @@
 
   <!-- 1. Risk Notice (for OAuth / subscription providers) -->
   {#if hasRiskNotice}
-    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-yellow-500/10 border border-yellow-500/30">
+    <div class="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-yellow-500/10 border border-yellow-500/30">
       <span class="material-symbols-outlined text-[16px] text-yellow-500 mt-0.5 shrink-0">warning</span>
       <p class="text-xs text-red-600 dark:text-yellow-400 leading-relaxed">
         ⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.
@@ -3852,7 +3892,7 @@
 
   <!-- 1b. Provider notice from upstream registry (apiKeyUrl → Get API Key button) -->
   {#if providerNoticeText}
-    <div class="flex flex-col gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
+    <div class="flex flex-col gap-2 rounded-[10px] border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
       <span class="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
       <p class="min-w-0 flex-1 text-xs leading-relaxed text-blue-600 dark:text-blue-400">{providerNoticeText}</p>
       {#if providerNoticeApiKeyUrl}
@@ -3870,13 +3910,18 @@
 
   <!-- 2. Compatible Node details (if custom node) — upstream parity: endpoint line + Add API Key / Edit / Delete -->
   {#if selectedNode}
-    <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+    <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
       <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div class="min-w-0">
-          <h2 class="text-lg font-semibold">
-            {isAnthropicCompatibleNode ? 'Anthropic Compatible Details' : 'OpenAI Compatible Details'}
-          </h2>
-          <p class="break-all text-sm text-text-muted">
+          <div class="flex items-center gap-3">
+            <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+              <span class="material-symbols-outlined text-[20px]">dns</span>
+            </div>
+            <h2 class="text-base font-semibold">
+              {isAnthropicCompatibleNode ? 'Anthropic Compatible Details' : 'OpenAI Compatible Details'}
+            </h2>
+          </div>
+          <p class="mt-1.5 break-all text-xs text-text-subtle">
             {isAnthropicCompatibleNode
               ? `Messages API · ${(selectedNode.baseUrl || '').replace(/\/$/, '')}/messages`
               : `${isResponsesNode ? 'Responses API' : 'Chat Completions'} · ${(selectedNode.baseUrl || '').replace(/\/$/, '')}/${isResponsesNode ? 'responses' : 'chat/completions'}`}
@@ -3946,7 +3991,7 @@
 
   {#if isNoAuth}
     <!-- Free Provider: NoAuthProxyCard -->
-    <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6 flex flex-col gap-4">
+    <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5 flex flex-col gap-4">
       <div class="flex items-start gap-3">
         <span class="material-symbols-outlined text-[20px] text-primary mt-0.5">lock_open</span>
         <div class="flex-1 min-w-0">
@@ -4048,10 +4093,23 @@
     </div>
   {:else}
   <!-- 3. Connections Card -->
-  <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+  <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <!-- Header -->
     <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h2 class="text-lg font-semibold">Connections</h2>
+      <div class="flex items-center gap-3">
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+          <span class="material-symbols-outlined text-[20px]">cable</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-semibold">Connections</h2>
+            <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+              {providerConnections.length}
+            </span>
+          </div>
+          <p class="text-[11px] text-text-subtle">Accounts and keys serving this provider, in routing order.</p>
+        </div>
+      </div>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
         {#if selectedConnIds.length > 0}
           <button
@@ -4187,7 +4245,7 @@
 
     <!-- Connection tabs: Active / Error / Banned. Every connection belongs to
          exactly one tab; banned connections are excluded from Error. -->
-    <div class="flex gap-1 border border-border rounded-lg bg-surface px-1 py-1 sm:px-2">
+    <div class="flex gap-1 border border-border rounded-lg bg-surface-2/40 px-1 py-1 sm:px-2">
       <button
         type="button"
         onclick={() => (connTab = 'active')}
@@ -4305,7 +4363,7 @@
       <!-- relative z-50: the open row proxy dropdown paints a fixed inset-0
            click-away backdrop over the whole viewport, which otherwise swallows
            the first click on any priority chevron. -->
-      <div class="relative z-50 flex min-w-0 flex-col divide-y divide-black/[0.03] dark:divide-white/[0.03] max-h-[500px] overflow-y-auto pr-1">
+      <div class="relative z-50 flex min-w-0 flex-col divide-y divide-black/[0.03] rounded-lg border border-border-subtle px-1 dark:divide-white/[0.03] max-h-[500px] overflow-y-auto pr-1">
         {#each tabConnections as conn, idx (conn.id)}
           {@const isFirst = idx === 0}
           {@const isLast = idx === providerConnections.length - 1}
@@ -4816,11 +4874,17 @@
 
   <!-- 4. Models Card: compatible nodes use upstream CompatibleModelsSection layout -->
   {#if isCompatibleNode}
-  <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+  <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-3">
-          <h2 class="text-lg font-semibold">Available Models</h2>
+          <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+            <span class="material-symbols-outlined text-[20px]">smart_toy</span>
+          </div>
+          <h2 class="text-base font-semibold">Available Models</h2>
+          <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+            {compatibleRows.length}
+          </span>
           {#if providerThinkingLevels}
             <select
               aria-label="Provider thinking mode"
@@ -4836,7 +4900,7 @@
           {/if}
         </div>
       </div>
-      <p class="text-sm text-text-muted">
+      <p class="text-xs text-text-muted">
         Add {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
       </p>
       <!-- Row 1: the field and its own button. Row 2: the bulk actions, which
@@ -5097,11 +5161,17 @@
     </div>
   </div>
   {:else}
-  <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+  <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <!-- Header -->
     <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-3">
-        <h2 class="text-lg font-semibold">Available Models</h2>
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+          <span class="material-symbols-outlined text-[20px]">smart_toy</span>
+        </div>
+        <h2 class="text-base font-semibold">Available Models</h2>
+        <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+          {allAvailableModels.length}
+        </span>
         {#if modelDeprecationCount > 0}
           <span
             class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"
@@ -5599,7 +5669,7 @@
       onclick={() => (showRiskNoticeModal = false)}
       role="presentation"
     ></div>
-    <div class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-md p-6">
+    <div class="relative w-full bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-elev)] fade-in max-w-md p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
         <h2 class="text-lg font-semibold text-text-main">Risk Notice</h2>
         <button
@@ -5641,7 +5711,7 @@
         onclick={closeOAuthModal}
         role="presentation"
       ></div>
-    <div class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg p-6">
+    <div class="relative w-full bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-elev)] fade-in max-w-lg p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
         <h2 class="text-lg font-semibold text-text-main">Connect {providerName}</h2>
         <button
@@ -5983,7 +6053,7 @@
       onclick={cancelApplyProxy}
       role="presentation"
     ></div>
-    <div class="relative flex max-h-[85vh] w-full flex-col bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg">
+    <div class="relative flex max-h-[85vh] w-full flex-col bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-elev)] fade-in max-w-lg">
       <div class="flex shrink-0 items-center justify-between px-6 pt-5 pb-3 border-b border-border-subtle">
         <h2 class="text-lg font-semibold text-text-main">
           Apply Proxy ({providerConnections.length} connections)
