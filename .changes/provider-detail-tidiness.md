@@ -50,7 +50,13 @@ changes:
   a labelled Filters section: a tune-icon "Filters" header inside
   a firmer-bordered panel, and the batch bar no longer draws its
   own box inside it — it is the panel's flat footer row behind a
-  divider.
+  divider. Follow-up: the status chip row is removed entirely (the
+  filter state keeps its all-off default, which the apply logic
+  already treats as unfiltered), the caps chips fold into the sort
+  dropdown as a Caps option group whose entries toggle and carry a
+  check when on, and that dropdown — icon dropped — moves to the
+  far right of the Filters header row. ModelFilterChips is renamed
+  ModelFilterSelect for what it now is.
 - Fourth screenshot round, the Connections list: rows are compact
   again — the row wraps as one unit with the actions pulled up beside
   the name block (right-aligned on their own line only when they
