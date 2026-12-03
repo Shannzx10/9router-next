@@ -10,6 +10,7 @@
   // Collapsing them would make a stray click on a model name write to the
   // store, with no undo.
   import type { ModelTestStatus } from './modelCheckAll'
+  import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import {
     filterImportPreviewModels,
     filterImportPreviewByState,
@@ -187,20 +188,26 @@
     return 'text-red-500'
   }
 
-  // Upstream Modal parity: Escape dismisses, backdrop click dismisses.
+  // This panel keeps its own wide shell — the shared Modal tops out at
+  // max-w-4xl with a single scrolling body, and this panel needs its
+  // search, toolbar and totals pinned around the chip list — but its
+  // dismiss mechanics are the shared ones: Escape goes through the
+  // stack so only the topmost dialog closes (the raw window listener
+  // used before closed this panel even under a stacked dialog), and
+  // the body scroll locks like every other dialog.
+  $effect(() => pushEscapeHandler(onClose))
   $effect(() => {
-    if (typeof window === 'undefined') return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
   })
 </script>
 
 <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
   <div
-    class="absolute inset-0 bg-black/60 backdrop-blur-[2px] fade-in"
+    class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
     onclick={onClose}
     role="presentation"
   ></div>
@@ -208,20 +215,23 @@
        controls must stay reachable without scrolling back to the top, and the
        footer is where the running totals belong. -->
   <div
-    class="relative flex max-h-[96vh] w-full max-w-5xl flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-elevated)] fade-in"
+    class="relative flex max-h-[96vh] w-full max-w-5xl flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-elev)] fade-in"
     role="dialog"
     aria-modal="true"
     aria-labelledby="import-preview-title"
-    onkeydown={(e) => { if (e.key === 'Escape') onClose() }}
   >
-    <!-- Header: identity only. The search owns the row below it, full width,
-         because it is the primary way through a catalogue this size. -->
-    <header class="flex shrink-0 items-center gap-2 border-b border-border-subtle px-4 py-2.5">
-      <span class="material-symbols-outlined text-base text-brand-500">download_for_offline</span>
-      <h2 id="import-preview-title" class="shrink-0 whitespace-nowrap text-sm font-semibold text-text-main">
+    <!-- Header: identity only, in the same shape as the other dialogs'
+         headers (brand chip, title, count pill). The search owns the
+         row below it, full width, because it is the primary way
+         through a catalogue this size. -->
+    <header class="flex shrink-0 items-center gap-3 border-b border-border-subtle px-5 py-4">
+      <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+        <span class="material-symbols-outlined text-[20px]">download_for_offline</span>
+      </div>
+      <h2 id="import-preview-title" class="shrink-0 whitespace-nowrap text-base font-semibold text-text-main">
         Preview Fetch Models
       </h2>
-      <span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-muted">
+      <span class="shrink-0 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
         {headerCount}
       </span>
       <button
@@ -229,9 +239,9 @@
         onclick={onClose}
         title="Close the preview panel"
         aria-label="Close the preview panel"
-        class="ml-auto rounded p-1 text-text-muted hover:bg-surface-2 hover:text-text-main cursor-pointer"
+        class="ml-auto shrink-0 cursor-pointer rounded-[10px] p-1.5 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
       >
-        <span class="material-symbols-outlined text-base">close</span>
+        <span class="material-symbols-outlined text-[20px]">close</span>
       </button>
     </header>
 
