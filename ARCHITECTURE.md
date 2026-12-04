@@ -39,7 +39,7 @@ The Go binary owns proxy routing, dashboard APIs, auth, persistence, OAuth, medi
 
 | Path | Responsibility |
 | --- | --- |
-| `cmd/9router-go/` | CLI parser, commands, daemon lifecycle sub-commands, signal handling, Fx start/stop |
+| `cmd/9router-next/` | CLI parser, commands, daemon lifecycle sub-commands, signal handling, Fx start/stop |
 | `internal/app/` | Fx modules, dependency graph, server and DB lifecycle |
 | `internal/config/` | Viper/env configuration, data and database path resolution, JWT secret |
 | `internal/handlers/` | Chi route composition, chat, media, OAuth, dashboard, SSO, usage |
@@ -56,7 +56,7 @@ The Go binary owns proxy routing, dashboard APIs, auth, persistence, OAuth, medi
 
 ## Fx lifecycle
 
-`cmd/9router-go/main.go` builds an `urfave/cli` application. The default server action loads CLI parameters and starts `app.AppModule` with `fx.Replace(cliParams)`. Set `FX_LOGGING=true` to enable the console Fx logger; otherwise Fx logging is disabled.
+`cmd/9router-next/main.go` builds an `urfave/cli` application. The default server action loads CLI parameters and starts `app.AppModule` with `fx.Replace(cliParams)`. Set `FX_LOGGING=true` to enable the console Fx logger; otherwise Fx logging is disabled.
 
 `--background` (alias `-d`, also the `start` sub-command) makes the CLI spawn
 this same binary detached — new session on POSIX, `CREATE_NO_WINDOW` on

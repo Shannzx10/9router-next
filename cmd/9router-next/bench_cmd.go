@@ -13,7 +13,7 @@ import (
 // benchCommand is the `bench` subcommand: a one-command reproducible load
 // profile against the running gateway (parity with 9router-rust's
 // `9router bench`). The default target is this process's own daemon URL with
-// the health path, so a plain `9router-go bench` measures the local gateway
+// the health path, so a plain `9router-next bench` measures the local gateway
 // with no arguments.
 func benchCommand() *cli.Command {
 	return &cli.Command{

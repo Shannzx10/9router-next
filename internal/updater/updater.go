@@ -28,7 +28,7 @@ import (
 	"github.com/samber/lo"
 )
 
-// CurrentVersion is the active 9router-go application version.
+// CurrentVersion is the active 9router-next application version.
 // Can be overridden at build time via -ldflags "-X 9router/proxy/internal/updater.CurrentVersion=1.8.8"
 // Default fallback is read from version.json at init if not overridden.
 var CurrentVersion = "1.0.0"
@@ -159,7 +159,7 @@ var githubReleasesAPI = lo.CoalesceOrEmpty(os.Getenv("UPSTREAM_API_BASE"), "http
 // every install that reaches it, and the fallback that CAN fill the digest from
 // the release's SHA256SUMS.txt would never run. version.json ships exactly
 // three keys — downloadUrl, latestVersion, releaseNotes — so taking it on trust
-// made the checksum path unreachable in production and broke `9router-go
+// made the checksum path unreachable in production and broke `9router-next
 // update` outright. A manifest without a digest therefore falls through to the
 // GitHub Releases API, and its version metadata is used only if that fails too.
 func CheckUpdate(ctx context.Context) (*UpdateInfo, error) {
@@ -307,7 +307,7 @@ func checkGitHubReleases(ctx context.Context, apiURL string) (*UpdateInfo, error
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
-	req.Header.Set("User-Agent", "9router-go/"+CurrentVersion)
+	req.Header.Set("User-Agent", "9router-next/"+CurrentVersion)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
@@ -383,7 +383,7 @@ func matchReleaseAsset(assets []releaseAsset, targetOS, targetArch string) strin
 
 	for _, asset := range assets {
 		name := strings.ToLower(asset.Name)
-		// The tray companion (9router-go-tray-…) carries the same OS and
+		// The tray companion (9router-next-tray-…) carries the same OS and
 		// arch substrings as the server binary; it must never be picked
 		// as the self-update payload (#1229).
 		if strings.Contains(name, "tray") {
@@ -490,7 +490,7 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 
 	// Create temporary binary file in the target directory
 	dir := filepath.Dir(execPath)
-	tmpFile, err := os.CreateTemp(dir, ".9router-go-update-*.tmp")
+	tmpFile, err := os.CreateTemp(dir, ".9router-next-update-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}
@@ -623,7 +623,7 @@ func scoreArchiveEntry(name string, content []byte) int {
 	low := strings.ToLower(name)
 
 	// Prefer entries containing the project name over generic files
-	if strings.Contains(low, "9router-go") || strings.Contains(low, "9router_go") {
+	if strings.Contains(low, "9router-next") || strings.Contains(low, "9router_next") {
 		score += 10
 	}
 
@@ -753,7 +753,7 @@ func runCheckCycle(ctx context.Context) {
 	}
 
 	if !info.HasUpdate {
-		log.Debug("updater", "9router-go is up to date", "version", info.CurrentVersion)
+		log.Debug("updater", "9router-next is up to date", "version", info.CurrentVersion)
 		return
 	}
 

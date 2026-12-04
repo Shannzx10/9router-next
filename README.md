@@ -49,7 +49,7 @@ make build
 ### 2. Jalankan
 
 ```bash
-./9router-go
+./9router-next
 ```
 
 Dashboard terbuka di **http://localhost:20130**. Login pertama dari localhost memakai password bawaan `123456` — segera ganti di **Settings → Profile**.
@@ -57,12 +57,12 @@ Dashboard terbuka di **http://localhost:20130**. Login pertama dari localhost me
 Mau jalan di latar belakang atau ikut menyala saat boot?
 
 ```bash
-9router-go start              # lepas ke background
-9router-go status             # cek pid, alamat dashboard, lokasi log
-9router-go logs -n 100        # intip log
-9router-go doctor             # gateway tidak merespons? ini diagnosanya
-9router-go service install    # autostart: systemd / launchd / cron / Windows logon
-9router-go stop
+9router-next start              # lepas ke background
+9router-next status             # cek pid, alamat dashboard, lokasi log
+9router-next logs -n 100        # intip log
+9router-next doctor             # gateway tidak merespons? ini diagnosanya
+9router-next service install    # autostart: systemd / launchd / cron / Windows logon
+9router-next stop
 ```
 
 ### 3. Sambungkan provider & pakai

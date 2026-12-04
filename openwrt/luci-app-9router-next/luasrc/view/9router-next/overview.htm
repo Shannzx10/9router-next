@@ -1,5 +1,5 @@
 <%#
-	Status panel and lifecycle buttons for the 9router-go LuCI page.
+	Status panel and lifecycle buttons for the 9router-next LuCI page.
 
 	Pure Lua 5.1 (18.06 and later ship it), so no JSON library and no client-side
 	framework. The service state comes from the pid file procd maintains; the
@@ -18,7 +18,7 @@ local fs = require("nixio.fs")
 local uci = require("luci.model.uci").cursor()
 local http = require("luci.http")
 
-local pidfile = "/var/run/9router-go.pid"
+local pidfile = "/var/run/9router-next.pid"
 local pid = nil
 local running = false
 
@@ -34,14 +34,14 @@ if pidtxt and #pidtxt > 0 then
 	end
 end
 
-local port = uci:get("9router-go", "main", "port") or "20130"
-local data_dir = uci:get("9router-go", "main", "data_dir") or "/opt/9router"
+local port = uci:get("9router-next", "main", "port") or "20130"
+local data_dir = uci:get("9router-next", "main", "data_dir") or "/opt/9router"
 
 local hostname = http.getenv("SERVER_NAME") or http.getenv("HTTP_HOST") or ""
 hostname = (hostname:gsub(":%d+$", ""))
 
-local action_url = url("admin", "services", "9router-go", "action")
-local ver = fs.readfile("/etc/9router-go/runtime-version")
+local action_url = url("admin", "services", "9router-next", "action")
+local ver = fs.readfile("/etc/9router-next/runtime-version")
 if ver and #ver > 0 then ver = ver:match("^%s*(.-)%s*$") else ver = nil end
 -%>
 

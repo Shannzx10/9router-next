@@ -103,7 +103,7 @@ docker_image="${DOCKER_IMAGE:-ghcr.io/shannzx10/9router-next}"
 # A prerelease must not read like a stable install: it is absent from `latest`,
 # so anyone pulling `latest` still gets the previous version.
 if echo "$TAG" | grep -q -- '-'; then
-  headline="🧪 Experimental build — not on latest, and '9router-go update' will not offer it to a stable install."
+  headline="🧪 Experimental build — not on latest, and '9router-next update' will not offer it to a stable install."
 else
   headline="✅ Stable release"
 fi
@@ -111,7 +111,7 @@ fi
 # No Markdown markers here on purpose: this goes out as plain text (see the
 # curl call below), so a `*` or a backtick would reach the group as a literal
 # asterisk rather than as emphasis.
-message="🚀 9router-go ${TAG}
+message="🚀 9router-next ${TAG}
 ${headline}
 "
 if [ -n "$entries" ]; then

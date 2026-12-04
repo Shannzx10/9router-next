@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 9router-go single-line installer: detects OS/arch, downloads the latest
+# 9router-next single-line installer: detects OS/arch, downloads the latest
 # release binary from GitHub, installs it, and prints next steps.
 #
 #   curl -fsSL https://raw.githubusercontent.com/Shannzx10/9router-next/main/install.sh | bash
@@ -13,9 +13,9 @@ REPO="${REPO:-Shannzx10/9router-next}"
 VERSION="${VERSION:-latest}"
 BINDIR="${BINDIR:-/usr/local/bin}"
 
-info()  { printf '\033[1;32m[9router-go]\033[0m %s\n' "$*"; }
-warn()  { printf '\033[1;33m[9router-go]\033[0m %s\n' "$*" >&2; }
-fatal() { printf '\033[1;31m[9router-go]\033[0m %s\n' "$*" >&2; exit 1; }
+info()  { printf '\033[1;32m[9router-next]\033[0m %s\n' "$*"; }
+warn()  { printf '\033[1;33m[9router-next]\033[0m %s\n' "$*" >&2; }
+fatal() { printf '\033[1;31m[9router-next]\033[0m %s\n' "$*" >&2; exit 1; }
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
@@ -41,7 +41,7 @@ case "$VARIANT" in
   *) fatal "unsupported VARIANT: $VARIANT (supported: noavx)" ;;
 esac
 
-ASSET="9router-go-${OS}-${ARCH}${VARIANT:+-${VARIANT}}"
+ASSET="9router-next-${OS}-${ARCH}${VARIANT:+-${VARIANT}}"
 if [ "$VERSION" = "latest" ]; then
   URL="https://github.com/${REPO}/releases/latest/download/${ASSET}"
 elif [ "$VERSION" = "exp" ] || [ "$VERSION" = "experimental" ]; then
@@ -68,21 +68,21 @@ fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 info "downloading $URL ..."
-curl -fsSL --retry 3 -o "$TMP/9router-go" "$URL" \
+curl -fsSL --retry 3 -o "$TMP/9router-next" "$URL" \
   || fatal "download failed — check https://github.com/$REPO/releases"
-chmod +x "$TMP/9router-go"
+chmod +x "$TMP/9router-next"
 
 if [ -w "$BINDIR" ]; then
-  mv "$TMP/9router-go" "$BINDIR/9router-go"
+  mv "$TMP/9router-next" "$BINDIR/9router-next"
 else
   warn "$BINDIR not writable, trying sudo (or set BINDIR=\$HOME/.local/bin)"
-  sudo mv "$TMP/9router-go" "$BINDIR/9router-go"
+  sudo mv "$TMP/9router-next" "$BINDIR/9router-next"
 fi
 trap - EXIT
 
-info "installed to $BINDIR/9router-go"
-"$BINDIR/9router-go" version || true
+info "installed to $BINDIR/9router-next"
+"$BINDIR/9router-next" version || true
 echo
 info "start it with:"
-echo "       9router-go"
+echo "       9router-next"
 echo "Dashboard: http://localhost:20130 (defaults: port 20130, data ~/.9router)"

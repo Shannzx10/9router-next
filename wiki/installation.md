@@ -18,38 +18,38 @@ make web-build   # bun install --frozen-lockfile && bun run build
 make build       # menanam VERSION ke binary
 ```
 
-Syarat: **Go 1.27** dan **Bun 1.x**. Binary hasil build bernama `9router-go` dan murni Go tanpa cgo, jadi bisa di-cross-compile untuk semua target di `Makefile` (`make cross`).
+Syarat: **Go 1.27** dan **Bun 1.x**. Binary hasil build bernama `9router-next` dan murni Go tanpa cgo, jadi bisa di-cross-compile untuk semua target di `Makefile` (`make cross`).
 
 ## Menjalankan
 
 ```bash
-./9router-go
+./9router-next
 # Dashboard: http://localhost:20130
 ```
 
 Bawaan: port `20130`, data di `~/.9router`. Timpa hanya yang perlu — tidak ada flag `--port`:
 
 ```bash
-PORT=20129 ./9router-go                        # port lain
-DATA_DIR=/srv/9router ./9router-go             # folder data lain
-DB_PATH=/srv/9router/data.sqlite ./9router-go  # file SQLite eksplisit
-HOST=127.0.0.1 ./9router-go                    # hanya localhost (di belakang reverse proxy)
+PORT=20129 ./9router-next                        # port lain
+DATA_DIR=/srv/9router ./9router-next             # folder data lain
+DB_PATH=/srv/9router/data.sqlite ./9router-next  # file SQLite eksplisit
+HOST=127.0.0.1 ./9router-next                    # hanya localhost (di belakang reverse proxy)
 ```
 
 ## Background & autostart
 
 ```bash
-9router-go start            # lepas ke background
-9router-go status           # pid, alamat dashboard, lokasi log
-9router-go restart          # ganti daemon yang berjalan
-9router-go logs -n 100      # ekor log background
-9router-go doctor           # diagnosa gateway yang tidak merespons
-9router-go stop             # berhenti
+9router-next start            # lepas ke background
+9router-next status           # pid, alamat dashboard, lokasi log
+9router-next restart          # ganti daemon yang berjalan
+9router-next logs -n 100      # ekor log background
+9router-next doctor           # diagnosa gateway yang tidak merespons
+9router-next stop             # berhenti
 
-9router-go service install    # autostart: systemd (user), launchd, OpenRC/runit,
+9router-next service install    # autostart: systemd (user), launchd, OpenRC/runit,
                               # cron @reboot, atau Windows logon task
-9router-go service status
-9router-go service uninstall
+9router-next service status
+9router-next service uninstall
 ```
 
 Proses background mencatat dirinya di `DATA_DIR/run/gateway.pid` dan menulis log ke `DATA_DIR/run/gateway.log`. Menjalankan `start` kedua saat satu daemon hidup akan ditolak, bukan berebut port.

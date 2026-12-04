@@ -67,16 +67,16 @@ func startDetached(cCtx *cli.Context) error {
 	// message degraded to the raw error. menu.go's two comparisons already
 	// use errors.Is for the same reason.
 	if errors.Is(err, daemon.ErrAlreadyRunning) {
-		fmt.Printf("9router-go already running (pid %d) → %s\n", res.PID, res.URL)
+		fmt.Printf("9router-next already running (pid %d) → %s\n", res.PID, res.URL)
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	fmt.Printf("9router-go started in background (pid %d)\n", res.PID)
+	fmt.Printf("9router-next started in background (pid %d)\n", res.PID)
 	fmt.Printf("  Dashboard: %s\n", res.URL)
 	fmt.Printf("  Log:       %s\n", daemon.LogPath())
-	fmt.Println("  Stop with: 9router-go stop")
+	fmt.Println("  Stop with: 9router-next stop")
 	return nil
 }
 
@@ -87,10 +87,10 @@ func stopDetached(_ *cli.Context) error {
 		return err
 	}
 	if !res.Stopped {
-		fmt.Println("9router-go is not running in background.")
+		fmt.Println("9router-next is not running in background.")
 		return nil
 	}
-	fmt.Printf("9router-go stopped (pid %d).\n", res.PID)
+	fmt.Printf("9router-next stopped (pid %d).\n", res.PID)
 	return nil
 }
 
@@ -101,7 +101,7 @@ func restartDetached(cCtx *cli.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("9router-go restarted in background (pid %d)\n", res.PID)
+	fmt.Printf("9router-next restarted in background (pid %d)\n", res.PID)
 	fmt.Printf("  Dashboard: %s\n", res.URL)
 	fmt.Printf("  Log:       %s\n", daemon.LogPath())
 	return nil
@@ -111,10 +111,10 @@ func restartDetached(cCtx *cli.Context) error {
 func statusDetached(_ *cli.Context) error {
 	pid := daemon.RunningPID()
 	if pid == 0 {
-		fmt.Println("9router-go is not running in background.")
+		fmt.Println("9router-next is not running in background.")
 		return nil
 	}
-	fmt.Printf("9router-go is running in background (pid %d)\n", pid)
+	fmt.Printf("9router-next is running in background (pid %d)\n", pid)
 	fmt.Printf("  Dashboard: %s\n", daemonURL())
 	fmt.Printf("  Log:       %s\n", daemon.LogPath())
 	return nil

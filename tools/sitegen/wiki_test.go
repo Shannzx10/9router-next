@@ -495,7 +495,7 @@ func TestNoDuplicateProjectLinkInTheArticle(t *testing.T) {
 	if strings.Contains(wikiTemplate, "wiki-back") {
 		t.Error("the article carries its own back-to-project link; the wordmark already does this")
 	}
-	if strings.Contains(wikiTemplate, "9router-go project") {
+	if strings.Contains(wikiTemplate, "9router-next project") {
 		t.Error("the article still names the project page in a link label")
 	}
 	// The wordmark must remain the way back, or removing the article link leaves
@@ -1159,7 +1159,7 @@ func TestHeadingsIgnoresFencedCode(t *testing.T) {
 		"",
 		"```bash",
 		"# a comment inside a sample script",
-		"PORT=20129 ./9router-go",
+		"PORT=20129 ./9router-next",
 		"```",
 		"",
 		"## Another Real Heading",

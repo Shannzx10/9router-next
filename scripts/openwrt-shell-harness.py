@@ -68,7 +68,7 @@ def resolve(rows, ref):
         if head == "firewall" and (tail.startswith("@") or tail in order(rows)):
             ref = tail
         elif tail in order(rows):
-            # Any other config (`9router-go.main.data_dir`): the harness stores
+            # Any other config (`9router-next.main.data_dir`): the harness stores
             # those as a section named after the UCI section, so the lookup only
             # has to drop the config prefix.
             ref = tail
@@ -171,7 +171,7 @@ UCI_WRAPPER = '''#!/bin/sh
 # config shape: UCI_PORT answers the gateway port lookup, so the health
 # probe can be run against a value uci would never store.
 case "$*" in
-  *9router-go.main.port*)
+  *9router-next.main.port*)
     if [ -n "$UCI_PORT" ]; then printf '%s\n' "$UCI_PORT"; exit 0; fi ;;
 esac
 exec "{python}" "{stub}" "$@"
@@ -292,7 +292,7 @@ def main():
         # flag file answers `status`, and `restart` appends to a log.
         running_flag = os.path.join(tmp, "running")
         restart_log = os.path.join(tmp, "restarts.log")
-        initd_stub = os.path.join(tmp, "initd-9router-go")
+        initd_stub = os.path.join(tmp, "initd-9router-next")
         # The stub's `status` output is read from INITD_STATUS_OUT so the
         # harness can present each of the verdicts a real rc.common release
         # produces: bare `running` on 21.02+, `not running` when the service
@@ -310,7 +310,7 @@ def main():
         # scripts at a temp directory is what lets a case assert the file.
         crontab_dir = os.path.join(tmp, "crontabs")
         os.makedirs(crontab_dir, exist_ok=True)
-        # 9router-go-feed asks opkg what is installed and whether a CA bundle
+        # 9router-next-feed asks opkg what is installed and whether a CA bundle
         # exists before it registers an https feed.
         opkg_installed = os.path.join(tmp, "opkg-installed.txt")
         write(opkg_installed, "", 0o644)
@@ -332,7 +332,7 @@ def main():
         env["OPKG_INSTALLED"] = opkg_installed
         env["WGET_STATUS"] = status
 
-        init_text = open(os.path.join(src, "9router-go.init")).read()
+        init_text = open(os.path.join(src, "9router-next.init")).read()
         body = init_text.split("USE_PROCD=1", 1)[1].split("service_triggers()", 1)[0]
 
         prelude = (
@@ -364,7 +364,7 @@ def main():
             text = text.replace("/etc/opkg/customfeeds.conf", sh_path(feeds_conf))
             text = text.replace("/etc/ssl/certs/ca-certificates.crt", sh_path(ca_file))
             text = text.replace("/etc/crontabs", sh_path(crontab_dir))
-            text = text.replace("/etc/init.d/9router-go", sh_path(initd_stub))
+            text = text.replace("/etc/init.d/9router-next", sh_path(initd_stub))
             return text
 
         def _injected(port, open_lan, mem_limit=0, nofile_limit=4096):
@@ -401,31 +401,31 @@ def main():
             if r.returncode != 0:
                 ok, detail = False, "exit %d: %s" % (r.returncode, r.stderr[-300:])
                 break
-        n = rules_named(db, "9router-go-allow-lan")
+        n = rules_named(db, "9router-next-allow-lan")
         case("three starts create exactly one rule", ok and n == 1,
              detail or "found %d rules" % n)
 
         # 2. a port change updates the rule instead of adding another
         start(1, "20131")
-        ps = ports_named(db, "9router-go-allow-lan")
+        ps = ports_named(db, "9router-next-allow-lan")
         case("port change syncs the existing rule", ps == ["20131"], "ports: %r" % (ps,))
         case("port change does not duplicate the rule",
-             rules_named(db, "9router-go-allow-lan") == 1,
-             "found %d rules" % rules_named(db, "9router-go-allow-lan"))
+             rules_named(db, "9router-next-allow-lan") == 1,
+             "found %d rules" % rules_named(db, "9router-next-allow-lan"))
 
         # 3. open_lan=0 removes the rule
         start(0, "20131")
-        n = rules_named(db, "9router-go-allow-lan")
+        n = rules_named(db, "9router-next-allow-lan")
         case("open_lan=0 removes the rule", n == 0, "found %d rules" % n)
 
         # 4. duplicates left by an older package are all removed
         with open(db, "a") as fh:
-            fh.write("cfg9000.name=9router-go-allow-lan\n")
+            fh.write("cfg9000.name=9router-next-allow-lan\n")
             fh.write("cfg9000.dest_port=20130\n")
-            fh.write("cfg9001.name=9router-go-allow-lan\n")
+            fh.write("cfg9001.name=9router-next-allow-lan\n")
             fh.write("cfg9001.dest_port=20130\n")
         start(0, "20131")
-        n = rules_named(db, "9router-go-allow-lan")
+        n = rules_named(db, "9router-next-allow-lan")
         case("open_lan=0 removes legacy duplicates", n == 0, "found %d rules" % n)
         # 4b. resource limits reach procd, and a malformed value reaches nothing.
         # GOMEMLIMIT is a soft heap ceiling rather than an address-space rlimit on
@@ -470,7 +470,7 @@ def main():
              "procd params: %r" % (r.procd,))
 
         # 5. the probe survives a config that predates every option
-        hc = retarget(open(os.path.join(src, "9router-go-healthcheck")).read())
+        hc = retarget(open(os.path.join(src, "9router-next-healthcheck")).read())
         run_dir = os.path.join(tmp, "run")
         os.makedirs(run_dir, exist_ok=True)
         hc = re.sub(r"RUN_DIR=.*", lambda m: "RUN_DIR=" + sh_path(run_dir), hc)
@@ -485,7 +485,7 @@ def main():
              "exit %d, stderr %r" % (r.returncode, r.stderr[-200:]))
 
         # 6. a failed probe increments the counter
-        counter = os.path.join(run_dir, "9router-go-healthcheck.failures")
+        counter = os.path.join(run_dir, "9router-next-healthcheck.failures")
         if os.path.exists(counter):
             os.remove(counter)
         write(status, "1\n", 0o644)
@@ -520,23 +520,23 @@ def main():
             path = os.path.join(tmp, "cmd.sh")
             write(path, prelude + _injected("20130", 1) + retarget(body)
                   + '\ninitscript="$1"\naction="$2"\nshift 2\n"$action" "$@"\n')
-            return run([sh, path, "9router-go", action] + list(args), env, cwd=tmp)
+            return run([sh, path, "9router-next", action] + list(args), env, cwd=tmp)
 
         init_command("sync_cron", "1")
-        lines = [l for l in open(crontab) if "9router-go-healthcheck" in l]
+        lines = [l for l in open(crontab) if "9router-next-healthcheck" in l]
         case("sync_cron 1 installs exactly one probe line", len(lines) == 1,
              "lines: %r" % (lines,))
         init_command("sync_cron", "1")
-        lines = [l for l in open(crontab) if "9router-go-healthcheck" in l]
+        lines = [l for l in open(crontab) if "9router-next-healthcheck" in l]
         case("sync_cron 1 is idempotent", len(lines) == 1, "lines: %r" % (lines,))
         case("sync_cron keeps the operator's own cron jobs",
              "operator-job" in open(crontab).read(), "operator job lost")
-        installed = sum(1 for l in open(crontab) if "9router-go-healthcheck" in l)
+        installed = sum(1 for l in open(crontab) if "9router-next-healthcheck" in l)
         init_command("sync_cron", "0")
         case("sync_cron 0 removes the probe line",
-             installed == 1 and "9router-go-healthcheck" not in open(crontab).read(),
+             installed == 1 and "9router-next-healthcheck" not in open(crontab).read(),
              "installed=%d, remaining=%r" % (
-                 installed, [l for l in open(crontab) if "9router-go-healthcheck" in l]))
+                 installed, [l for l in open(crontab) if "9router-next-healthcheck" in l]))
         case("sync_cron is declared in EXTRA_COMMANDS",
              "EXTRA_COMMANDS" in body and "sync_cron" in body.split("EXTRA_COMMANDS")[1][:80],
              "rc.common would drop sync_cron to help")
@@ -571,7 +571,7 @@ def main():
         # (b) the 18.06/19.07 help output when `status` is not an action.
         # The first line of `rc.common help` on those releases does not
         # name the service state.
-        env4["INITD_STATUS_OUT"] = "Usage: /etc/init.d/9router-go [command]"
+        env4["INITD_STATUS_OUT"] = "Usage: /etc/init.d/9router-next [command]"
         if os.path.exists(counter):
             os.remove(counter)
         run([sh, hc_path], env4)
@@ -608,7 +608,7 @@ def main():
         probed = open(status + ".args").read().strip() if os.path.exists(status + ".args") else ""
         case("a non-numeric port falls back to the default URL",
              probed.endswith(":20130/health"), "probed: %r" % (probed,))
-        # 8. 9router-go-backup and the SQLite WAL.
+        # 8. 9router-next-backup and the SQLite WAL.
         #
         # The gateway sets `journal_mode = WAL` (internal/db/client.go), which is
         # persistent in the database header. A process that was killed instead
@@ -619,25 +619,25 @@ def main():
         # directions are exercised here because neither is visible without a
         # router: the failure is a clean exit code and a wrong database.
         #
-        # The stub resolves `9router-go.main.data_dir` through a section named
+        # The stub resolves `9router-next.main.data_dir` through a section named
         # `main`, which is the shape it can store (see resolve() in UCI_STUB).
         with open(db, "a") as fh:
             fh.write("main.data_dir=%s\n" % sh_path(data_dir))
         helper_env = dict(env)
-        pidfile = os.path.join(tmp, "run", "9router-go.pid")
+        pidfile = os.path.join(tmp, "run", "9router-next.pid")
         os.makedirs(os.path.dirname(pidfile), exist_ok=True)
         state_dir = os.path.join(tmp, "state")
         os.makedirs(state_dir, exist_ok=True)
 
         def retarget_helper(text):
             text = retarget(text)
-            text = text.replace("/var/run/9router-go.pid", sh_path(pidfile))
-            text = text.replace("/etc/9router-go", sh_path(state_dir))
-            text = re.sub(r"/etc/init\.d/9router-go\s+(stop|start)", "true", text)
+            text = text.replace("/var/run/9router-next.pid", sh_path(pidfile))
+            text = text.replace("/etc/9router-next", sh_path(state_dir))
+            text = re.sub(r"/etc/init\.d/9router-next\s+(stop|start)", "true", text)
             return text
 
-        bk_path = os.path.join(tmp, "9router-go-backup")
-        write(bk_path, retarget_helper(open(os.path.join(src, "9router-go-backup")).read()))
+        bk_path = os.path.join(tmp, "9router-next-backup")
+        write(bk_path, retarget_helper(open(os.path.join(src, "9router-next-backup")).read()))
         db_file = os.path.join(data_dir, "db", "data.sqlite")
         out = os.path.join(state_dir, "backup", "data.sqlite")
         # a. save carries an uncheckpointed -wal beside the database
@@ -726,13 +726,13 @@ def main():
              "procd params: %r" % (r.procd,))
         case("empty initial_password does not abort start", r.returncode == 0,
              "exit %d, stderr %r" % (r.returncode, r.stderr[-200:]))
-        # 9. 9router-go-feed: the https preflight.
+        # 9. 9router-next-feed: the https preflight.
         # The feed is https, and opkg needs a libustream provider plus a CA
         # bundle to fetch it. Without them `opkg update` fails with `SSL support
         # not available`, one command after the feed was registered, and nothing
         # points at the missing package.
-        feed_path = os.path.join(tmp, "9router-go-feed")
-        write(feed_path, retarget(open(os.path.join(src, "9router-go-feed")).read()))
+        feed_path = os.path.join(tmp, "9router-next-feed")
+        write(feed_path, retarget(open(os.path.join(src, "9router-next-feed")).read()))
         r = run([sh, feed_path, "add"], env, cwd=tmp)
         case("feed add warns when the image has no https provider",
              "libustream" in r.stderr and os.path.exists(feeds_conf),
@@ -746,7 +746,7 @@ def main():
         run([sh, feed_path, "remove"], env, cwd=tmp)
         r = run([sh, feed_path, "add"], env, cwd=tmp)
         case("feed add is silent when https is available",
-             "warning" not in r.stderr and "src/gz 9router-go https://" in open(feeds_conf).read(),
+             "warning" not in r.stderr and "src/gz 9router-next https://" in open(feeds_conf).read(),
              "stderr: %r" % (r.stderr[-200:],))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -37,7 +37,7 @@ since: 1.0.0
 ## Jalan dalam 30 detik
 
 ```bash
-9router-go
+9router-next
 # Dashboard: http://localhost:20130 (password awal: 123456)
 ```
 
@@ -61,4 +61,4 @@ Di dashboard: **Providers → Connect Kiro AI** (±50 kredit gratis per bulan) a
 
 ## Versi
 
-Rilis yang didokumentasikan halaman-halaman ini adalah **9router-next 1.0.0**. Cek versi binary kamu dengan `9router-go version`. Sebagian halaman membawa penanda `since` di frontmatter-nya: versi rilis ketika fitur atau perilaku itu pertama kali hadir.
+Rilis yang didokumentasikan halaman-halaman ini adalah **9router-next 1.0.0**. Cek versi binary kamu dengan `9router-next version`. Sebagian halaman membawa penanda `since` di frontmatter-nya: versi rilis ketika fitur atau perilaku itu pertama kali hadir.

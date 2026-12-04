@@ -27,13 +27,13 @@ func binaryName() string {
 	if base := filepath.Base(os.Args[0]); strings.HasPrefix(base, "opencode-go") {
 		return "opencode-go"
 	}
-	return "9router-go"
+	return "9router-next"
 }
 
 // guideMisplacedRootFlag rewrites the "flag provided but not defined" message
 // for the flags that do exist, one level up.
 //
-// urfave/cli reports an unknown flag by name only, so `9router-go start
+// urfave/cli reports an unknown flag by name only, so `9router-next start
 // --rtk=false` prints "flag provided but not defined: -rtk" about a flag the
 // binary does define — which sends the reader looking for a missing feature
 // rather than at the order of their own arguments. The hook moves the flag
@@ -108,8 +108,8 @@ func buildApp(self string) *cli.App {
 		Name:  self,
 		Usage: "AI API proxy gateway with token saver features",
 		// A root flag placed after the sub-command is the single most common
-		// mistake here: `9router-go start --rtk=false` is a typo for
-		// `9router-go --rtk=false start`, and the stock message names a flag
+		// mistake here: `9router-next start --rtk=false` is a typo for
+		// `9router-next --rtk=false start`, and the stock message names a flag
 		// that exists, which reads as though the binary lost it.
 		OnUsageError: guideMisplacedRootFlag,
 		Flags: []cli.Flag{
@@ -157,13 +157,13 @@ func buildApp(self string) *cli.App {
 				Action: func(cCtx *cli.Context) error {
 					info, err := updater.CheckUpdate(cCtx.Context)
 					if err != nil {
-						fmt.Printf("9router-go version %s (%s/%s)\nUpdate check failed: %v\n", updater.CurrentVersion, runtime.GOOS, runtime.GOARCH, err)
+						fmt.Printf("9router-next version %s (%s/%s)\nUpdate check failed: %v\n", updater.CurrentVersion, runtime.GOOS, runtime.GOARCH, err)
 						return nil
 					}
-					fmt.Printf("9router-go version %s (%s/%s)\n", info.CurrentVersion, info.OS, info.Arch)
+					fmt.Printf("9router-next version %s (%s/%s)\n", info.CurrentVersion, info.OS, info.Arch)
 					fmt.Printf("Latest version: %s\n", info.LatestVersion)
 					if info.HasUpdate {
-						fmt.Printf("\n🚀 NEW UPDATE AVAILABLE! (%s)\nNotes: %s\nRun '9router-go update' to install.\n", info.LatestVersion, info.ReleaseNotes)
+						fmt.Printf("\n🚀 NEW UPDATE AVAILABLE! (%s)\nNotes: %s\nRun '9router-next update' to install.\n", info.LatestVersion, info.ReleaseNotes)
 					} else {
 						fmt.Println("App is up to date.")
 					}
@@ -180,14 +180,14 @@ func buildApp(self string) *cli.App {
 						return fmt.Errorf("update check failed: %w", err)
 					}
 					if !info.HasUpdate {
-						fmt.Printf("9router-go is already on the latest version (%s).\n", info.CurrentVersion)
+						fmt.Printf("9router-next is already on the latest version (%s).\n", info.CurrentVersion)
 						return nil
 					}
 					fmt.Printf("Downloading update v%s...\n", info.LatestVersion)
 					if err := updater.PerformSelfUpdate(info.DownloadURL, info.SHA256); err != nil {
 						return fmt.Errorf("update failed: %w", err)
 					}
-					fmt.Println("✅ 9router-go updated successfully!")
+					fmt.Println("✅ 9router-next updated successfully!")
 					return nil
 				},
 			},
@@ -315,7 +315,7 @@ func foregroundOrBackground(cCtx *cli.Context) error {
 	if cCtx.Bool(daemon.BackgroundName) {
 		return startDetached(cCtx)
 	}
-	// On a terminal, bare `9router-go` offers the interface picker; without one
+	// On a terminal, bare `9router-next` offers the interface picker; without one
 	// (service unit, container, pipe) it boots the server as before.
 	if stdinIsTerminal() {
 		return runMenu(cCtx)
@@ -358,7 +358,7 @@ func runServer(cCtx *cli.Context) error {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	// A daemon records its PID so `9router-go stop|status|restart` can find it
+	// A daemon records its PID so `9router-next stop|status|restart` can find it
 	// after the launching terminal is long gone.
 	if daemon.IsBackgroundProcess() {
 		daemon.RegisterPID()

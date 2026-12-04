@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# procd service for 9router-go.
+# procd service for 9router-next.
 #
 # Written for OpenWrt 18.06 and later: nothing here needs a procd or rc.common
 # feature newer than that. In particular `respawn` is given the two-argument
@@ -11,17 +11,17 @@ START=99
 STOP=10
 USE_PROCD=1
 
-NAME=9router-go
+NAME=9router-next
 PROG=/usr/bin/$NAME
-HEALTHCHECK=/usr/bin/9router-go-healthcheck
+HEALTHCHECK=/usr/bin/9router-next-healthcheck
 PIDFILE=/var/run/$NAME.pid
-RULE_NAME=9router-go-allow-lan
+RULE_NAME=9router-next-allow-lan
 # sync_cron is the package's only owner of the health-check cron entry.
 # postinst and prerm used to rewrite /etc/crontabs/root themselves, which
 # meant the same job existed three times: their copies rewrote the file and
 # restarted cron on every install or removal, while this script compared
 # first and skipped the flash write when nothing changed. Declaring it in
-# EXTRA_COMMANDS is what makes `9router-go sync_cron <0|1>` dispatch here
+# EXTRA_COMMANDS is what makes `9router-next sync_cron <0|1>` dispatch here
 # (rc.common: ALL_COMMANDS="${ALL_COMMANDS} ${EXTRA_COMMANDS}").
 EXTRA_COMMANDS="sync_cron status"
 EXTRA_HELP="	sync_cron <0|1>	Install or remove the health-check cron entry
@@ -196,7 +196,7 @@ sync_cron() {
 cron_sync() {
 	local want="$1" tmp
 	[ -d /etc/crontabs ] || return 0
-	tmp=/etc/crontabs/root.9router-go.tmp
+	tmp=/etc/crontabs/root.9router-next.tmp
 	if [ -f /etc/crontabs/root ]; then
 		grep -vF "$HEALTHCHECK" /etc/crontabs/root > "$tmp" 2>/dev/null || true
 	else

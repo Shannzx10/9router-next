@@ -70,8 +70,8 @@ services:
       - ./migrate:/migrate
     command: >
       sh -c "
-        9router-go db export --from /sqlite-src/data.sqlite --out /migrate/ &&
-        9router-go db import --to $$DATABASE_URL --from /migrate/
+        9router-next db export --from /sqlite-src/data.sqlite --out /migrate/ &&
+        9router-next db import --to $$DATABASE_URL --from /migrate/
       "
     profiles: ["migrate"]   # hanya jalan kalau: docker compose --profile migrate up migrate
 

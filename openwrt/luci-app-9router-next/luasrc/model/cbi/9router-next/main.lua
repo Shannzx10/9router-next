@@ -1,7 +1,7 @@
--- CBI form for the 9router-go UCI settings.
+-- CBI form for the 9router-next UCI settings.
 --
 -- Same tree as the controller: Lua CBI, native on 18.06/19.07. Fields map
--- one-to-one onto /etc/config/9router-go, which the procd init script reads.
+-- one-to-one onto /etc/config/9router-next, which the procd init script reads.
 --
 -- The status panel is a SimpleSection whose template is the htm file beside
 -- this one. That is the 18.06-compatible way to put non-form content on the same
@@ -10,11 +10,11 @@
 
 local m, s, o
 
-m = Map("9router-go", translate("9router-go"),
+m = Map("9router-next", translate("9router-next"),
 	translate("AI API proxy gateway. Settings take effect after a restart."))
 
 s = m:section(SimpleSection, translate("Status"))
-s.template = "9router-go/overview"
+s.template = "9router-next/overview"
 
 s = m:section(NamedSection, "main", "config", translate("General"))
 s.addremove = false

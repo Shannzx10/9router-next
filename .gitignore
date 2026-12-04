@@ -1,6 +1,6 @@
 # Build artifacts
-/9router-go
-/9router-go-*
+/9router-next
+/9router-next-*
 /SHA256SUMS.txt
 *.exe
 *.exe~
@@ -34,7 +34,7 @@ data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
-# Local build output (`go build ./cmd/9router-go` with -o bin/…).
+# Local build output (`go build ./cmd/9router-next` with -o bin/…).
 /bin/
 # Scratch reports an agent writes for one session. Run output, not product.
 /docs/reports/

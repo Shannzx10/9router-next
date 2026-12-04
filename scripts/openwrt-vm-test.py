@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Boot a real OpenWrt x86-64 image in QEMU and test the 9router-go opkg package
+"""Boot a real OpenWrt x86-64 image in QEMU and test the 9router-next opkg package
 inside it, end to end.
 
 Why a VM and not a chroot: only a booted kernel runs procd as PID 1, so this is
-the only way to prove `/etc/init.d/9router-go start` actually brings the gateway
+the only way to prove `/etc/init.d/9router-next start` actually brings the gateway
 up and answers /health. A chroot or docker rootfs can run `opkg install` but not
 the service, which is the part that has failed in the past.
 
@@ -230,8 +230,8 @@ def main():
     ap.add_argument("--memory", default="1024")
     args = ap.parse_args()
 
-    ipk = os.path.join(args.ipk_dir, f"9router-go_{args.version}_x86_64.ipk")
-    luci = os.path.join(args.ipk_dir, f"luci-app-9router-go_{args.version}_all.ipk")
+    ipk = os.path.join(args.ipk_dir, f"9router-next_{args.version}_x86_64.ipk")
+    luci = os.path.join(args.ipk_dir, f"luci-app-9router-next_{args.version}_all.ipk")
     for f in (ipk, luci):
         if not os.path.exists(f):
             sys.exit(f"missing package: {f}")
@@ -276,7 +276,7 @@ def main():
     # fine under TCG (verified locally: SeaBIOS -> GRUB -> login in ~17 s). If a
     # KVM boot yields no serial output after a short probe, relaunch under TCG
     # so the suite can actually run instead of failing on an unusable machine.
-    tmp = os.path.join(tempfile.gettempdir(), "vm-9router-go")
+    tmp = os.path.join(tempfile.gettempdir(), "vm-9router-next")
     os.makedirs(tmp, exist_ok=True)
 
     def boot_and_wait(accel):
@@ -421,7 +421,7 @@ def main():
         gw_size = os.path.getsize(ipk)
         ok, out = ser.command(
             f"wget -O /tmp/gw.ipk http://10.0.2.2:{http_port}/"
-            f"9router-go_{args.version}_x86_64.ipk >/dev/null 2>&1; "
+            f"9router-next_{args.version}_x86_64.ipk >/dev/null 2>&1; "
             "echo SZ=$(wc -c </tmp/gw.ipk)", "#", 300)
         got = re.search(r"SZ=(\d+)", out)
         check("fetch gateway ipk over slirp",
@@ -433,7 +433,7 @@ def main():
         ok, out = ser.command("opkg install /tmp/gw.ipk 2>&1; "
                               "echo INSTALL_RC=$?", "#", timeout=300)
         got = re.search(r"INSTALL_RC=(\d+)", out)
-        check("opkg install 9router-go",
+        check("opkg install 9router-next",
               got is not None and got.group(1) == "0", out)
 
         # --- the service must actually run ---
@@ -441,7 +441,7 @@ def main():
         # \d+ would match the "9router" in the echoed command and pass without
         # the service, and "is running" never matches what busybox prints.
         ok, out = ser.command_retry(
-            "/etc/init.d/9router-go status", r"(?m)^\s*running\s*$", 8)
+            "/etc/init.d/9router-next status", r"(?m)^\s*running\s*$", 8)
         check("init.d status reports running", ok, out)
 
         # The process is up before the listener is: Go's crypto/rand blocks until
@@ -457,47 +457,47 @@ def main():
         check("gateway answers /health", ok and "WAITED=" in out, out)
 
         # --- UCI config was created by postinst ---
-        ok, out = ser.command("uci get 9router-go.main.port", "#")
+        ok, out = ser.command("uci get 9router-next.main.port", "#")
         check("uci config present",
               ok and out.strip().splitlines()[-1].strip().isdigit(), out)
 
         # --- the helper scripts run without error ---
-        ok, out = ser.command("9router-go-backup save >/dev/null 2>&1; echo rc=$?", "#")
-        check("9router-go-backup save", ok and "rc=0" in out, out)
+        ok, out = ser.command("9router-next-backup save >/dev/null 2>&1; echo rc=$?", "#")
+        check("9router-next-backup save", ok and "rc=0" in out, out)
 
         # status reports the current registry, and nothing is registered yet —
         # the feed add below is what registers it. The documented answer to that
         # state is the "not registered" message plus rc=1, so asserting rc=0
         # tested an intent the tool never had.
-        ok, out = ser.command("9router-go-feed status 2>&1; echo rc=$?", "#")
-        check("9router-go-feed status reports the unregistered state",
+        ok, out = ser.command("9router-next-feed status 2>&1; echo rc=$?", "#")
+        check("9router-next-feed status reports the unregistered state",
               ok and "not registered" in out and "rc=1" in out, out)
 
         # --- LuCI package installs and the Lua tree lands ---
         luci_size = os.path.getsize(luci)
         ok, out = ser.command(
             f"wget -O /tmp/luci.ipk http://10.0.2.2:{http_port}/"
-            f"luci-app-9router-go_{args.version}_all.ipk >/dev/null 2>&1; "
+            f"luci-app-9router-next_{args.version}_all.ipk >/dev/null 2>&1; "
             "echo SZ=$(wc -c </tmp/luci.ipk)", "#")
         got = re.search(r"SZ=(\d+)", out)
         check("fetch luci ipk",
               got is not None and int(got.group(1)) == luci_size, out)
 
         ok, out = ser.command("opkg install /tmp/luci.ipk", "#")
-        check("opkg install luci-app-9router-go",
-              ok and "Collected errors" not in out and "Configuring luci-app-9router-go" in out, out)
+        check("opkg install luci-app-9router-next",
+              ok and "Collected errors" not in out and "Configuring luci-app-9router-next" in out, out)
 
         ok, out = ser.command(
-            "test -f /usr/lib/lua/luci/controller/9router-go.lua && echo LUCI_OK", "#")
+            "test -f /usr/lib/lua/luci/controller/9router-next.lua && echo LUCI_OK", "#")
         check("luci controller installed", ok and "LUCI_OK" in out, out)
 
         # --- the postinst logged the install ---
-        ok, out = ser.command("logread | grep -c '9router-go: installed'", "#")
+        ok, out = ser.command("logread | grep -c '9router-next: installed'", "#")
         check("postinst logged the install",
               ok and out.strip().splitlines()[-1].strip() != "0", out)
         # --- the documented update path: feed add, opkg update, reinstall ---
         # Everything above installs from a file path, which bypasses the feed
-        # entirely: the Packages index, the URL layout `9router-go-feed add`
+        # entirely: the Packages index, the URL layout `9router-next-feed add`
         # builds, and opkg's own resolution are never exercised. The feed needs
         # the architecture directory under the served root, and /tmp/gw.ipk came
         # from the arch dir directly, so serve the parent on its own port.
@@ -505,18 +505,18 @@ def main():
         feed_port = free_port()
         serve_dir(feed_root, feed_port)
         ok, out = ser.command(
-            f"9router-go-feed add http://10.0.2.2:{feed_port}; echo rc=$?", "#")
-        check("9router-go-feed add", ok and "rc=0" in out, out)
+            f"9router-next-feed add http://10.0.2.2:{feed_port}; echo rc=$?", "#")
+        check("9router-next-feed add", ok and "rc=0" in out, out)
         ok, out = ser.command("opkg update 2>&1 | tail -5", "#")
         check("opkg update reads the served feed",
               ok and "Collected errors" not in out, out)
         # The generated secret must survive an upgrade: postinst only generates
         # one when the option is empty, and a reinstall that minted a new secret
         # would invalidate every dashboard session on the device.
-        ok, out = ser.command("uci get 9router-go.main.jwt_secret", "#")
+        ok, out = ser.command("uci get 9router-next.main.jwt_secret", "#")
         secret_before = out.strip().splitlines()[-1].strip() if ok else ""
         ok, out = ser.command(
-            "grep -c 9router-go-healthcheck /etc/crontabs/root", "#")
+            "grep -c 9router-next-healthcheck /etc/crontabs/root", "#")
         cron_before = out.strip().splitlines()[-1].strip() if ok else "?"
         # opkg 2022 — 22.03 and later, 23.05.5 included — verifies
         # Packages.sig and discards a list that has none: measured on 23.05.5,
@@ -530,63 +530,63 @@ def main():
         # The decisive test is remove-then-install-by-name: while the package is
         # installed opkg answers from its own record ("is up to date"), so a
         # feed that served nothing looks healthy.
-        ser.command("opkg remove 9router-go 2>&1 | tail -2", "#", 300)
-        ok, out = ser.command("opkg install 9router-go 2>&1", "#", 900)
-        if "Configuring 9router-go" in out:
-            check("opkg installs 9router-go from the feed", True, out)
+        ser.command("opkg remove 9router-next 2>&1 | tail -2", "#", 300)
+        ok, out = ser.command("opkg install 9router-next 2>&1", "#", 900)
+        if "Configuring 9router-next" in out:
+            check("opkg installs 9router-next from the feed", True, out)
         else:
             check("this opkg drops the unsigned feed (no Packages.sig)",
-                  ok and "Unknown package '9router-go'" in out, out)
+                  ok and "Unknown package '9router-next'" in out, out)
             # postinst idempotency is still worth pinning: reinstall from the
             # file the suite fetched, which runs the same postinst a feed
             # download would have.
             ok, out = ser.command(
                 "opkg install /tmp/gw.ipk 2>&1 | tail -4", "#", 900)
             check("a reinstall from file still runs postinst",
-                  ok and "Configuring 9router-go" in out, out)
+                  ok and "Configuring 9router-next" in out, out)
         ok, out = ser.command(
-            "grep -c 9router-go-healthcheck /etc/crontabs/root", "#")
+            "grep -c 9router-next-healthcheck /etc/crontabs/root", "#")
         cron_after = out.strip().splitlines()[-1].strip() if ok else "?"
         check("a reinstall keeps exactly one probe cron line",
               cron_after == "1" and cron_before == "1",
               f"before={cron_before!r} after={cron_after!r}")
-        ok, out = ser.command("uci get 9router-go.main.jwt_secret", "#")
+        ok, out = ser.command("uci get 9router-next.main.jwt_secret", "#")
         secret_after = out.strip().splitlines()[-1].strip() if ok else ""
         check("a reinstall keeps the generated JWT secret",
               secret_before != "" and secret_before == secret_after,
               f"before={len(secret_before)} chars, after={len(secret_after)} chars")
         ok, out = ser.command_retry(
-            "/etc/init.d/9router-go status", r"(?m)^\s*running\s*$", 8)
+            "/etc/init.d/9router-next status", r"(?m)^\s*running\s*$", 8)
         check("the service is running after a reinstall", ok, out)
         # --- open_lan: the LAN rule is added and removed by a restart ---
-        ser.command("uci set 9router-go.main.open_lan=1; uci commit 9router-go", "#")
-        ser.command("/etc/init.d/9router-go restart; sleep 2", "#")
+        ser.command("uci set 9router-next.main.open_lan=1; uci commit 9router-next", "#")
+        ser.command("/etc/init.d/9router-next restart; sleep 2", "#")
         ok, out = ser.command(
-            "uci show firewall | grep -c 9router-go-allow-lan", "#")
+            "uci show firewall | grep -c 9router-next-allow-lan", "#")
         check("open_lan=1 adds one LAN rule",
               ok and out.strip().splitlines()[-1].strip() == "1", out)
-        ser.command("uci set 9router-go.main.open_lan=0; uci commit 9router-go", "#")
-        ser.command("/etc/init.d/9router-go restart; sleep 2", "#")
+        ser.command("uci set 9router-next.main.open_lan=0; uci commit 9router-next", "#")
+        ser.command("/etc/init.d/9router-next restart; sleep 2", "#")
         ok, out = ser.command(
-            "uci show firewall | grep -c 9router-go-allow-lan", "#")
+            "uci show firewall | grep -c 9router-next-allow-lan", "#")
         check("open_lan=0 removes it again",
               ok and out.strip().splitlines()[-1].strip() == "0", out)
         # --- removal leaves no daemon, no cron line, no rule, and the database ---
-        # luci-app-9router-go Depends on the gateway, so it has to be removed
+        # luci-app-9router-next Depends on the gateway, so it has to be removed
         # first or opkg refuses with a dependency error.
-        ser.command("opkg remove luci-app-9router-go 2>&1 | tail -2", "#")
-        ok, out = ser.command("opkg remove 9router-go 2>&1 | tail -3", "#")
-        check("opkg remove 9router-go", ok and "Collected errors" not in out, out)
+        ser.command("opkg remove luci-app-9router-next 2>&1 | tail -2", "#")
+        ok, out = ser.command("opkg remove 9router-next 2>&1 | tail -3", "#")
+        check("opkg remove 9router-next", ok and "Collected errors" not in out, out)
         ok, out = ser.command(
             f"wget -qO- http://127.0.0.1:{args.port}/health >/dev/null 2>&1; echo rc=$?", "#")
         check("removal stops the gateway",
               "rc=0" not in out.strip().splitlines()[-1], out)
         ok, out = ser.command(
-            "grep -q 9router-go-healthcheck /etc/crontabs/root; echo rc=$?", "#")
+            "grep -q 9router-next-healthcheck /etc/crontabs/root; echo rc=$?", "#")
         check("removal clears the probe cron entry",
               "rc=1" in out.strip().splitlines()[-1], out)
         ok, out = ser.command(
-            "uci show firewall | grep -c 9router-go-allow-lan", "#")
+            "uci show firewall | grep -c 9router-next-allow-lan", "#")
         check("removal clears the LAN rule",
               ok and out.strip().splitlines()[-1].strip() == "0", out)
         ok, out = ser.command(

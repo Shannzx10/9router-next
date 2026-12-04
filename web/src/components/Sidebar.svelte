@@ -1,6 +1,5 @@
 <script lang="ts">
   import { api, type SystemVersionInfo } from '../api/client'
-  import { copyToClipboard } from '../lib/clipboard'
   import { TAB_ROUTES, type ActiveTab } from '../lib/router'
   import { isNavLinkActive, orderedNavGroups } from '../lib/nav'
   import { navBadgeFor } from '../lib/navBadges'
@@ -18,7 +17,6 @@
     apiKeyCount = 0,
     failingConnections = 0,
     onClose,
-    showUpdateModal = $bindable(false),
     updateInfo = $bindable(null),
     hiddenNav,
     navOrder,
@@ -33,7 +31,6 @@
     apiKeyCount?: number
     failingConnections?: number
     onClose?: () => void
-    showUpdateModal?: boolean
     updateInfo?: SystemVersionInfo | null
     hiddenNav?: string[]
     navOrder?: string[]
@@ -46,8 +43,6 @@
   // opens that card sees exactly what the sidebar showed before.
   const displayBrandName = $derived(brandName || '9router-next')
   const displayBrandLogo = $derived(brandLogo || '/favicon.svg?v=black')
-  const INSTALL_CMD = '9router-go update'
-  let copied = $state(false)
 
   // Which accordions are open, by id, and which labelled groups are collapsed.
   // Two sets rather than one, because the two answer opposite questions: an
@@ -140,14 +135,6 @@
     return () => clearTimeout(timer)
   })
 
-  async function copyInstallCmd() {
-    await copyToClipboard(INSTALL_CMD)
-    copied = true
-    setTimeout(() => {
-      copied = false
-    }, 2000)
-  }
-
   function handleNav(tab: ActiveTab, e?: MouseEvent) {
     if (e) {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (e.button !== undefined && e.button !== 0)) return
@@ -231,36 +218,6 @@
       {/if}
     </a>
 
-    <!-- Update notification banner below version (matches upstream 9router) -->
-    {#if updateInfo && updateInfo.hasUpdate}
-      <div
-        class="flex flex-col gap-1.5 rounded-lg p-2 bg-green-500/10 dark:bg-amber-500/10 border border-green-500/30 dark:border-amber-500/30 text-green-700 dark:text-amber-400 mt-0.5 animate-in fade-in duration-200"
-      >
-        <span class="text-[11px] font-semibold text-green-700 dark:text-amber-400 flex items-center gap-1">
-          <span class="material-symbols-outlined text-[14px]">arrow_upward</span>
-          <span class="truncate">New version available: v{updateInfo.latestVersion}</span>
-        </span>
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            onclick={() => (showUpdateModal = true)}
-            class="px-2 py-0.5 rounded bg-green-600 hover:bg-green-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
-          >
-            Update now
-          </button>
-          <button
-            type="button"
-            onclick={copyInstallCmd}
-            title="Copy install command"
-            class="flex-1 text-left hover:opacity-80 transition-opacity cursor-pointer min-w-0"
-          >
-            <code class="block text-[10px] text-green-700 dark:text-amber-300 font-mono truncate bg-surface/70 px-1 py-0.5 rounded">
-              {copied ? '✓ copied!' : INSTALL_CMD}
-            </code>
-          </button>
-        </div>
-      </div>
-    {/if}
   </div>
 
   <!-- Navigation -->

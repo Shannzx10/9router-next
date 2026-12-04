@@ -237,7 +237,7 @@ func miniMaxCodeSessionID(req *Request) string {
 func randomSessionID() string {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "9router-go-session"
+		return "9router-next-session"
 	}
 	return hex.EncodeToString(b[:])
 }

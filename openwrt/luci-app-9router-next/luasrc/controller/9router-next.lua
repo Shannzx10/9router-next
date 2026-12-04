@@ -1,32 +1,32 @@
--- LuCI controller for 9router-go.
+-- LuCI controller for 9router-next.
 --
 -- Written for the Lua LuCI that OpenWrt 18.06 and 19.07 run natively (also
 -- available as `luci-compat` on 21.02+). This is the tree that works on the
 -- oldest release the package supports, so it is the tree the package ships.
 --
--- Lifecycle actions go through /etc/init.d/9router-go rather than the gateway's
+-- Lifecycle actions go through /etc/init.d/9router-next rather than the gateway's
 -- HTTP API so they still work when the gateway is wedged: the init script talks
 -- to procd, which does not depend on the process it is asked about.
 
-module("luci.controller.9router-go", package.seeall)
+module("luci.controller.9router-next", package.seeall)
 
 local fs = require "nixio.fs"
 
 function index()
-	if not fs.access("/etc/config/9router-go") then
+	if not fs.access("/etc/config/9router-next") then
 		return
 	end
 
 	local page
-	page = entry({"admin", "services", "9router-go"}, cbi("9router-go/main"), _("9router-go"), 60)
+	page = entry({"admin", "services", "9router-next"}, cbi("9router-next/main"), _("9router-next"), 60)
 	page.dependent = false
-	page.acl_depends = { "luci-app-9router-go" }
+	page.acl_depends = { "luci-app-9router-next" }
 
 	-- Leaf endpoint the page's buttons post to. Kept separate from the page so
 	-- the form's own Apply behaviour is untouched.
-	page = entry({"admin", "services", "9router-go", "action"}, call("service_action"))
+	page = entry({"admin", "services", "9router-next", "action"}, call("service_action"))
 	page.leaf = true
-	page.acl_depends = { "luci-app-9router-go" }
+	page.acl_depends = { "luci-app-9router-next" }
 end
 
 -- Every action name is checked against a fixed table before it reaches the
@@ -35,7 +35,7 @@ local ACTIONS = { start = true, stop = true, restart = true }
 
 local function read_state()
 	local pid = nil
-	local pidtxt = fs.readfile("/var/run/9router-go.pid")
+	local pidtxt = fs.readfile("/var/run/9router-next.pid")
 	if pidtxt and #pidtxt > 0 then
 		pid = pidtxt:match("^%s*(%d+)")
 	end
@@ -58,7 +58,7 @@ function service_action()
 		return
 	end
 
-	os.execute("/etc/init.d/9router-go " .. action .. " >/dev/null 2>&1")
+	os.execute("/etc/init.d/9router-next " .. action .. " >/dev/null 2>&1")
 
 	-- The init script returns before procd has finished spawning, so the pid
 	-- file may still be from the previous process. Reporting the state read a

@@ -78,7 +78,7 @@
  * <html> by lib/theme.ts (with an inline bootstrap in index.html so the
  * first paint already matches). No attribute — or `material-you` — is the
  * default: Material 3 You, a tonal terracotta-seeded palette with large
- * radii. `classic` preserves the original 9router-go look this fork started
+ * radii. `classic` preserves the original 9router-next look this fork started
  * from; `night-owl` is a deep-sea palette; `sakura` is a soft pink family
  * on deep plum. There is no light/dark mode (9router-next): every family
  * is one dark appearance, so surfaces are defined once per family — under
@@ -160,7 +160,7 @@
   --app-link: #f0a37e;
 }
 
-/* Classic — the original 9router-go surfaces */
+/* Classic — the original 9router-next surfaces */
 .dark[data-theme='classic'] {
   color-scheme: dark;
   --app-bg: #1a1a1a;

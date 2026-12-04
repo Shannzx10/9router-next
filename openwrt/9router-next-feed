@@ -1,20 +1,20 @@
 #!/bin/sh
-# 9router-go-feed — manage the opkg feed that carries this package.
+# 9router-next-feed — manage the opkg feed that carries this package.
 #
 # Editing /etc/opkg/customfeeds.conf by hand is the step people get wrong (a
 # missing trailing newline silently merges two feed lines), so it lives here.
 #
-#   9router-go-feed add [URL]   register this architecture's feed
-#   9router-go-feed remove      drop it
-#   9router-go-feed status      show what is registered
+#   9router-next-feed add [URL]   register this architecture's feed
+#   9router-next-feed remove      drop it
+#   9router-next-feed status      show what is registered
 #
 # Default URL is the project's GitHub Pages feed. Override it with the argument
 # or with FEED_BASE=/some/mirror in the environment.
 
 set -e
 
-FEED_NAME=9router-go
-FEED_BASE="${FEED_BASE:-https://luqman-v1.github.io/9router-go/openwrt}"
+FEED_NAME=9router-next
+FEED_BASE="${FEED_BASE:-https://shannzx10.github.io/9router-next/openwrt}"
 CONF=/etc/opkg/customfeeds.conf
 
 detect_arch() {
@@ -46,7 +46,7 @@ check_https_support() {
 	opkg list-installed 2>/dev/null | grep -q '^libustream-' || missing="libustream-mbedtls"
 	[ -f /etc/ssl/certs/ca-certificates.crt ] || missing="${missing}${missing:+ }ca-bundle"
 	[ -n "$missing" ] || return 0
-	echo "9router-go-feed: warning: this image is missing $missing, so the https" >&2
+	echo "9router-next-feed: warning: this image is missing $missing, so the https" >&2
 	echo "  feed cannot be fetched yet ('SSL support not available'). Install it with:" >&2
 	echo "    opkg install $missing" >&2
 	return 0
@@ -55,8 +55,8 @@ check_https_support() {
 do_add() {
 	base="${1:-$FEED_BASE}"
 	arch=$(detect_arch) || {
-		echo "9router-go-feed: cannot determine the OpenWrt architecture." >&2
-		echo "Set it with: 9router-go-feed add $base/<architecture>" >&2
+		echo "9router-next-feed: cannot determine the OpenWrt architecture." >&2
+		echo "Set it with: 9router-next-feed add $base/<architecture>" >&2
 		exit 1
 	}
 	url="$base/$arch"
@@ -73,23 +73,23 @@ do_add() {
 	feed_line "$url" >> "$tmp"
 	mv -f "$tmp" "$CONF"
 
-	echo "9router-go-feed: $url"
-	echo "Run 'opkg update' to refresh, then 'opkg upgrade 9router-go'."
+	echo "9router-next-feed: $url"
+	echo "Run 'opkg update' to refresh, then 'opkg upgrade 9router-next'."
 }
 
 do_remove() {
-	[ -f "$CONF" ] || { echo "9router-go-feed: no $CONF"; return 0; }
+	[ -f "$CONF" ] || { echo "9router-next-feed: no $CONF"; return 0; }
 	tmp="$CONF.tmp"
 	grep -v "^src/gz $FEED_NAME " "$CONF" > "$tmp" 2>/dev/null || true
 	mv -f "$tmp" "$CONF"
-	echo "9router-go-feed: removed from $CONF"
+	echo "9router-next-feed: removed from $CONF"
 }
 
 do_status() {
 	if [ -f "$CONF" ] && grep -q "^src/gz $FEED_NAME " "$CONF"; then
 		grep "^src/gz $FEED_NAME " "$CONF"
 	else
-		echo "9router-go-feed: not registered (run '9router-go-feed add')"
+		echo "9router-next-feed: not registered (run '9router-next-feed add')"
 		return 1
 	fi
 }
@@ -99,7 +99,7 @@ case "$1" in
 	remove|rm) do_remove ;;
 	status) do_status ;;
 	*)
-		echo "usage: 9router-go-feed {add [url] | remove | status}" >&2
+		echo "usage: 9router-next-feed {add [url] | remove | status}" >&2
 		exit 1
 		;;
 esac

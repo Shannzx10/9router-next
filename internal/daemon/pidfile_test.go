@@ -71,7 +71,7 @@ func TestRunningPIDReportsThisProcess(t *testing.T) {
 // parse error — but it carries nothing that can be checked, and an unverifiable
 // claim is not a running daemon.
 func TestParseClaim(t *testing.T) {
-	self := "/usr/local/bin/9router-go"
+	self := "/usr/local/bin/9router-next"
 
 	tests := []struct {
 		name string
@@ -110,18 +110,18 @@ func TestParseClaim(t *testing.T) {
 		},
 		{
 			name: "windows Program Files path with spaces",
-			raw:  `20130 C:\Program Files\9router-go\9router-go.exe` + "\r\n",
-			want: claim{pid: 20130, exePath: `C:\Program Files\9router-go\9router-go.exe`},
+			raw:  `20130 C:\Program Files\9router-next\9router-next.exe` + "\r\n",
+			want: claim{pid: 20130, exePath: `C:\Program Files\9router-next\9router-next.exe`},
 		},
 		{
 			name: "windows user profile path with spaces",
-			raw:  `20130 C:\Users\HYPE AMD\AppData\Local\9router-go\9router-go.exe` + "\n",
-			want: claim{pid: 20130, exePath: `C:\Users\HYPE AMD\AppData\Local\9router-go\9router-go.exe`},
+			raw:  `20130 C:\Users\HYPE AMD\AppData\Local\9router-next\9router-next.exe` + "\n",
+			want: claim{pid: 20130, exePath: `C:\Users\HYPE AMD\AppData\Local\9router-next\9router-next.exe`},
 		},
 		{
 			name: "posix path with spaces",
-			raw:  "20130 /Users/Alice Smith/Library/Application Support/9router-go/9router-go\n",
-			want: claim{pid: 20130, exePath: "/Users/Alice Smith/Library/Application Support/9router-go/9router-go"},
+			raw:  "20130 /Users/Alice Smith/Library/Application Support/9router-next/9router-next\n",
+			want: claim{pid: 20130, exePath: "/Users/Alice Smith/Library/Application Support/9router-next/9router-next"},
 		},
 	}
 

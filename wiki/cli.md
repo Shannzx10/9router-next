@@ -7,34 +7,34 @@ since: 1.0.0
 
 # CLI
 
-Satu binary, banyak peran. Tanpa argumen, `9router-go` berjalan di foreground (dan di terminal interaktif membuka menu).
+Satu binary, banyak peran. Tanpa argumen, `9router-next` berjalan di foreground (dan di terminal interaktif membuka menu).
 
 ## Server & daemon
 
 ```bash
-9router-go              # foreground (port 20130, data ~/.9router)
-9router-go start        # background — sama dengan --background / -d
-9router-go status       # hidup? pid, dashboard, log
-9router-go restart      # ganti daemon yang berjalan
-9router-go stop         # berhenti
-9router-go logs -n 100  # ekor log background (bawaan 40 baris)
-9router-go doctor       # diagnosa gateway yang tidak menjawab
-9router-go version      # versi + cek pembaruan
-9router-go update       # periksa & pasang rilis terbaru
+9router-next              # foreground (port 20130, data ~/.9router)
+9router-next start        # background — sama dengan --background / -d
+9router-next status       # hidup? pid, dashboard, log
+9router-next restart      # ganti daemon yang berjalan
+9router-next stop         # berhenti
+9router-next logs -n 100  # ekor log background (bawaan 40 baris)
+9router-next doctor       # diagnosa gateway yang tidak menjawab
+9router-next version      # versi + cek pembaruan
+9router-next update       # periksa & pasang rilis terbaru
 ```
 
-Berhenti dari Task Manager (Windows) memakai `TerminateProcess`, jadi drain stream yang sedang berjalan terlewat — pakai tombol Shutdown di dashboard atau `9router-go restart` bila stream aktif perlu diselesaikan dulu.
+Berhenti dari Task Manager (Windows) memakai `TerminateProcess`, jadi drain stream yang sedang berjalan terlewat — pakai tombol Shutdown di dashboard atau `9router-next restart` bila stream aktif perlu diselesaikan dulu.
 
 ## Autostart
 
 ```bash
-9router-go service install     # backend mengikuti OS: systemd user unit,
+9router-next service install     # backend mengikuti OS: systemd user unit,
                                # launchd, OpenRC/runit, cron @reboot, Windows logon
-9router-go service status      # backend mana yang aktif & keadaannya
-9router-go service start       # jalankan layanan sekarang
-9router-go service restart
-9router-go service stop        # berhenti sekarang, tetap aktif untuk boot berikut
-9router-go service uninstall
+9router-next service status      # backend mana yang aktif & keadaannya
+9router-next service start       # jalankan layanan sekarang
+9router-next service restart
+9router-next service stop        # berhenti sekarang, tetap aktif untuk boot berikut
+9router-next service uninstall
 ```
 
 Paksa backend tertentu dengan `--backend systemd|launchd|openrc|runit|cron|windows-run|windows-task`. OpenRC adalah layanan sistem dan butuh root; backend lain masuk ruang lingkup user.
@@ -42,13 +42,13 @@ Paksa backend tertentu dengan `--backend systemd|launchd|openrc|runit|cron|windo
 ## Alat lain
 
 ```bash
-9router-go bench                 # uji beban /api/health lokal (c=50 n=1000)
-9router-go bench -c 100 -n 5000  # lebih banyak worker & request
-9router-go db export --from ~/.9router/db/data.sqlite --out ./db-dump
-9router-go db import --to "postgres://user:pass@host:5432/9router" --from ./db-dump
-9router-go mitm enable           # redirect DNS + intersepsi TLS di :443
-9router-go mitm status
-9router-go mitm disable
+9router-next bench                 # uji beban /api/health lokal (c=50 n=1000)
+9router-next bench -c 100 -n 5000  # lebih banyak worker & request
+9router-next db export --from ~/.9router/db/data.sqlite --out ./db-dump
+9router-next db import --to "postgres://user:pass@host:5432/9router" --from ./db-dump
+9router-next mitm enable           # redirect DNS + intersepsi TLS di :443
+9router-next mitm status
+9router-next mitm disable
 ```
 
 ## Environment variable

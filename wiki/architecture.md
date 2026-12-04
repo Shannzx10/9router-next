@@ -49,7 +49,7 @@ Model yang berulang kali gagal **disisihkan sementara** (cooldown), sementara mo
 
 | Path | Isi |
 |---|---|
-| `cmd/9router-go/` | CLI dan lifecycle daemon |
+| `cmd/9router-next/` | CLI dan lifecycle daemon |
 | `internal/translator/` | Konversi format antar dialek |
 | `internal/proxy/`, `internal/proxy/executor/` | Penerusan ke provider |
 | `internal/providers/` | Definisi & katalog provider |

@@ -36,6 +36,7 @@
   import Toasts from './lib/ui/Toasts.svelte'
   import AppLoader from './lib/ui/AppLoader.svelte'
   import { notifications } from './lib/notifications'
+  import { clearNotifications, syncNotifications } from './lib/notifications.svelte'
   import TerminalView from './components/TerminalView.svelte'
   import TokenSaverView from './components/TokenSaverView.svelte'
   import JailbreakView from './components/JailbreakView.svelte'
@@ -416,6 +417,31 @@
   let isUpdateModalOpen = $state(false)
   let systemUpdateInfo = $state<SystemVersionInfo | null>(null)
   let systemVersion = $state(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '')
+
+  // The sidebar used to carry a second green card for updates. It now
+  // publishes the same fact through the header bell, so the sidebar stays
+  // navigation only and every actionable warning lives in one place.
+  $effect(() => {
+    const info = systemUpdateInfo
+    if (!info?.hasUpdate) {
+      clearNotifications('update')
+      return
+    }
+    syncNotifications('update', [
+      {
+        id: `update-${info.latestVersion}`,
+        severity: 'info',
+        title: `Update available: v${info.latestVersion}`,
+        message: `You are on v${info.currentVersion || systemVersion || '1.0.0'}. Review the release notes and install when ready.`,
+        actionLabel: 'Update now',
+        onAction: () => {
+          isUpdateModalOpen = true
+        },
+        dismissible: true,
+      },
+    ])
+    return () => clearNotifications('update')
+  })
 </script>
 
 {#if isOAuthCallback}
@@ -511,7 +537,6 @@
         apiKeyCount={apiKeys.length}
         failingConnections={failingConnections}
         onClose={() => (isMobileMenuOpen = false)}
-        bind:showUpdateModal={isUpdateModalOpen}
         bind:updateInfo={systemUpdateInfo}
         hiddenNav={hiddenNav}
         navOrder={navOrder}

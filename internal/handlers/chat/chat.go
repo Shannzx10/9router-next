@@ -807,7 +807,7 @@ func (h *ChatHandler) HandleTriggerUpdate(w http.ResponseWriter, r *http.Request
 	if !info.HasUpdate {
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 			"status":  "up_to_date",
-			"message": "9router-go is already on the latest version",
+			"message": "9router-next is already on the latest version",
 			"version": info.CurrentVersion,
 		})
 		return

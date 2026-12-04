@@ -18,10 +18,10 @@ Menjalankan 9router-next untuk dipakai beneran, bukan sekadar coba-coba.
 ## Daemon & diagnosa
 
 ```bash
-9router-go service install   # autostart mengikuti OS
-9router-go status            # hidup? pid, dashboard, log
-9router-go doctor            # kenapa tidak menjawab: port, pid, data dir, db
-9router-go logs -n 100       # ekor log background
+9router-next service install   # autostart mengikuti OS
+9router-next status            # hidup? pid, dashboard, log
+9router-next doctor            # kenapa tidak menjawab: port, pid, data dir, db
+9router-next logs -n 100       # ekor log background
 ```
 
 `doctor` adalah alat untuk gateway yang diam: ia memeriksa port yang ter-resolve, klaim pid, pemilik socket, keterulisan folder data, file database, dan penanda gagal-bind di log — setiap baris yang gagal menyebut perintah perbaikannya.
@@ -32,9 +32,9 @@ Database adalah satu file (plus WAL) — salin folder `db` utuh saat daemon berh
 
 ## Pembaruan
 
-- `9router-go update` memeriksa dan memasang rilis terbaru.
+- `9router-next update` memeriksa dan memasang rilis terbaru.
 - `AUTO_UPDATE=false` adalah bawaan; nyalakan hanya bila kamu memang mau pembaruan berjalan sendiri di background.
-- Versi yang berjalan: `9router-go version` atau `GET /api/version`.
+- Versi yang berjalan: `9router-next version` atau `GET /api/version`.
 
 ## Observabilitas
 

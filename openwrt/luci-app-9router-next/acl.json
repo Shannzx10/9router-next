@@ -1,0 +1,17 @@
+{
+	"luci-app-9router-next": {
+		"description": "Grant access to the 9router-next service and its UCI settings",
+		"read": {
+			"uci": [ "9router-next" ],
+			"file": {
+				"/var/run/9router-next.pid": [ "read" ]
+			}
+		},
+		"write": {
+			"uci": [ "9router-next" ],
+			"file": {
+				"/etc/init.d/9router-next": [ "exec" ]
+			}
+		}
+	}
+}

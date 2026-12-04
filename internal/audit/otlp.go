@@ -31,7 +31,7 @@ const EventNamePrefix = "keirouter.audit."
 
 // defaultServiceName is the service.name resource attribute when neither the
 // OTEL_SERVICE_NAME variable nor a caller-supplied name sets it.
-const defaultServiceName = "9router-go"
+const defaultServiceName = "9router-next"
 
 // OTLPConfig configures an OTLPExporter. Build it with ResolveOTLPConfig.
 type OTLPConfig struct {

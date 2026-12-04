@@ -1,5 +1,5 @@
 #!/bin/sh
-# postinst for luci-app-9router-go.
+# postinst for luci-app-9router-next.
 #
 # LuCI 19.07+ discovers controllers and ACLs from their installed paths and
 # caches them; clearing the caches is what makes the new page appear without a
@@ -29,7 +29,7 @@ if [ -f /usr/lib/lua/luci/dispatcher.lua ]; then
 	exit 0
 fi
 if [ -f /usr/share/luci/menu.d/luci-base.json ]; then
-	echo "luci-app-9router-go: this LuCI is JS-only (21.02 or later)."
+	echo "luci-app-9router-next: this LuCI is JS-only (21.02 or later)."
 	echo "Install the Lua compatibility layer to show the page:"
 	echo "    opkg install luci-compat"
 	echo "The gateway itself is unaffected; the dashboard is on its own port."

@@ -41,4 +41,4 @@ Isi `DATABASE_URL` dengan DSN `postgres://…` dan gateway memakai PostgreSQL de
 cp -r ~/.9router/db ~/9router-db-backup
 ```
 
-Menyalin hanya file utama saat WAL masih memegang halaman ter-commit bisa menghasilkan salinan yang tidak konsisten — salin foldernya utuh, atau pakai prosedur backup online yang sadar SQLite. Kontrak lengkapnya ada di [`DATABASE.md`](https://github.com/Shannzx10/9router-next/blob/main/DATABASE.md) di repo, termasuk perintah `9router-go db export` / `db import` untuk berpindah mesin.
+Menyalin hanya file utama saat WAL masih memegang halaman ter-commit bisa menghasilkan salinan yang tidak konsisten — salin foldernya utuh, atau pakai prosedur backup online yang sadar SQLite. Kontrak lengkapnya ada di [`DATABASE.md`](https://github.com/Shannzx10/9router-next/blob/main/DATABASE.md) di repo, termasuk perintah `9router-next db export` / `db import` untuk berpindah mesin.

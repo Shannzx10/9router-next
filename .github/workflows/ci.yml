@@ -272,22 +272,22 @@ jobs:
         run: go test ./...
 
       # The binary is built with Go's default -pgo=auto, which silently stops
-      # applying cmd/9router-go/default.pgo the moment that file is renamed,
+      # applying cmd/9router-next/default.pgo the moment that file is renamed,
       # gitignored, .dockerignore'd, or a -pgo=off flag creeps in. Nothing about
       # the build would fail — it would just quietly get slower, so the flag is
       # asserted here instead of trusted.
       - name: Build
-        run: go build -ldflags="-s -w" -o /tmp/9router-go ./cmd/9router-go/
+        run: go build -ldflags="-s -w" -o /tmp/9router-next ./cmd/9router-next/
 
       - name: Assert PGO is applied
         run: |
-          go version -m /tmp/9router-go | grep -q -- '-pgo=' || {
+          go version -m /tmp/9router-next | grep -q -- '-pgo=' || {
             echo "::error::PGO profile not applied to the release binary."
-            echo "Check that cmd/9router-go/default.pgo is committed and that"
+            echo "Check that cmd/9router-next/default.pgo is committed and that"
             echo "no build step passes -pgo=off."
             exit 1
           }
-          go version -m /tmp/9router-go | grep -- '-pgo='
+          go version -m /tmp/9router-next | grep -- '-pgo='
 
   # Every gate above is structurally blind to the DOM: `tsc` reads types,
   # `vite build` bundles, the ratchet counts diagnostics, and `go test`
@@ -340,7 +340,7 @@ jobs:
           cache: true
 
       - name: Build binary for E2E
-        run: go build -o 9router-go ./cmd/9router-go/
+        run: go build -o 9router-next ./cmd/9router-next/
 
       # Playwright's browser build is keyed by its own version, which the
       # lockfile pins; a Playwright bump must not reuse the old binary.
@@ -532,7 +532,7 @@ jobs:
       # parallel, which would make the total vary between runs for no reason.
       #
       # `-pgo=off` is a workaround for golang/go#80891: with
-      # cmd/9router-go/default.pgo present, `go test -cover ./...` links a
+      # cmd/9router-next/default.pgo present, `go test -cover ./...` links a
       # coverage-instrumented package against a differently fingerprinted PGO
       # build of the same package and fails with "fingerprint mismatch". PGO
       # only affects optimisation, so it buys nothing in a coverage run.
@@ -600,7 +600,7 @@ jobs:
         run: go test -tags=integration -race -count=1 -timeout 10m ./internal/integration/... -v
 
   # The Dockerfile was only ever built by release.yml, on a tag. Every breakage
-  # it can suffer — a .dockerignore entry that swallows cmd/9router-go/, a
+  # it can suffer — a .dockerignore entry that swallows cmd/9router-next/, a
   # go.mod bump that misses a stage, web/embed.go failing on a missing dist —
   # stayed invisible until a release, where the only fix is re-tagging. This
   # job builds the image on every PR and pushes nothing.
@@ -618,7 +618,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: 9router-go:ci
+          tags: 9router-next:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -629,13 +629,13 @@ jobs:
       # Docker build context.
       - name: Assert PGO survived the Docker build context
         run: |
-          cid=$(docker create 9router-go:ci)
-          docker cp "$cid":/usr/local/bin/9router-go /tmp/from-image
+          cid=$(docker create 9router-next:ci)
+          docker cp "$cid":/usr/local/bin/9router-next /tmp/from-image
           docker rm "$cid" >/dev/null
           go version -m /tmp/from-image | grep -q -- '-pgo=' || {
             echo "::error::PGO profile missing inside the Docker image."
             echo "Check .dockerignore for an entry that would drop"
-            echo "cmd/9router-go/default.pgo from the build context."
+            echo "cmd/9router-next/default.pgo from the build context."
             exit 1
           }
           go version -m /tmp/from-image | grep -- '-pgo='
@@ -736,16 +736,16 @@ jobs:
                 ;;
             esac
           }
-          check 9router-go-linux-amd64        linux/amd64   "x86-64"
-          check 9router-go-linux-amd64-noavx  linux/amd64   "x86-64"
-          check 9router-go-linux-arm64        linux/arm64   "aarch64"
-          check 9router-go-darwin-amd64       darwin/amd64  "Mach-O 64-bit x86_64"
-          check 9router-go-darwin-arm64       darwin/arm64  "Mach-O 64-bit arm64"
-          check 9router-go-windows-amd64.exe  windows/amd64 "PE32+"
-          check 9router-go-tray-windows-amd64.exe windows/amd64 "PE32+"
+          check 9router-next-linux-amd64        linux/amd64   "x86-64"
+          check 9router-next-linux-amd64-noavx  linux/amd64   "x86-64"
+          check 9router-next-linux-arm64        linux/arm64   "aarch64"
+          check 9router-next-darwin-amd64       darwin/amd64  "Mach-O 64-bit x86_64"
+          check 9router-next-darwin-arm64       darwin/arm64  "Mach-O 64-bit arm64"
+          check 9router-next-windows-amd64.exe  windows/amd64 "PE32+"
+          check 9router-next-tray-windows-amd64.exe windows/amd64 "PE32+"
           # arm64-labelled file holding something else would install on a phone
           # and then fail to exec, which is the failure this check exists for.
-          check 9router-go-android-arm64       android/arm64 "aarch64"
+          check 9router-next-android-arm64       android/arm64 "aarch64"
           exit "$fail"
 
       # The updater verifies a download against SHA256SUMS.txt before it renames
@@ -755,11 +755,11 @@ jobs:
       - name: Assert SHA256SUMS covers every artifact
         run: |
           set -euo pipefail
-          for f in 9router-go-linux-amd64 9router-go-linux-amd64-noavx \
-                   9router-go-linux-arm64 \
-                   9router-go-darwin-amd64 9router-go-darwin-arm64 \
-                   9router-go-windows-amd64.exe 9router-go-tray-windows-amd64.exe \
-                   9router-go-android-arm64; do
+          for f in 9router-next-linux-amd64 9router-next-linux-amd64-noavx \
+                   9router-next-linux-arm64 \
+                   9router-next-darwin-amd64 9router-next-darwin-arm64 \
+                   9router-next-windows-amd64.exe 9router-next-tray-windows-amd64.exe \
+                   9router-next-android-arm64; do
             grep -q "  $f\$" SHA256SUMS.txt || {
               echo "::error::SHA256SUMS.txt has no entry for $f"
               exit 1

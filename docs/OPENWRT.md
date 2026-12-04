@@ -1,4 +1,4 @@
-# 9router-go on OpenWrt
+# 9router-next on OpenWrt
 
 Minimum supported release: **OpenWrt 18.06**. Everything in the package (procd
 service, busybox shell, Lua LuCI) is written to that baseline; later releases
@@ -7,8 +7,8 @@ itself reports.
 
 | Package | Contents | Architecture |
 | --- | --- | --- |
-| `9router-go` | the binary, the procd service, the UCI config, the helper scripts | per target, see below |
-| `luci-app-9router-go` | the LuCI page (status, start/stop/restart, settings) | `all` |
+| `9router-next` | the binary, the procd service, the UCI config, the helper scripts | per target, see below |
+| `luci-app-9router-next` | the LuCI page (status, start/stop/restart, settings) | `all` |
 
 ## Architectures
 
@@ -43,35 +43,35 @@ Check the device's architecture before installing:
 
 ```sh
 # 1. Register the feed (writes /etc/opkg/customfeeds.conf)
-echo "src/gz 9router-go https://Shannzx10.github.io/9router-next/openwrt/$(. /etc/openwrt_release && echo "$DISTRIB_ARCH")" \
+echo "src/gz 9router-next https://Shannzx10.github.io/9router-next/openwrt/$(. /etc/openwrt_release && echo "$DISTRIB_ARCH")" \
 	>> /etc/opkg/customfeeds.conf
 
 # 2. Install
 opkg update
-opkg install 9router-go
-opkg install luci-app-9router-go   # optional, the router UI
+opkg install 9router-next
+opkg install luci-app-9router-next   # optional, the router UI
 ```
 
-`9router-go-feed add` does the same with the architecture detected for you, and
+`9router-next-feed add` does the same with the architecture detected for you, and
 is idempotent:
 
 ```sh
-9router-go-feed add          # register
-9router-go-feed status       # show what is registered
-9router-go-feed remove       # drop it
+9router-next-feed add          # register
+9router-next-feed status       # show what is registered
+9router-next-feed remove       # drop it
 ```
 
 The feed is `https`, and `opkg` needs a TLS provider plus a CA bundle to fetch
 it: `libustream-*` and `ca-bundle`. Both are present on any image with LuCI, and
 a minimal image can lack them — `opkg update` then fails with `SSL support not
-available`, which names neither. `9router-go-feed add` checks before it registers
+available`, which names neither. `9router-next-feed add` checks before it registers
 and prints the exact `opkg install` line when something is missing; the feed line
 is still written, because the provider has to be installable before the feed can
 be used.
 
 Manual install works too: download
-`9router-go_<version>_<arch>.ipk` from the release page and run
-`opkg install ./9router-go_<version>_<arch>.ipk`.
+`9router-next_<version>_<arch>.ipk` from the release page and run
+`opkg install ./9router-next_<version>_<arch>.ipk`.
 
 The postinst starts the service and prints the dashboard URL. Open
 `http://<router-lan-ip>:20130`.
@@ -79,25 +79,25 @@ The postinst starts the service and prints the dashboard URL. Open
 ## Layout on the router
 
 ```
-/usr/libexec/9router-go/9router-go       package binary (squashfs, read-only)
-/usr/bin/9router-go                      launcher: execs the runtime copy when present
-/etc/init.d/9router-go                   procd service
-/etc/config/9router-go                   UCI config (conffile, survives upgrade)
+/usr/libexec/9router-next/9router-next       package binary (squashfs, read-only)
+/usr/bin/9router-next                      launcher: execs the runtime copy when present
+/etc/init.d/9router-next                   procd service
+/etc/config/9router-next                   UCI config (conffile, survives upgrade)
 /opt/9router/db/data.sqlite              database
-/opt/9router/bin/9router-go              runtime copy (overlay, writable)
+/opt/9router/bin/9router-next              runtime copy (overlay, writable)
 /opt/9router/bin/cloudflared             downloaded on first tunnel enable
-/etc/9router-go/runtime-version          version of the runtime copy
-/etc/9router-go/backup/                  database backups
-/var/run/9router-go.pid                  pid file, written by the launcher
+/etc/9router-next/runtime-version          version of the runtime copy
+/etc/9router-next/backup/                  database backups
+/var/run/9router-next.pid                  pid file, written by the launcher
 ```
 
 The split between the package binary and the runtime copy is deliberate. On
 squashfs the package file cannot be rewritten, so a self-update would either
-fail or corrupt the image. The launcher prefers `/opt/9router/bin/9router-go`,
+fail or corrupt the image. The launcher prefers `/opt/9router/bin/9router-next`,
 which is writable, and postinst installs it.
 
 `/opt` keeps its contents across a sysupgrade that keeps settings, but only
-because this package ships `/lib/upgrade/keep.d/9router-go` naming
+because this package ships `/lib/upgrade/keep.d/9router-next` naming
 `/opt/9router/db` and `/opt/9router/uploads`. Without that drop-in OpenWrt's
 default keep set (`/lib/upgrade/keep.d/base-files-essential` plus a
 commented-out `/etc/sysupgrade.conf`) names nothing this package owns, and the
@@ -111,22 +111,22 @@ boot.
 
 ## Configuration
 
-UCI, `/etc/config/9router-go`:
+UCI, `/etc/config/9router-next`:
 
 ```sh
-uci set 9router-go.main.port='20130'      # dashboard is served here too
-uci set 9router-go.main.host=''           # empty = all interfaces, 127.0.0.1 = LAN-off
-uci set 9router-go.main.data_dir='/opt/9router'
-uci set 9router-go.main.auto_update='0'
-uci set 9router-go.main.log_level='info'
-uci set 9router-go.main.initial_password='…'  # first dashboard login, empty = none
-uci commit 9router-go
-/etc/init.d/9router-go restart
+uci set 9router-next.main.port='20130'      # dashboard is served here too
+uci set 9router-next.main.host=''           # empty = all interfaces, 127.0.0.1 = LAN-off
+uci set 9router-next.main.data_dir='/opt/9router'
+uci set 9router-next.main.auto_update='0'
+uci set 9router-next.main.log_level='info'
+uci set 9router-next.main.initial_password='…'  # first dashboard login, empty = none
+uci commit 9router-next
+/etc/init.d/9router-next restart
 ```
 
-The same settings appear in LuCI under **Services → 9router-go**, plus a status
+The same settings appear in LuCI under **Services → 9router-next**, plus a status
 badge, a dashboard link that uses the router's own hostname, and
-Start/Stop/Restart buttons. Those buttons call `/etc/init.d/9router-go` through
+Start/Stop/Restart buttons. Those buttons call `/etc/init.d/9router-next` through
 a small LuCI endpoint, so they still work when the gateway's own HTTP listener
 is wedged.
 
@@ -155,17 +155,17 @@ router anyone on the LAN can reconfigure — but it leaves an operator who only
 has the web UI stuck until they have a shell. Setting the password at install
 time skips it:
 ```sh
-uci set 9router-go.main.initial_password='a-password-you-choose'
-uci commit 9router-go
-/etc/init.d/9router-go restart
+uci set 9router-next.main.initial_password='a-password-you-choose'
+uci commit 9router-next
+/etc/init.d/9router-next restart
 ```
 The value is exported as `INITIAL_PASSWORD` and is **plain text in
-`/etc/config/9router-go`** (mode `0644`, like every UCI file). Change it from
+`/etc/config/9router-next`** (mode `0644`, like every UCI file). Change it from
 the dashboard after the first login, which stores a bcrypt hash in the settings
 database, and then clear the option so the plain-text copy goes away:
 ```sh
-uci set 9router-go.main.initial_password=''
-uci commit 9router-go
+uci set 9router-next.main.initial_password=''
+uci commit 9router-next
 ```
 Note that this file already holds `jwt_secret`, which is enough to forge a
 session, so a local reader has an equivalent secret either way; the option does
@@ -176,11 +176,11 @@ world-readable by default, so do not reuse a password from anywhere else.
 
 | Path | Command | When to use |
 | --- | --- | --- |
-| opkg | `opkg update && opkg upgrade 9router-go` | default; the package owns the version |
-| self-update | `9router-go update` | no feed registered, or a newer binary than the feed carries |
+| opkg | `opkg update && opkg upgrade 9router-next` | default; the package owns the version |
+| self-update | `9router-next update` | no feed registered, or a newer binary than the feed carries |
 
-Self-update rewrites `/opt/9router/bin/9router-go` and records the version in
-`/etc/9router-go/runtime-version`. The next `opkg upgrade` compares that record
+Self-update rewrites `/opt/9router/bin/9router-next` and records the version in
+`/etc/9router-next/runtime-version`. The next `opkg upgrade` compares that record
 with the package version and copies the package binary over the runtime copy when
 the package is newer; the package always wins, so a device cannot be left running
 a build opkg did not install.
@@ -192,9 +192,9 @@ flash write.
 ## Service control
 
 ```sh
-/etc/init.d/9router-go start|stop|restart|status|enable|disable
-/etc/init.d/9router-go sync_cron 0|1   # remove / install the probe cron entry
-logread -e 9router-go          # service log
+/etc/init.d/9router-next start|stop|restart|status|enable|disable
+/etc/init.d/9router-next sync_cron 0|1   # remove / install the probe cron entry
+logread -e 9router-next          # service log
 wget -qO- http://127.0.0.1:20130/health
 ```
 
@@ -203,9 +203,9 @@ a binary that cannot start does not fill the log. A process that stays alive but
 stops answering is caught by the health check, which is installed automatically:
 
 ```sh
-uci get 9router-go.main.healthcheck          # 1 (default) or 0
-uci get 9router-go.main.healthcheck_threshold # failures before restart, 3
-uci get 9router-go.main.healthcheck_timeout   # seconds per probe, 5
+uci get 9router-next.main.healthcheck          # 1 (default) or 0
+uci get 9router-next.main.healthcheck_threshold # failures before restart, 3
+uci get 9router-next.main.healthcheck_timeout   # seconds per probe, 5
 ```
 
 `sync_cron` is the only thing that writes the once-a-minute probe into
@@ -221,11 +221,11 @@ The probe runs unless procd reports the service as stopped. A stopped
 gateway is procd's business — it respawns a crash, and applies its own backoff to
 a binary that cannot start — and the probe covering that case would restart it
 every `healthcheck_threshold` minutes, bypassing the backoff. It also keeps the
-probe quiet while `9router-go-backup` stops the gateway to copy the database,
+probe quiet while `9router-next-backup` stops the gateway to copy the database,
 which otherwise counts a deliberate stop as a failure and can restart the service
 mid-copy.
 
-The gate reads `/etc/init.d/9router-go status` and skips only on a verdict that
+The gate reads `/etc/init.d/9router-next status` and skips only on a verdict that
 names the service stopped (`not running` or `stopped`). Anything else — including
 the help text a call returns on OpenWrt 18.06 and 19.07, where `status` is not a
 registered rc.common action — is treated as "the gate cannot decide" and the probe
@@ -235,10 +235,10 @@ in the probe rather than turning every check into a failed URL.
 
 ## Memory and file limits
 ```sh
-uci set 9router-go.main.mem_limit='64'        # MiB, 0 = no limit (default)
-uci set 9router-go.main.nofile_limit='4096'   # 0 = system default
-uci commit 9router-go
-/etc/init.d/9router-go restart
+uci set 9router-next.main.mem_limit='64'        # MiB, 0 = no limit (default)
+uci set 9router-next.main.nofile_limit='4096'   # 0 = system default
+uci commit 9router-next
+/etc/init.d/9router-next restart
 ```
 `mem_limit` is exported as `GOMEMLIMIT`, Go's **soft** heap ceiling: the garbage
 collector works harder as the heap approaches it, instead of the process growing
@@ -270,13 +270,13 @@ system default (1024 on most images).
 ## LAN firewall
 
 ```sh
-uci set 9router-go.main.open_lan=1   # default 0: LAN access stays closed
-uci commit 9router-go
-/etc/init.d/9router-go restart
+uci set 9router-next.main.open_lan=1   # default 0: LAN access stays closed
+uci commit 9router-next
+/etc/init.d/9router-next restart
 ```
 
 When `open_lan` is `1` the init script creates one `uci-firewall` rule
-(`9router-go-allow-lan`, `src=lan`, `proto=tcp udp`, `dest_port=<port>`,
+(`9router-next-allow-lan`, `src=lan`, `proto=tcp udp`, `dest_port=<port>`,
 `target=ACCEPT`). Turning the option back to `0` deletes every rule carrying that
 name, as does removing the package. Nothing is opened automatically and nothing
 is forwarded from WAN; the rule is LAN input only.
@@ -284,10 +284,10 @@ is forwarded from WAN; the rule is LAN input only.
 ## Backup before a flash
 
 ```sh
-9router-go-backup save                  # /etc/9router-go/backup/data.sqlite
-9router-go-backup save /tmp/usb/data.sqlite
-9router-go-backup restore [file]        # keeps the replaced file as *.before-restore
-9router-go-backup list
+9router-next-backup save                  # /etc/9router-next/backup/data.sqlite
+9router-next-backup save /tmp/usb/data.sqlite
+9router-next-backup restore [file]        # keeps the replaced file as *.before-restore
+9router-next-backup list
 ```
 
 The database is not the only state: uploaded media under `data_dir/uploads` is
@@ -296,7 +296,7 @@ archived to `<file>.uploads.tar` beside it and restored from the same path by
 `tar` is absent the media is skipped with a message and the database backup still
 succeeds.
 
-`/etc/9router-go` survives sysupgrade with "keep settings", so the default backup
+`/etc/9router-next` survives sysupgrade with "keep settings", so the default backup
 location comes back after the flash. Copy the file off the device before
 overwriting the firmware anyway.
 
@@ -347,7 +347,7 @@ package inside it, and asserts the service starts through procd, answers
 service start for real: a chroot or docker rootfs can run `opkg install` but
 cannot run procd as PID 1. It also boots 23.05.5, and after the first
 install it walks the documented lifecycle instead of stopping at "it started":
-register the served feed with `9router-go-feed add`, `opkg update`, reinstall
+register the served feed with `9router-next-feed add`, `opkg update`, reinstall
 the package through the feed, and assert the probe cron entry stays single,
 the generated JWT secret survives and the service comes back; flip `open_lan`
 on and off and assert the firewall rule follows; then `opkg remove` and assert
