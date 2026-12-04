@@ -119,6 +119,11 @@ func freePiTestRequest(t *testing.T, srv *httptest.Server, token string, connDat
 // --- P2: transport contract ----------------------------------------------
 
 func TestFreePiForward_SendsSessionHeadersAndLeavesBodyAlone(t *testing.T) {
+	// Pin the published version: without a stub this test dials free-pi's real
+	// /client-version, so it passes only until upstream publishes a new release
+	// and then fails on the number it was never testing (AGENTS.md §5.C.3).
+	versionStub(t, `{"min":"`+providers.FreePiClientVersion+`","latest":"`+providers.FreePiClientVersion+`"}`)
+
 	var gotHeaders http.Header
 	var gotBody []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

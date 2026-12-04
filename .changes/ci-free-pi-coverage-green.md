@@ -1,0 +1,28 @@
+### Fixed
+
+- **CI is green again on the web, race, and coverage jobs.** Three
+  non-deterministic tests and one Go toolchain interaction were behind the red
+  runs, not a regression in the gateway.
+- **The console-log contrast test no longer looks for a light theme.** The
+  theme system now ships four dark-only families (Material You, classic,
+  night-owl, sakura), so the old `surface-2 (light)` lookup threw before any
+  assertion ran. The test resolves `--app-surface-2`/`--app-bg` per family and
+  checks the rendered `dark:` tone against every family's panel. This replaces
+  the removed light-panel contract on purpose: there is no light appearance to
+  measure any more, and checking only the default family would let a lighter
+  family ship an unreadable row.
+- **The free-pi header test no longer dials the real `/client-version`.** It
+  asserted the compiled version while the forward path refreshed the live
+  snapshot, so it passed only until upstream published again — 0.6.29 in CI,
+  0.6.30 locally. A package `TestMain` now pins the endpoint for every executor
+  test, and this case adds its own stub; the suite is offline by construction.
+- **The doctor port test no longer depends on a daemon running on the host.**
+  `checkPort` reads the process-wide pid claim, so a developer running the
+  gateway routed the "foreign listener" case through the "wedged, ours" branch.
+  The test stubs the claim to zero; the wedged branch already has its own
+  stubbed cases.
+- **Coverage runs with `-pgo=off`.** With `cmd/9router-go/default.pgo` present,
+  `go test -cover ./...` hits golang/go#80891: the linker reports a
+  `fingerprint mismatch` between a coverage-instrumented package and its PGO
+  build. PGO only affects optimisation, so disabling it for the coverage run
+  removes the failure without changing what is measured.

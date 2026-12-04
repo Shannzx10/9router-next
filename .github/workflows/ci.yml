@@ -442,8 +442,14 @@ jobs:
       # `-covermode=atomic` even without -race: the default `set` mode is
       # undefined under concurrent execution, and several packages run tests in
       # parallel, which would make the total vary between runs for no reason.
+      #
+      # `-pgo=off` is a workaround for golang/go#80891: with
+      # cmd/9router-go/default.pgo present, `go test -cover ./...` links a
+      # coverage-instrumented package against a differently fingerprinted PGO
+      # build of the same package and fails with "fingerprint mismatch". PGO
+      # only affects optimisation, so it buys nothing in a coverage run.
       - name: Test with coverage
-        run: go test -count=1 -covermode=atomic -coverprofile=coverage.out ./...
+        run: go test -count=1 -pgo=off -covermode=atomic -coverprofile=coverage.out ./...
       - name: Coverage gate
         run: bash scripts/coverage-gate.sh coverage.out
       # Published so a reviewer can see *which* functions moved, not just that

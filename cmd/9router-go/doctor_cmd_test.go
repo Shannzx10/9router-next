@@ -150,6 +150,13 @@ func TestCheckPortFreePasses(t *testing.T) {
 }
 
 func TestCheckPortReportsNonHealthAnswerAsForeign(t *testing.T) {
+	// A live daemon elsewhere on the host would otherwise route this through the
+	// "wedged, ours" branch and the test would depend on whether the developer
+	// happens to be running the gateway (AGENTS.md §5.C.4).
+	originalPID := runningPID
+	t.Cleanup(func() { runningPID = originalPID })
+	runningPID = func() int { return 0 }
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not the gateway", http.StatusNotFound)

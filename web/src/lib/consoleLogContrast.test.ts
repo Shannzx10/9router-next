@@ -64,13 +64,36 @@ function oklchToRgb(value: string): Rgb {
   }) as Rgb
 }
 
-function cssToken(css: string, name: string, theme: 'light' | 'dark'): Rgb {
-  const darkStart = css.indexOf('.dark {')
-  const scope = theme === 'dark' ? css.slice(darkStart) : css.slice(0, darkStart)
-  const match = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`).exec(scope)
-  if (!match) throw new Error(`design token ${name} (${theme}) not found in index.css`)
+/** Concatenates every top-level block whose selector is exactly `selector`. */
+function cssBlocks(css: string, selector: string): string {
+  const blocks: string[] = []
+  let from = 0
+  for (;;) {
+    const start = css.indexOf(selector, from)
+    if (start === -1) return blocks.join('\n')
+    const end = css.indexOf('}', start)
+    if (end === -1) throw new Error(`unterminated block for ${selector}`)
+    blocks.push(css.slice(start, end))
+    from = end + 1
+  }
+}
+
+function cssToken(scope: string, name: string): Rgb {
+  const match = new RegExp(`--app-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(scope)
+  if (!match) throw new Error(`design token --app-${name} not found in index.css`)
   return parseHex(match[1])
 }
+
+// 9router-next has no light mode: every family is a dark appearance, and the
+// surface tokens live in one block per family. Material You is the default
+// `.dark` block; classic and sakura override it by attribute; night-owl
+// defines its surfaces without the `.dark` qualifier.
+const THEME_SCOPES = [
+  { name: 'material-you', selector: '.dark {' },
+  { name: 'classic', selector: ".dark[data-theme='classic'] {" },
+  { name: 'night-owl', selector: ":root[data-theme='night-owl'] {" },
+  { name: 'sakura', selector: ".dark[data-theme='sakura'] {" },
+] as const
 
 // Values read from the built web/dist/assets/*.css of this commit.
 const LEVEL_PAIRS = [
@@ -84,26 +107,29 @@ describe('console log level colours', () => {
   const css = readFileSync(TOKENS, 'utf8')
   const source = readFileSync(STREAM, 'utf8')
 
-  // bg-surface-2 at /50 over the page background: the actual row backdrop.
-  const panels = {
-    light: composite(cssToken(css, 'surface-2', 'light'), cssToken(css, 'bg', 'light'), 0.5),
-    dark: composite(cssToken(css, 'surface-2', 'dark'), cssToken(css, 'bg', 'dark'), 0.5),
+  // bg-surface-2 at /50 over the page background: the actual row backdrop,
+  // resolved per theme family because each one has its own surface tokens.
+  const panels = Object.fromEntries(
+    THEME_SCOPES.map(({ name, selector }) => {
+      const scope = cssBlocks(css, selector)
+      return [name, composite(cssToken(scope, 'surface-2'), cssToken(scope, 'bg'), 0.5)] as const
+    }),
+  ) as Record<(typeof THEME_SCOPES)[number]['name'], Rgb>
+
+  // `.dark` is on <html> permanently, so the dark tone is what renders; the
+  // base tone is the fallback class. Check the dark tone against every family,
+  // not just the default one, or a family with a lighter panel ships unreadable.
+  for (const { name } of THEME_SCOPES) {
+    it.each(LEVEL_PAIRS)(`$level clears 4.5:1 on the ${name} panel`, ({ darkOklch }) => {
+      const ratio = contrastRatio(oklchToRgb(darkOklch), panels[name])
+      expect(ratio).toBeGreaterThanOrEqual(4.5)
+    })
   }
 
-  it.each(LEVEL_PAIRS)('$level clears 4.5:1 on the light panel', ({ lightOklch }) => {
-    const ratio = contrastRatio(oklchToRgb(lightOklch), panels.light)
-    expect(ratio).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it.each(LEVEL_PAIRS)('$level clears 4.5:1 on the dark panel', ({ darkOklch }) => {
-    const ratio = contrastRatio(oklchToRgb(darkOklch), panels.dark)
-    expect(ratio).toBeGreaterThanOrEqual(4.5)
-  })
-
-  // Every level must name a tone for both themes: a one-theme-only class drops
-  // the row to inherited text colour in the other theme, which is the exact
-  // "everything reads the same" failure this page was fixed for.
-  it.each(LEVEL_PAIRS)('$level defines a tone for both themes', ({ family, light, dark }) => {
+  // Every level must name a tone for the base and dark variants: a
+  // one-variant-only class drops the row to inherited text colour, which is the
+  // exact "everything reads the same" failure this page was fixed for.
+  it.each(LEVEL_PAIRS)('$level defines a tone for both variants', ({ family, light, dark }) => {
     const lightShade = light.split('-')[1]
     const darkShade = dark.split('-')[1]
     expect(lightShade).not.toBe(darkShade)
