@@ -64,7 +64,7 @@
   <div class="flex flex-col gap-3 {enabled ? '' : 'opacity-60'}">
     <div class="flex flex-wrap items-center gap-3">
       <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
-        <span class="material-symbols-outlined text-[20px]">{icon}</span>
+        <span class="material-symbols-outlined text-[20px]" style="font-size: 20px;">{icon}</span>
       </div>
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">
@@ -90,22 +90,25 @@
               <code class="block max-w-full truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted">
                 {model}
               </code>
-              <span class="flex min-w-0 items-center gap-1.5 text-[10px] text-text-muted">
-                {#if caps?.vision}
-                  <span class="inline-flex items-center gap-1" title="Vision — supports image input">
-                    <span class="material-symbols-outlined text-[12px] leading-none text-text-muted/70">visibility</span>
-                    Vision
-                  </span>
-                {/if}
-                {#if caps?.reasoning}
-                  <span class="inline-flex items-center gap-1" title="Reasoning — supports reasoning / thinking">
-                    <span class="material-symbols-outlined text-[12px] leading-none text-text-muted/70">neurology</span>
-                    Reasoning
-                  </span>
-                {/if}
-                {#if !caps?.vision && !caps?.reasoning}
-                  <span class="italic text-text-muted/60">No extra capabilities</span>
-                {/if}
+              <span class="flex min-w-0 items-center gap-1 pl-1">
+                <span class="inline-flex items-center gap-0.5">
+                  {#if caps?.vision}
+                    <div class="relative inline-flex group/tt">
+                      <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">visibility</span>
+                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                        Vision — Supports image input
+                      </div>
+                    </div>
+                  {/if}
+                  {#if caps?.reasoning}
+                    <div class="relative inline-flex group/tt">
+                      <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">neurology</span>
+                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                        Reasoning — Supports reasoning / thinking
+                      </div>
+                    </div>
+                  {/if}
+                </span>
               </span>
             </div>
             <div class="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
