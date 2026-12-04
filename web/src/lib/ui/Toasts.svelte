@@ -1,54 +1,46 @@
 <script lang="ts">
-  // Port of the toast stack in upstream DashboardLayout.js.
+  // Port of the toast stack in upstream DashboardLayout.js. The card keeps the
+  // surface frame used by the rest of the dashboard; only the icon carries the
+  // semantic colour, so a success toast does not repaint the whole card green.
   import { notifications, type NotificationType } from '../notifications'
 
-  function toastStyle(type: NotificationType): { wrapper: string; icon: string } {
+  function toastStyle(type: NotificationType): { chip: string; icon: string } {
     if (type === 'success') {
-      return {
-        wrapper: 'border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400',
-        icon: 'check_circle',
-      }
+      return { chip: 'bg-emerald-500/10 text-emerald-400', icon: 'check_circle' }
     }
     if (type === 'error') {
-      return {
-        wrapper: 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400',
-        icon: 'error',
-      }
+      return { chip: 'bg-rose-500/10 text-rose-400', icon: 'error' }
     }
     if (type === 'warning') {
-      return {
-        wrapper: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400',
-        icon: 'warning',
-      }
+      return { chip: 'bg-amber-500/10 text-amber-400', icon: 'warning' }
     }
-    return {
-      wrapper: 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400',
-      icon: 'info',
-    }
+    return { chip: 'bg-brand-500/10 text-brand-500', icon: 'info' }
   }
 </script>
 
-<div class="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
+<div class="pointer-events-none fixed right-4 top-4 z-[80] flex w-[min(92vw,360px)] flex-col gap-2">
   {#each $notifications as n (n.id)}
     {@const style = toastStyle(n.type)}
-    <div class="rounded-lg border px-3 py-2 shadow-lg backdrop-blur-sm {style.wrapper}">
-      <div class="flex items-start gap-2">
-        <span class="material-symbols-outlined text-[18px] leading-5">{style.icon}</span>
-        <div class="min-w-0 flex-1">
-          {#if n.title}<p class="text-xs font-semibold mb-0.5">{n.title}</p>{/if}
-          <p class="text-xs whitespace-pre-wrap break-words">{n.message}</p>
-        </div>
-        {#if n.dismissible}
-          <button
-            type="button"
-            onclick={() => notifications.removeNotification(n.id)}
-            class="text-current/70 hover:text-current cursor-pointer"
-            aria-label="Dismiss notification"
-          >
-            <span class="material-symbols-outlined text-[16px]">close</span>
-          </button>
+    <div class="pointer-events-auto flex items-start gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 shadow-[var(--shadow-elev)] fade-in">
+      <span class="flex size-6 shrink-0 items-center justify-center rounded-full {style.chip}">
+        <span class="material-symbols-outlined text-[15px] leading-none">{style.icon}</span>
+      </span>
+      <div class="min-w-0 flex-1">
+        {#if n.title}
+          <p class="mb-0.5 text-xs font-semibold text-text-main">{n.title}</p>
         {/if}
+        <p class="whitespace-pre-wrap break-words text-xs leading-relaxed text-text-muted">{n.message}</p>
       </div>
+      {#if n.dismissible}
+        <button
+          type="button"
+          onclick={() => notifications.removeNotification(n.id)}
+          class="-mr-1 shrink-0 rounded p-1 text-text-subtle transition-colors hover:bg-surface-2 hover:text-text-main cursor-pointer"
+          aria-label="Dismiss notification"
+        >
+          <span class="material-symbols-outlined text-[15px] leading-none">close</span>
+        </button>
+      {/if}
     </div>
   {/each}
 </div>
