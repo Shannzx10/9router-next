@@ -4,8 +4,10 @@
 </script>
 
 <script lang="ts">
-  import { Info, Search, X } from 'lucide-svelte'
+  import { Search, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection, type ProviderNode } from '../../api/client'
+  import Modal from '../../lib/ui/Modal.svelte'
+  import Button from '../../lib/ui/Button.svelte'
   import ModelPill from './ModelPill.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import {
@@ -18,7 +20,6 @@
   import { EMPTY_PICKER_EXTRAS, loadPickerExtras } from './pickerExtras'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
   import { parseSearchQuery } from '../../lib/modelSearchFilter'
-  import { pushEscapeHandler } from '../../lib/ui/escapeStack'
 
   interface Props {
     isOpen: boolean
@@ -92,14 +93,6 @@
     }
   })
 
-  // The picker opens over Create/Edit Combo. Registering on the shared stack
-  // makes Escape close the picker alone; without it the dialog underneath
-  // took the key and closed, leaving the picker floating over nothing.
-  $effect(() => {
-    if (!isOpen) return
-    return pushEscapeHandler(() => onClose())
-  })
-
   let groups = $derived(
     resolveModelPickerGroups(connections, providerNodes, {
       modelAliases: modelAliases ?? fetchedExtras.modelAliases,
@@ -131,161 +124,152 @@
   }
 </script>
 
-{#if isOpen}
-  <div class="fixed inset-0 z-[70] flex items-center justify-center p-4">
-    <!-- Overlay -->
-    <div class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in" onclick={onClose} aria-hidden="true"></div>
+{#snippet footer()}
+  <span class="mr-auto text-[11px] text-text-muted">
+    {#if target === 'playground' || target === 'judge' || target === 'router'}
+      {addedModelValues.length > 0 ? '1 model selected' : 'No model selected'}
+    {:else}
+      {addedModelValues.length} model{addedModelValues.length === 1 ? '' : 's'} selected
+    {/if}
+  </span>
+  <Button variant="primary" size="sm" onclick={onClose}>Done</Button>
+{/snippet}
 
-    <div
-      class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in overflow-hidden flex flex-col max-h-[85vh] z-10 p-4!"
-      role="dialog"
-      aria-modal="true"
-    >
-      <!-- Header (traffic lights + title) -->
-      <div class="flex items-center justify-between p-2 border-b border-border-subtle -m-4 mb-4">
-        <div class="flex items-center">
-          <div class="hidden md:flex items-center gap-2 mr-4 ml-2">
-            <button
-              type="button"
-              onclick={onClose}
-              aria-label="Close"
-              title="Close"
-              class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center"
-            >
-              <span class="text-[9px] font-bold text-white leading-none">✕</span>
-            </button>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-          </div>
-          <h2 class="text-lg font-semibold text-text-main">
-            {target === 'vision'
-              ? 'Add Vision Model'
-              : target === 'audio'
-                ? 'Add Audio Model'
-                : target === 'judge'
-                  ? 'Select Judge Model'
-                  : target === 'router'
-                    ? 'Select System One Router'
-                    : target === 'key'
-                      ? 'Models this key may call'
-                      : target === 'playground'
-                        ? 'Select Model'
-                        : 'Add Model to Combo'}
-          </h2>
-        </div>
-        <button
-          type="button"
-          onclick={onClose}
-          aria-label="Close"
-          class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
-        >
-          <X class="w-4 h-4" />
-        </button>
-      </div>
-
-      <!-- Info bar -->
-      <div class="flex items-center gap-2 mb-3 px-2.5 py-2 bg-brand-500/10 border border-brand-500/20 rounded-lg text-xs text-text-muted">
-        <Info class="w-3.5 h-3.5 text-brand-500 shrink-0" />
-        <span>
-          {target === 'key'
-            ? 'Click to add or remove a model. The change is applied when the policy is saved.'
+<Modal
+  {isOpen}
+  onClose={onClose}
+  title={target === 'vision'
+    ? 'Add Vision Model'
+    : target === 'audio'
+      ? 'Add Audio Model'
+      : target === 'judge'
+        ? 'Select Judge Model'
+        : target === 'router'
+          ? 'Select System One Router'
+          : target === 'key'
+            ? 'Models this key may call'
             : target === 'playground'
-              ? 'Click a model to use it for this Playground session.'
-              : 'Click to add, click again to remove. Changes are saved automatically.'}
-        </span>
-      </div>
+              ? 'Select Model'
+              : 'Add Model to Combo'}
+  icon={target === 'vision'
+    ? 'visibility'
+    : target === 'audio'
+      ? 'hearing'
+      : target === 'judge'
+        ? 'gavel'
+        : target === 'router'
+          ? 'psychology'
+          : target === 'key'
+            ? 'key'
+            : target === 'playground'
+              ? 'smart_toy'
+              : 'add_circle'}
+  size="lg"
+  {footer}
+>
+  <div class="flex flex-col gap-3">
+    <!-- Behaviour hint -->
+    <div class="flex items-start gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-[11px] leading-relaxed text-text-muted">
+      <span class="material-symbols-outlined shrink-0 text-[14px] text-brand-500">info</span>
+      <span>
+        {target === 'key'
+          ? 'Click to add or remove a model. The change is applied when the policy is saved.'
+          : target === 'playground'
+            ? 'Click a model to use it for this Playground session.'
+            : 'Click to add, click again to remove. Changes are saved automatically.'}
+      </span>
+    </div>
 
-      <!-- Search -->
-      <div class="mb-3">
-        <div class="relative">
-          <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search models (e.g. claude -haiku, !embed, /regex/)..."
-            bind:value={searchQuery}
-            class="w-full bg-surface border border-border rounded pl-8 pr-24 py-1.5 text-xs text-text-main placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-brand-500/50"
-          />
-          <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-            {#if parsedQuery.isRegex}
-              <span class="text-[10px] px-1 py-0.2 rounded bg-brand-500/10 text-brand-500 font-mono font-medium">regex</span>
-            {:else if parsedQuery.negativeTerms.length > 0}
-              <span class="text-[10px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-500 font-mono font-medium">!exclude</span>
-            {/if}
-            {#if searchQuery}
-              <button
-                type="button"
-                onclick={clearSearch}
-                aria-label="Clear search"
-                class="p-1 rounded text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors"
-              >
-                <X class="w-3.5 h-3.5" />
-              </button>
-            {/if}
-          </div>
-        </div>
-      </div>
-
-      <!-- Categories & Models List -->
-      <div class="max-h-[400px] overflow-y-auto space-y-3 custom-scrollbar">
-        <!-- Combos section - always first -->
-        {#if filteredCombos.length > 0}
-          <div>
-            <div class="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5 z-10">
-              <span class="text-xs font-medium text-brand-500">Combos</span>
-              <span class="text-[10px] text-text-muted">({filteredCombos.length})</span>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              {#each filteredCombos as combo (combo.id)}
-                <ModelPill
-                  label={combo.name}
-                  value={combo.name}
-                  isAdded={addedModelValues.includes(combo.name)}
-                  onToggle={handleToggle}
-                />
-              {/each}
-            </div>
-          </div>
+    <!-- Search -->
+    <div class="relative">
+      <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+      <input
+        type="text"
+        placeholder="Search models (e.g. claude -haiku, !embed, /regex/)..."
+        aria-label="Search models"
+        bind:value={searchQuery}
+        class="h-9 w-full rounded-lg border border-border bg-bg pl-9 pr-24 text-xs text-text-main placeholder-text-muted/70 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+      />
+      <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+        {#if parsedQuery.isRegex}
+          <span class="rounded border border-brand-500/30 bg-brand-500/10 px-1 py-0.5 font-mono text-[10px] font-medium text-brand-500">regex</span>
+        {:else if parsedQuery.negativeTerms.length > 0}
+          <span class="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 font-mono text-[10px] font-medium text-amber-500">!exclude</span>
         {/if}
-
-        <!-- Provider sections -->
-        {#each filteredGroups as group (group.id)}
-          <div>
-            <div class="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5 z-10">
-              <ProviderArtwork
-                id={group.id}
-                alt={group.name}
-                class="w-3.5 h-3.5 object-contain rounded-sm text-[9px] leading-none font-semibold"
-              />
-              <span class="text-xs font-medium text-brand-500">
-                {formatEmailLabel(group.name, $emailPrivacy)}
-              </span>
-              <span class="text-[10px] text-text-muted">
-                ({group.models.length})
-              </span>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              {#each group.models as model (model.value)}
-                <ModelPill
-                  label={model.name}
-                  value={model.value}
-                  isAdded={addedModelValues.includes(model.value)}
-                  vision={model.caps.vision}
-                  reasoning={model.caps.reasoning}
-                  deprecated={model.deprecated}
-                  onToggle={handleToggle}
-                />
-              {/each}
-            </div>
-          </div>
-        {/each}
-
-        {#if filteredCombos.length === 0 && filteredGroups.length === 0}
-          <div class="text-center py-4 text-text-muted">
-            <Search class="w-6 h-6 mx-auto mb-1 opacity-50" />
-            <p class="text-xs">No models found</p>
-          </div>
+        {#if searchQuery}
+          <button
+            type="button"
+            onclick={clearSearch}
+            aria-label="Clear search"
+            class="rounded p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main cursor-pointer"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
         {/if}
       </div>
     </div>
+
+    <!-- Combos + provider groups -->
+    <div class="flex max-h-[48vh] min-h-[120px] flex-col gap-3 overflow-y-auto pr-1 custom-scrollbar">
+      {#if filteredCombos.length > 0}
+        <section>
+          <header class="sticky top-0 z-10 flex items-center gap-2 bg-surface py-1">
+            <span class="material-symbols-outlined text-[14px] text-brand-500">layers</span>
+            <span class="text-[11px] font-semibold uppercase tracking-wide text-text-subtle">Combos</span>
+            <span class="rounded-full border border-border bg-surface-2 px-1.5 text-[10px] font-medium text-text-muted">
+              {filteredCombos.length}
+            </span>
+          </header>
+          <div class="mt-1 flex flex-wrap gap-1.5">
+            {#each filteredCombos as combo (combo.id)}
+              <ModelPill
+                label={combo.name}
+                value={combo.name}
+                isAdded={addedModelValues.includes(combo.name)}
+                onToggle={handleToggle}
+              />
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      {#each filteredGroups as group (group.id)}
+        <section>
+          <header class="sticky top-0 z-10 flex min-w-0 items-center gap-2 bg-surface py-1">
+            <ProviderArtwork
+              id={group.id}
+              alt={group.name}
+              class="h-4 w-4 shrink-0 rounded object-contain text-[9px] font-semibold leading-none"
+            />
+            <span class="min-w-0 truncate text-[11px] font-semibold text-text-main">
+              {formatEmailLabel(group.name, $emailPrivacy)}
+            </span>
+            <span class="shrink-0 rounded-full border border-border bg-surface-2 px-1.5 text-[10px] font-medium text-text-muted">
+              {group.models.length}
+            </span>
+          </header>
+          <div class="mt-1 flex flex-wrap gap-1.5">
+            {#each group.models as model (model.value)}
+              <ModelPill
+                label={model.name}
+                value={model.value}
+                isAdded={addedModelValues.includes(model.value)}
+                vision={model.caps.vision}
+                reasoning={model.caps.reasoning}
+                deprecated={model.deprecated}
+                onToggle={handleToggle}
+              />
+            {/each}
+          </div>
+        </section>
+      {/each}
+
+      {#if filteredCombos.length === 0 && filteredGroups.length === 0}
+        <div class="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border bg-bg px-4 py-8 text-center">
+          <span class="material-symbols-outlined text-[24px] text-text-muted/40">search_off</span>
+          <p class="text-xs text-text-muted">No models match this search</p>
+        </div>
+      {/if}
+    </div>
   </div>
-{/if}
+</Modal>
