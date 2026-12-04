@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { RefreshCw, X } from 'lucide-svelte'
+  import { RefreshCw } from 'lucide-svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import { api, normalizeLastError, type ProviderConnection } from '../../api/client'
   import UsageDashboard from './UsageDashboard.svelte'
@@ -129,10 +130,15 @@
 
 {#if isPanelVisible('details.requests')}
 <Card padding="none" class="overflow-hidden border border-border">
-  <div class="px-5 py-3 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-surface-2">
-    <div>
-      <h2 class="font-headline text-sm font-bold text-text-main">Recent Request Details</h2>
-      <p class="font-body text-xs text-text-muted">Total recorded: {detailsTotal.toLocaleString()} requests</p>
+  <div class="flex flex-col gap-3 border-b border-border bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex min-w-0 items-center gap-2">
+      <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">receipt_long</span>
+      </span>
+      <div class="min-w-0">
+        <h2 class="text-sm font-semibold text-text-main">Request log</h2>
+        <p class="text-[11px] text-text-muted">Total recorded: {detailsTotal.toLocaleString()} requests</p>
+      </div>
     </div>
 
     <div class="flex items-center gap-2">
@@ -145,7 +151,7 @@
           type="text"
           placeholder="Filter model, account, provider..."
           bind:value={searchFilter}
-          class="w-44 sm:w-56 rounded-xl border border-border bg-surface pl-8 pr-3 py-1 text-xs text-text-main focus:outline-none focus:border-brand-500"
+          class="h-8 w-44 rounded-lg border border-border bg-bg pl-8 pr-3 text-xs text-text-main placeholder-text-muted/70 focus:border-brand-500 focus:outline-none sm:w-56"
         />
       </div>
 
@@ -167,37 +173,42 @@
   {/if}
 
   {#if detailsLoading}
-    <div class="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
-      <RefreshCw class="w-4 h-4 animate-spin" />
-      Loading request history...
+    <div class="flex items-center justify-center gap-2 p-10 text-xs text-text-muted">
+      <RefreshCw class="h-4 w-4 animate-spin" />
+      Loading request history…
     </div>
   {:else if displayDetails.length === 0}
-    <div class="p-12 text-center text-text-muted text-sm font-body">
-      {#if detailsError}
-        Nothing to show: the read failed, so the request history is unknown.
-      {:else if searchFilter}
-        No requests match filter "{searchFilter}".
-      {:else}
-        No request details recorded yet.
-      {/if}
+    <div class="flex flex-col items-center gap-1 px-4 py-10 text-center">
+      <span class="material-symbols-outlined text-[24px] text-text-muted/40">
+        {detailsError ? 'error' : searchFilter ? 'search_off' : 'receipt_long'}
+      </span>
+      <p class="text-xs text-text-muted">
+        {#if detailsError}
+          Nothing to show: the read failed, so the request history is unknown.
+        {:else if searchFilter}
+          No requests match filter "{searchFilter}"
+        {:else}
+          No request details recorded yet
+        {/if}
+      </p>
     </div>
   {:else}
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse text-xs font-body">
-        <thead class="bg-surface-2 border-b border-border text-text-muted uppercase text-[10px] font-semibold tracking-wider">
+        <thead class="bg-surface-2/60 border-b border-border text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
           <tr>
-            <th class="py-3 px-4 w-2"></th>
-            <th class="py-3 px-4">Time</th>
-            <th class="py-3 px-4">Account</th>
-            <th class="py-3 px-4">Provider</th>
-            <th class="py-3 px-4">Model</th>
-            <th class="py-3 px-4 text-right">TTFT</th>
-            <th class="py-3 px-4 text-right">Duration</th>
-            <th class="py-3 px-4 text-right">Prompt</th>
-            <th class="py-3 px-4 text-right">Completion</th>
-            <th class="py-3 px-4 text-right">Cached</th>
-            <th class="py-3 px-4 text-right">Cost</th>
-            <th class="py-3 px-4 text-right">Actions</th>
+            <th class="py-2.5 px-4 w-2"></th>
+            <th class="py-2.5 px-4">Time</th>
+            <th class="py-2.5 px-4">Account</th>
+            <th class="py-2.5 px-4">Provider</th>
+            <th class="py-2.5 px-4">Model</th>
+            <th class="py-2.5 px-4 text-right">TTFT</th>
+            <th class="py-2.5 px-4 text-right">Duration</th>
+            <th class="py-2.5 px-4 text-right">Prompt</th>
+            <th class="py-2.5 px-4 text-right">Completion</th>
+            <th class="py-2.5 px-4 text-right">Cached</th>
+            <th class="py-2.5 px-4 text-right">Cost</th>
+            <th class="py-2.5 px-4 text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border/60 font-code text-[11px]">
@@ -207,37 +218,37 @@
               class="hover:bg-surface-2 transition-colors cursor-pointer"
               onclick={() => openDetail(item)}
             >
-              <td class="py-3 px-4">
+              <td class="py-2.5 px-4">
                 <span
                   class="block w-2 h-2 rounded-full {item.status === 'success' || item.status === 'ok'
                     ? 'bg-success'
                     : 'bg-danger'}"
                 ></span>
               </td>
-              <td class="py-3 px-4 text-text-muted whitespace-nowrap text-[11px]">
+              <td class="py-2.5 px-4 text-text-muted whitespace-nowrap text-[11px]">
                 {timeAgo(item.timestamp)}
               </td>
-              <td class="py-3 px-4">
+              <td class="py-2.5 px-4">
                 <div class="flex items-center gap-1.5 max-w-[130px] truncate" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>
                   <span class="material-symbols-outlined text-[13px] text-text-subtle shrink-0">person</span>
                   <span class="truncate font-sans font-medium text-text-main text-[11px]">{acc.name}</span>
                 </div>
               </td>
-              <td class="py-3 px-4">
-                <div class="flex items-center gap-1.5">
+              <td class="py-2.5 px-4">
+                <div class="flex max-w-[130px] items-center gap-1.5">
                   {#if item.provider}
                     <ProviderArtwork
                       id={item.provider}
                       alt={item.provider}
-                      class="w-3.5 h-3.5 object-contain rounded shrink-0"
+                      class="size-3.5 shrink-0 rounded object-contain"
                     />
                   {/if}
-                  <span title={item.provider || undefined} class="font-sans">
+                  <span title={item.provider || undefined} class="truncate whitespace-nowrap font-sans">
                     {providerDisplayName(item.provider, providerNodes)}
                   </span>
                 </div>
               </td>
-              <td class="py-3 px-4 font-mono text-[11px] text-text-muted">
+              <td class="py-2.5 px-4 font-mono text-[11px] text-text-muted">
                 <div class="flex items-center gap-1 max-w-[140px] truncate" title={item.loopWarning ? `⚠️ ${item.loopWarning} · ${item.model}` : item.model}>
                   {#if item.loopWarning || (item.anomalies && item.anomalies.length > 0)}
                     <span class="text-amber-500 text-[12px] shrink-0" title={item.loopWarning || 'Possible loop detected'}>⚠️</span>
@@ -245,13 +256,13 @@
                   <span class="truncate block">{item.model}</span>
                 </div>
               </td>
-              <td class="py-3 px-4 text-right">
+              <td class="py-2.5 px-4 text-right">
                 {item.latency?.ttft && item.latency.ttft > 0 ? formatDuration(item.latency.ttft) : '—'}
               </td>
-              <td class="py-3 px-4 text-right font-medium text-text-main">
+              <td class="py-2.5 px-4 text-right font-medium text-text-main">
                 {formatDuration(item.latency?.total)}
               </td>
-              <td class="py-3 px-4 text-right">
+              <td class="py-2.5 px-4 text-right">
                 <div class="flex flex-col items-end">
                   <span>{fmt(getInputTokens(item.tokens))}</span>
                   {#if item.tokens?.saved_tokens}
@@ -263,17 +274,17 @@
                   {/if}
                 </div>
               </td>
-              <td class="py-3 px-4 text-right text-success">
+              <td class="py-2.5 px-4 text-right text-success">
                 {fmt(getOutputTokens(item.tokens))}
               </td>
-              <td class="py-3 px-4 text-right text-info">
+              <td class="py-2.5 px-4 text-right text-info">
                 {fmt(cachedTokensFor(item))}
               </td>
-              <td class="py-3 px-4 text-right font-mono text-emerald-500 text-[11px]">
+              <td class="py-2.5 px-4 text-right font-mono text-emerald-500 text-[11px]">
                 {item.cost ? costIn(item.cost, 4) : '—'}
               </td>
               {#if isPanelVisible('details.payload')}
-              <td class="py-3 px-4 text-right">
+              <td class="py-2.5 px-4 text-right">
                 <button
                   type="button"
                   onclick={(e) => {
@@ -294,7 +305,7 @@
 
     <!-- Pagination -->
     {#if detailsTotal > 50}
-      <div class="px-4 py-3 border-t border-border flex items-center justify-between text-xs text-text-muted bg-surface-2 font-body">
+      <div class="flex items-center justify-between border-t border-border bg-surface-2/60 px-4 py-3 text-[11px] text-text-muted">
         <div>
           Showing {details.length} of {detailsTotal.toLocaleString()} requests (Page {detailsPage})
         </div>
@@ -325,48 +336,45 @@
 <!-- Detail Modal (OmniRoute style) -->
 {#if selectedDetail && isPanelVisible('details.payload')}
   {@const acc = resolveAccount(selectedDetail)}
-  <div
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) closeDetail()
-    }}
-  >
-    <div class="w-full max-w-4xl lg:max-w-5xl max-h-[90vh] rounded-2xl bg-surface border border-border shadow-2xl flex flex-col overflow-hidden">
-      <!-- Modal Header -->
-      <div class="px-6 py-4 border-b border-border flex items-center justify-between bg-surface-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <span
-            class="w-2.5 h-2.5 rounded-full {selectedDetail.status === 'success' || selectedDetail.status === 'ok'
-              ? 'bg-success'
-              : 'bg-danger'}"
-          ></span>
-          <h3 class="font-headline text-base font-bold text-text-main">{selectedDetail.model}</h3>
-          <span title={selectedDetail.provider || undefined}>
-            <Badge variant="neutral" size="sm">{providerDisplayName(selectedDetail.provider, providerNodes)}</Badge>
-          </span>
-          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface border border-border text-xs font-medium text-text-main" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>
-            <span class="material-symbols-outlined text-[13px] text-brand-500">person</span>
-            {acc.name}
-          </span>
-          {#if selectedDetail.combo}
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-[11px] font-mono font-medium text-purple-400">
-              <span class="material-symbols-outlined text-[12px]">layers</span>
-              {selectedDetail.combo}
-            </span>
-          {/if}
-        </div>
-        <button
-          type="button"
-          onclick={closeDetail}
-          class="p-1 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-3 transition-colors cursor-pointer"
-          aria-label="Close"
-        >
-          <X class="w-5 h-5" />
-        </button>
-      </div>
+  {#snippet footer()}
+    <Button variant="secondary" size="sm" onclick={closeDetail}>
+      Close
+    </Button>
+  {/snippet}
 
-      <!-- Modal Body -->
-      <div class="flex-1 overflow-y-auto p-6 space-y-4 font-body text-xs">
+  <Modal
+    isOpen={true}
+    onClose={closeDetail}
+    title={selectedDetail.model}
+    icon="receipt_long"
+    size="full"
+    class="max-w-4xl lg:max-w-5xl"
+    {footer}
+  >
+    <div class="flex flex-col gap-4 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span
+          class="size-2.5 rounded-full {selectedDetail.status === 'success' || selectedDetail.status === 'ok'
+            ? 'bg-emerald-400'
+            : 'bg-rose-400'}"
+        ></span>
+        <span title={selectedDetail.provider || undefined}>
+          <Badge variant="neutral" size="sm">{providerDisplayName(selectedDetail.provider, providerNodes)}</Badge>
+        </span>
+        <span class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-text-main" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>
+          <span class="material-symbols-outlined text-[13px] text-brand-500">person</span>
+          {acc.name}
+        </span>
+        {#if selectedDetail.combo}
+          <span class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-medium text-text-main">
+            <span class="material-symbols-outlined text-[12px] text-brand-500">layers</span>
+            {selectedDetail.combo}
+          </span>
+        {/if}
+        <span class="ml-auto font-mono text-[10px] text-text-muted">
+          {formatLocalTimestamp(selectedDetail.timestamp)}
+        </span>
+      </div>
         <!-- Top Metrics / Execution Summary (OmniRoute style) -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="p-3 rounded-lg bg-surface-2 border border-border">
@@ -657,14 +665,6 @@
             </pre>
           {/if}
         </div>
-        </div>
-
-      <!-- Modal Footer -->
-      <div class="px-6 py-3 border-t border-border bg-surface-2 flex justify-end">
-        <Button variant="secondary" size="sm" onclick={closeDetail}>
-          Close
-        </Button>
-      </div>
     </div>
-  </div>
+  </Modal>
 {/if}

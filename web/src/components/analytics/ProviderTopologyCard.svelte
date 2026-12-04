@@ -61,9 +61,6 @@
   let isDragging = $state(false)
   let dragStart = { x: 0, y: 0 }
 
-  // Track image load errors to fallback to stylish initials
-  let imageErrors = $state<Record<string, boolean>>({})
-
   // Upstream exact node radius formula:
   // s = providers.length
   // a = Math.max(320, 204 * s / (2 * Math.PI)) // rx
@@ -142,8 +139,6 @@
         ? `M ${targetX} ${targetY} C ${targetX} ${(sourceY + targetY) / 2}, ${sourceX} ${(sourceY + targetY) / 2}, ${sourceX} ${sourceY}`
         : `M ${targetX} ${targetY} C ${(sourceX + targetX) / 2} ${targetY}, ${(sourceX + targetX) / 2} ${sourceY}, ${sourceX} ${sourceY}`
 
-      const textIcon = (p.name || p.id || '?').slice(0, 2).toUpperCase()
-
       return {
         ...p,
         x,
@@ -153,7 +148,6 @@
         isError,
         path,
         returnPath,
-        textIcon,
         color: p.color || '#6b7280'
       }
     })
@@ -227,7 +221,7 @@
   bind:this={containerEl}
   role="region"
   aria-label="Provider topology map"
-  class="h-[320px] w-full min-w-0 rounded-lg border border-border bg-bg-subtle/30 sm:h-[480px] relative overflow-hidden select-none cursor-grab active:cursor-grabbing"
+  class="h-[320px] w-full min-w-0 rounded-md bg-bg-subtle/30 sm:h-[480px] relative overflow-hidden select-none cursor-grab active:cursor-grabbing"
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
@@ -383,18 +377,22 @@
       {/if}
     </svg>
 
-    <!-- HTML Router Node (Center 0, 0) -->
+    <!-- HTML Router Node (Center 0, 0). Hidden while the map is empty: the
+         core would sit under the empty-state message and the two overlapped. -->
+    {#if displayProviders.length > 0}
     <div
-      class="absolute z-10 flex items-center justify-center px-5 py-3 rounded-xl border-2 min-w-[130px] {activeCount > 0 ? 'topology-router-core border-yellow-300 bg-gradient-to-br from-primary/30 via-yellow-400/20 to-cyan-400/25' : 'border-primary bg-primary/5 shadow-md'} pointer-events-auto"
+      class="absolute z-10 flex items-center justify-center px-5 py-3 rounded-xl border-2 min-w-[130px] {activeCount > 0 ? 'topology-router-core border-yellow-300 bg-surface bg-gradient-to-br from-primary/25 via-yellow-400/15 to-cyan-400/20' : 'border-primary bg-surface shadow-md'} pointer-events-auto"
       style="left: 0px; top: 0px; transform: translate(-50%, -50%);"
     >
-      <img
-        src="/favicon.svg?v=black"
-        alt="9router-next"
-        class="w-6 h-6 mr-2 object-contain {activeCount > 0 ? 'topology-router-icon' : ''}"
-        loading="lazy"
-        decoding="async"
-      />
+      <span class="mr-2 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black p-1.5">
+        <img
+          src="/favicon.svg?v=black"
+          alt="9router-next"
+          class="h-full w-full object-contain {activeCount > 0 ? 'topology-router-icon' : ''}"
+          loading="lazy"
+          decoding="async"
+        />
+      </span>
       <span class="text-sm font-bold {activeCount > 0 ? 'topology-router-label text-yellow-300' : 'text-primary'}">
         9router-next
       </span>
@@ -404,24 +402,21 @@
         </span>
       {/if}
     </div>
+    {/if}
     <!-- HTML Provider Nodes -->
     {#each geometry.nodes as node (node.id)}
       <div
         class="absolute flex items-center gap-2.5 px-4 py-2.5 rounded-lg border-2 transition-all duration-300 bg-bg shadow-sm pointer-events-auto {node.isActive ? 'topology-node-active-bounce' : ''}"
         style="left: {node.x}px; top: {node.y}px; transform: translate(-50%, -50%); border-color: {node.isActive ? node.color : node.isLast ? '#f59e0b' : 'var(--color-border)'}; box-shadow: {node.isActive ? `0 0 0 2px ${node.color}33` : node.isLast ? '0 0 8px rgba(245, 158, 11, 0.25)' : 'none'}; min-width: 150px;"
       >
-        <div
-          class="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
-          style="background-color: {node.color}15;"
+        <!-- Sidebar treatment: a tinted tile with the artwork inset on all
+             four sides, no border. The provider PNGs are opaque squares, so
+             the gap has to come from the image size, not from padding. -->
+        <span
+          class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/5"
         >
-          {#if !imageErrors[node.id]}
-            <ProviderArtwork id={node.id} class="w-6 h-6 rounded-sm object-contain" />
-          {:else}
-            <span class="text-sm font-bold" style="color: {node.color};">
-              {node.textIcon}
-            </span>
-          {/if}
-        </div>
+          <ProviderArtwork id={node.id} class="size-5 object-contain" />
+        </span>
         <span
           class="text-base font-medium truncate max-w-[200px]"
           style="color: {node.isActive ? node.color : 'var(--color-text)'}"
@@ -455,8 +450,9 @@
        nothing honest to draw. The router core and the zoom controls stay put so
        the card keeps its shape instead of collapsing. -->
   {#if displayProviders.length === 0}
-    <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-4 text-center text-sm text-text-muted">
-      No providers connected
+    <div class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-4 text-center">
+      <span class="material-symbols-outlined text-[24px] text-text-muted/40">hub</span>
+      <p class="text-xs text-text-muted">No providers connected</p>
     </div>
   {/if}
 

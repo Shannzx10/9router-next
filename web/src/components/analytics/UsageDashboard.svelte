@@ -165,11 +165,11 @@
     {#if cards.length > 0}
       <div class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
         {#each cards as c (c.label)}
-          <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-            <span class="truncate text-text-muted text-sm uppercase font-semibold">{c.label}</span>
+          <div class="flex min-w-0 flex-col gap-1 rounded-[10px] border border-border bg-surface px-3.5 py-3 shadow-[var(--shadow-soft)]">
+            <span class="truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">{c.label}</span>
             <div class="flex h-8 items-center min-w-0">
               <span
-                class="whitespace-nowrap font-bold truncate {c.shrink ? 'text-sm' : 'text-2xl'} {c.valueClass}"
+                class="truncate whitespace-nowrap font-bold leading-tight {c.shrink ? 'text-base' : 'text-[22px]'} {c.valueClass}"
                 title={c.value}
               >{c.value}</span>
             </div>
@@ -186,13 +186,13 @@
 
     <Card padding="none" class="overflow-hidden border border-border">
       <div
-        class="flex flex-col gap-3 bg-surface-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between {heatmapOpen
+        class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {heatmapOpen
           ? 'border-b border-border'
           : ''}"
       >
         <div class="min-w-0">
-          <h2 class="font-headline text-sm font-bold text-text-main">Activity Heatmap</h2>
-          <p class="font-body text-xs text-text-muted">Requests per day</p>
+          <h2 class="text-sm font-semibold text-text-main">Activity Heatmap</h2>
+          <p class="text-[11px] text-text-muted">Requests per day</p>
         </div>
         {@render panelToggle(heatmapOpen, 'Activity Heatmap', () => (heatmapOpen = !heatmapOpen))}
       </div>
@@ -205,13 +205,13 @@
       {:else if block.key === 'details.nodeHealth'}
     <Card padding="none" class="overflow-hidden border border-border">
       <div
-        class="flex flex-col gap-3 bg-surface-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between {healthOpen
+        class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {healthOpen
           ? 'border-b border-border'
           : ''}"
       >
         <div class="min-w-0">
-          <h2 class="font-headline text-sm font-bold text-text-main">Node Health</h2>
-          <p class="font-body text-xs text-text-muted">Last 7 days (≥50 real requests)</p>
+          <h2 class="text-sm font-semibold text-text-main">Node Health</h2>
+          <p class="text-[11px] text-text-muted">Last 7 days (≥50 real requests)</p>
         </div>
         {@render panelToggle(healthOpen, 'Node Health', () => (healthOpen = !healthOpen))}
       </div>

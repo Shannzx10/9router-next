@@ -2,6 +2,7 @@
   import { api, getAuthHeaders, normalizeLastError, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { PROVIDER_CATALOG } from '../../lib/providers'
   import {
+    USAGE_SECTIONS,
     USAGE_SECTION_BY_TAB,
     USAGE_SECTION_BY_VALUE,
     type ActiveTab,
@@ -19,7 +20,6 @@
   import CacheAnalyticsView from '../CacheAnalyticsView.svelte'
   import CompressionAnalyticsView from '../CompressionAnalyticsView.svelte'
   import PeriodSelect from './PeriodSelect.svelte'
-  import SectionMenu from './SectionMenu.svelte'
   import SummaryKpiCards from './SummaryKpiCards.svelte'
   import UsageBreakdownTable from './UsageBreakdownTable.svelte'
   import UsageByAPIKeyTable from './UsageByAPIKeyTable.svelte'
@@ -528,7 +528,23 @@
 <!-- The section picker, defined once here and handed to the sections that put
      it in their own header row beside their own controls (issue #209). -->
 {#snippet sectionMenu()}
-  <SectionMenu {section} onSectionChange={(next) => (section = next)} />
+  <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Usage section">
+    {#each USAGE_SECTIONS as s (s.value)}
+      {@const active = section === s.value}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        onclick={() => (section = s.value)}
+        class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer {active
+          ? 'border-brand-500/30 bg-brand-500/10 text-brand-500'
+          : 'border-transparent text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+      >
+        <span class="material-symbols-outlined text-[15px] leading-none">{s.icon}</span>
+        {s.label}
+      </button>
+    {/each}
+  </div>
 {/snippet}
 
 <!-- Both optional Overview panels are collapsed by default and say so with the
@@ -560,10 +576,23 @@
        window they label in place (lifetime is all time, Node Health is 7 days),
        so no number here changes meaning silently. -->
   {#if section === 'overview' || section === 'details'}
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      {@render sectionMenu()}
-
-      <PeriodSelect value={period} busy={isFetching} onChange={(next) => (period = next)} />
+    <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="text-sm font-semibold text-text-main">
+            {section === 'details' ? 'Request details' : 'Usage'}
+          </h2>
+          <p class="mt-1 max-w-2xl text-xs leading-relaxed text-text-muted">
+            {section === 'details'
+              ? 'Every recorded request with its account, provider, model, latency and token cost.'
+              : 'Requests, tokens and estimated cost across every provider, combo and client key.'}
+          </p>
+        </div>
+        <PeriodSelect value={period} busy={isFetching} onChange={(next) => (period = next)} />
+      </div>
+      <div class="mt-3 border-t border-border pt-3">
+        {@render sectionMenu()}
+      </div>
     </div>
   {/if}
 
@@ -610,17 +639,17 @@
              the panel's icon in front of the title. -->
         <Card padding="none" class="overflow-hidden border border-border">
           <div
-            class="flex flex-col gap-3 bg-surface-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between {comboFlowOpen
+            class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {comboFlowOpen
               ? 'border-b border-border'
               : ''}"
           >
             <div class="flex min-w-0 items-center gap-2">
-              <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true"
-                >account_tree</span
-              >
+              <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">account_tree</span>
+              </span>
               <div class="min-w-0">
-                <h2 class="font-headline text-sm font-bold text-text-main">Combo flow</h2>
-                <p class="font-body text-xs text-text-muted">Router → combo → members, live</p>
+                <h2 class="text-sm font-semibold text-text-main">Combo flow</h2>
+                <p class="text-[11px] text-text-muted">Router → combo → members, live</p>
               </div>
             </div>
             {@render panelToggle(comboFlowOpen, 'Combo flow', () => (comboFlowOpen = !comboFlowOpen))}
@@ -652,31 +681,31 @@
              so the two cannot disagree. -->
         <Card padding="none" class="overflow-hidden border border-border">
           <div
-            class="flex flex-col gap-3 bg-surface-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between {usageTrendOpen
+            class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {usageTrendOpen
               ? 'border-b border-border'
               : ''}"
           >
             <div class="flex min-w-0 items-center gap-2">
-              <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true"
-                >monitoring</span
-              >
+              <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">monitoring</span>
+              </span>
               <div class="min-w-0">
-                <h2 class="font-headline text-sm font-bold text-text-main">Usage trend</h2>
-                <p class="font-body text-xs text-text-muted">{trendLabel}</p>
+                <h2 class="text-sm font-semibold text-text-main">Usage trend</h2>
+                <p class="text-[11px] text-text-muted">{trendLabel}</p>
               </div>
             </div>
             <div class="flex items-center gap-2 self-start sm:self-auto">
               <div
-                class="inline-flex rounded-xl bg-surface border border-border p-1 shadow-sm"
+                class="inline-flex rounded-lg border border-border bg-bg p-0.5"
                 role="group"
                 aria-label="Chart metric"
               >
                 <button
                   type="button"
                   onclick={() => (trendMode = 'costs')}
-                  class="rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer {trendMode ===
+                  class="rounded-md px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer {trendMode ===
                   'costs'
-                    ? 'bg-brand-500 text-white shadow-sm'
+                    ? 'bg-brand-500 text-white'
                     : 'text-text-muted hover:text-text-main'}"
                 >
                   Costs
@@ -684,9 +713,9 @@
                 <button
                   type="button"
                   onclick={() => (trendMode = 'tokens')}
-                  class="rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer {trendMode ===
+                  class="rounded-md px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer {trendMode ===
                   'tokens'
-                    ? 'bg-brand-500 text-white shadow-sm'
+                    ? 'bg-brand-500 text-white'
                     : 'text-text-muted hover:text-text-main'}"
                 >
                   Tokens
@@ -734,71 +763,108 @@
   {/if}
 </div>
 {#snippet topologyMap()}
-  <ProviderTopologyCard
-    providers={topologyProviders}
-    {activeRequests}
-    {pulseProvider}
-    {lastProvider}
-    {errorProvider}
-    onRefresh={() => loadStats(period)}
-  />
+  <Card padding="none" class="flex min-w-0 flex-col overflow-hidden border border-border">
+    <div class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-3">
+      <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">hub</span>
+      </span>
+      <div class="min-w-0">
+        <h2 class="text-sm font-semibold text-text-main">Provider topology</h2>
+        <p class="text-[11px] text-text-muted">Providers carrying traffic in this window</p>
+      </div>
+      <span class="ml-auto rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+        {topologyProviders.length} node{topologyProviders.length === 1 ? '' : 's'}
+      </span>
+      {#if activeRequests.length > 0}
+        <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+          <span class="size-1.5 rounded-full bg-emerald-400"></span>
+          {activeRequests.length} live
+        </span>
+      {/if}
+      <button
+        type="button"
+        onclick={() => loadStats(period)}
+        class="flex size-7 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main cursor-pointer"
+        title="Refresh topology"
+        aria-label="Refresh topology"
+      >
+        <span class="material-symbols-outlined text-[16px]">refresh</span>
+      </button>
+    </div>
+    <div class="min-h-0 flex-1 p-2">
+      <ProviderTopologyCard
+        providers={topologyProviders}
+        {activeRequests}
+        {pulseProvider}
+        {lastProvider}
+        {errorProvider}
+      />
+    </div>
+  </Card>
 {/snippet}
 
 {#snippet recentRequestsCard()}
-  <div
-    class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-4 flex min-w-0 flex-col overflow-hidden"
-    style="height: 480px"
-  >
-    <div class="px-1 py-2 border-b border-border shrink-0">
-      <span class="text-xs font-semibold text-text-muted uppercase tracking-wide">Recent Requests</span>
+  <Card padding="none" class="flex min-w-0 flex-col overflow-hidden border border-border">
+    <div class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-3">
+      <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">receipt_long</span>
+      </span>
+      <div class="min-w-0">
+        <h2 class="text-sm font-semibold text-text-main">Recent requests</h2>
+        <p class="text-[11px] text-text-muted">Newest first, this process</p>
+      </div>
+      <span class="ml-auto rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+        {stats.recentRequests?.length ?? 0}
+      </span>
     </div>
 
     {#if !stats.recentRequests || stats.recentRequests.length === 0}
-      <div class="flex-1 flex items-center justify-center text-text-muted text-xs">
-        No requests recorded yet.
+      <div class="flex flex-1 flex-col items-center justify-center gap-1 px-4 py-8 text-center">
+        <span class="material-symbols-outlined text-[24px] text-text-muted/40">inbox</span>
+        <p class="text-xs text-text-muted">No requests recorded yet</p>
       </div>
     {:else}
-      <div class="flex-1 overflow-y-auto">
+      <div class="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
         <table class="w-full table-fixed min-w-[280px] border-collapse text-xs">
           <colgroup>
-            <col class="w-[20px]" />
+            <col class="w-[18px]" />
             <col />
-            <col class="w-[96px]" />
-            <col class="w-[56px]" />
+            <col class="w-[92px]" />
+            <col class="w-[52px]" />
           </colgroup>
-          <thead class="sticky top-0 bg-bg z-10">
-            <tr class="border-b border-border">
-              <th class="py-1.5 pl-3 text-left font-semibold text-text-muted"></th>
-              <th class="py-1.5 text-left font-semibold text-text-muted">Model</th>
-              <th class="py-1.5 text-right font-semibold text-text-muted whitespace-nowrap">In / Out</th>
-              <th class="py-1.5 pr-3 text-right font-semibold text-text-muted whitespace-nowrap">When</th>
+          <thead class="sticky top-0 z-10 bg-surface-2/95 backdrop-blur">
+            <tr class="border-b border-border text-[10px] uppercase tracking-wider text-text-subtle">
+              <th class="py-2 pl-3 text-left font-semibold"></th>
+              <th class="py-2 pr-2 text-left font-semibold">Model</th>
+              <th class="py-2 text-right font-semibold whitespace-nowrap">In / Out</th>
+              <th class="py-2 pr-3 text-right font-semibold whitespace-nowrap">When</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border/50 font-mono text-[11px]">
             {#each stats.recentRequests as req}
-              <tr class="hover:bg-bg-subtle transition-colors">
-                <td class="py-1.5 pl-3 align-middle">
+              <tr class="transition-colors hover:bg-surface-2/60">
+                <td class="py-2 pl-3 align-middle">
                   <span
-                    class="mx-auto block w-1.5 h-1.5 rounded-full {req.status === 'ok' || req.status === 'success'
-                      ? 'bg-success'
+                    class="mx-auto block size-1.5 rounded-full {req.status === 'ok' || req.status === 'success'
+                      ? 'bg-emerald-400'
                       : req.status === 'canceled'
                         ? 'bg-text-muted'
-                        : 'bg-red-500'}"
+                        : 'bg-rose-400'}"
                   ></span>
                 </td>
-                <td class="py-1.5 pr-2 min-w-0">
-                  <span class="inline-flex items-center gap-1 max-w-full truncate font-mono text-[11px]" title={req.loopWarning ? `⚠️ ${req.loopWarning} · ${req.model}` : req.model}>
+                <td class="py-2 pr-2 min-w-0">
+                  <span class="inline-flex max-w-full items-center gap-1 truncate font-mono text-[11px]" title={req.loopWarning ? `⚠️ ${req.loopWarning} · ${req.model}` : req.model}>
                     {#if req.loopWarning}
-                      <span class="text-amber-500 text-[11px] shrink-0">⚠️</span>
+                      <span class="shrink-0 text-amber-400 text-[11px]">⚠️</span>
                     {/if}
                     <span class="truncate">{req.model}</span>
                   </span>
                 </td>
-                <td class="py-1.5 pr-3 text-right whitespace-nowrap">
-                  <span class="text-primary">{fmt(req.promptTokens)}↑</span>
-                  <span class="text-success">{fmt(req.completionTokens)}↓</span>
+                <td class="py-2 pr-3 text-right whitespace-nowrap">
+                  <span class="text-brand-500">{fmt(req.promptTokens)}↑</span>
+                  <span class="text-emerald-400">{fmt(req.completionTokens)}↓</span>
                 </td>
-                <td class="py-1.5 pr-3 text-right text-text-muted whitespace-nowrap text-[10px]">
+                <td class="py-2 pr-3 text-right text-text-muted whitespace-nowrap text-[10px]">
                   {timeAgo(req.timestamp)}
                 </td>
               </tr>
@@ -807,5 +873,5 @@
         </table>
       </div>
     {/if}
-  </div>
+  </Card>
 {/snippet}

@@ -271,26 +271,35 @@
   })
 </script>
 
+{#snippet tile(label: string, value: string, hint: string, icon: string, tone: string, color: string)}
+  <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+    <div class="flex items-center justify-between gap-2">
+      <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">{label}</span>
+      <span class="flex size-6 shrink-0 items-center justify-center rounded-md {tone}">
+        <span class="material-symbols-outlined text-[14px] leading-none">{icon}</span>
+      </span>
+    </div>
+    <span class="mt-2 truncate text-[22px] font-bold leading-tight {color}" title={value}>{value}</span>
+    <span class="mt-0.5 truncate text-[10px] text-text-muted">{hint}</span>
+  </div>
+{/snippet}
+
 <div class="space-y-6">
   <!-- Section picker and sub-view picker on the left, the action menu on the
        right, and what the section reports under them. Auto-refresh, manual
        refresh, and both exports were four more controls in this row, which is
        what made it wrap on a narrow window; they moved into one menu
        (issue #209). -->
-  <div class="space-y-2">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
-        {@render headerLeft?.()}
+  <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-sm font-semibold text-text-main">Cache analytics</h2>
+        <p class="mt-1 max-w-2xl text-xs leading-relaxed text-text-muted">
+          Prompt caching and semantic deduplication tracking across all AI providers.
+        </p>
+      </div>
 
-        <ViewSelect
-          value={activeView}
-          options={VIEW_OPTIONS}
-          ariaLabel="Cache view"
-          onChange={(next) => selectView(next as CacheView)}
-        />
-
-        <!-- Window picker: the shared Usage dropdown, so this section scopes
-             the cards, the breakdowns and the trend to one period. -->
+      <div class="flex flex-wrap items-center gap-2">
         <PeriodSelect
           value={period}
           busy={loading}
@@ -299,9 +308,6 @@
             loadStats()
           }}
         />
-      </div>
-
-      <div class="flex items-center gap-2">
         <Menu label="Cache analytics actions" minWidth="14rem">
           <MenuItem
             label="Auto-refresh"
@@ -324,94 +330,40 @@
       </div>
     </div>
 
-    <p class="text-sm text-text-muted">
-      Prompt caching and semantic deduplication tracking across all AI providers.
-    </p>
+    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+      {@render headerLeft?.()}
+      <ViewSelect
+        value={activeView}
+        options={VIEW_OPTIONS}
+        ariaLabel="Cache view"
+        onChange={(next) => selectView(next as CacheView)}
+      />
+    </div>
   </div>
 
   {#if activeView === 'prompt'}
     <!-- Hero StatCards -->
     <div class="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-5">
-      <!-- Cache Rate -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
-        <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Cache Rate</span>
-          <span class="material-symbols-outlined text-[20px] text-emerald-500">speed</span>
-        </div>
-        <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{cacheRate.toFixed(1)}%</div>
-          <p class="text-xs text-text-subtle mt-1 truncate">
-            {pc?.requestsWithCacheControl ?? 0} / {pc?.totalRequests ?? 0} requests
-          </p>
-        </div>
-      </div>
-
-      <!-- Reuse Ratio -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
-        <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Reuse Ratio</span>
-          <span class="material-symbols-outlined text-[20px] text-blue-400">savings</span>
-        </div>
-        <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{reuseRatio.toFixed(1)}%</div>
-          <p class="text-xs text-text-subtle mt-1 truncate">Cached vs input tokens</p>
-        </div>
-      </div>
-
-      <!-- Cached Tokens Read -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
-        <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Cached Tokens</span>
-          <span class="material-symbols-outlined text-[20px] text-cyan-400">token</span>
-        </div>
-        <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">
-            {(pc?.totalCachedTokens ?? 0).toLocaleString()}
-          </div>
-          <p class="text-xs text-text-subtle mt-1 truncate">Read from prompt cache</p>
-        </div>
-      </div>
-
-      <!-- Cache Creation Tokens -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
-        <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Creation Tokens</span>
-          <span class="material-symbols-outlined text-[20px] text-purple-400">upload</span>
-        </div>
-        <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">
-            {(pc?.totalCacheCreationTokens ?? 0).toLocaleString()}
-          </div>
-          <p class="text-xs text-text-subtle mt-1 truncate">Written to prompt cache</p>
-        </div>
-      </div>
-
-      <!-- Est Cost Saved -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between col-span-2 sm:col-span-1">
-        <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Cost Saved</span>
-          <span class="material-symbols-outlined text-[20px] text-emerald-400">attach_money</span>
-        </div>
-        <div class="mt-3">
-          <div class="text-2xl font-bold text-emerald-500">
-            {costIn(pc?.estimatedCostSaved ?? 0)}
-          </div>
-          <p class="text-xs text-text-subtle mt-1 truncate">Estimated savings</p>
-        </div>
-      </div>
+      {@render tile('Cache rate', `${cacheRate.toFixed(1)}%`, `${pc?.requestsWithCacheControl ?? 0} / ${pc?.totalRequests ?? 0} requests`, 'speed', 'bg-emerald-500/10 text-emerald-400', 'text-text-main')}
+      {@render tile('Reuse ratio', `${reuseRatio.toFixed(1)}%`, 'Cached vs input tokens', 'savings', 'bg-sky-500/10 text-sky-400', 'text-text-main')}
+      {@render tile('Cached tokens', (pc?.totalCachedTokens ?? 0).toLocaleString(), 'Read from prompt cache', 'token', 'bg-sky-500/10 text-sky-400', 'text-text-main')}
+      {@render tile('Creation tokens', (pc?.totalCacheCreationTokens ?? 0).toLocaleString(), 'Written to prompt cache', 'upload', 'bg-purple-500/10 text-purple-400', 'text-text-main')}
+      {@render tile('Cost saved', costIn(pc?.estimatedCostSaved ?? 0), 'Estimated savings', 'attach_money', 'bg-emerald-500/10 text-emerald-400', 'text-emerald-400')}
     </div>
 
     <!-- Hourly trend. The window picker moved up into the section header: it
          chooses the period for the cards, the breakdowns and this chart at
          once, so it can no longer sit here scoping only the chart. -->
     {#if isPanelVisible('cache.trend')}
-    <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+    <div class="rounded-[10px] border border-border bg-surface p-5 shadow-[var(--shadow-soft)]">
       <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[18px] text-brand-500">monitoring</span>
-            Hourly Cache Trend
-          </h3>
+          <div class="flex items-center gap-2">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+            <span class="material-symbols-outlined text-[16px] leading-none">monitoring</span>
+          </span>
+          <h3 class="text-sm font-semibold text-text-main">Hourly Cache Trend</h3>
+        </div>
           <p class="text-xs text-text-subtle">Requests and cached tokens over time.</p>
         </div>
 
@@ -451,6 +403,7 @@
             {@const cachedRatio = pt.requests > 0 ? (pt.cachedRequests / pt.requests) * 100 : 0}
             {@const isHovered = hoveredTrendPoint === pt}
             <div
+              role="presentation"
               class="flex-1 min-w-[22px] h-full flex flex-col justify-end items-center group relative cursor-pointer"
               onmouseenter={() => (hoveredTrendPoint = pt)}
               onmouseleave={() => (hoveredTrendPoint = null)}
@@ -486,11 +439,13 @@
 
     <!-- Provider Breakdown Table -->
     {#if isPanelVisible('cache.provider')}
-    <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-      <h3 class="text-sm font-semibold text-text-main mb-3 flex items-center gap-1.5">
-        <span class="material-symbols-outlined text-[18px] text-brand-500">dns</span>
-        Breakdown by Provider
-      </h3>
+    <div class="rounded-[10px] border border-border bg-surface p-5 shadow-[var(--shadow-soft)]">
+      <div class="mb-3 flex items-center gap-2">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+            <span class="material-symbols-outlined text-[16px] leading-none">dns</span>
+          </span>
+          <h3 class="text-sm font-semibold text-text-main">Breakdown by Provider</h3>
+        </div>
 
       {#if providerRows.length === 0}
         <div class="py-8 text-center text-xs text-text-subtle">
@@ -500,7 +455,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs min-w-[540px]">
             <thead>
-              <tr class="border-b border-border text-text-muted">
+              <tr class="border-b border-border text-[10px] uppercase tracking-wider text-text-subtle">
                 <th class="py-2.5 px-3 font-semibold">Provider</th>
                 <th class="py-2.5 px-3 font-semibold text-right">Cached / Total Req</th>
                 <th class="py-2.5 px-3 font-semibold text-right">Cached Tokens</th>
@@ -544,11 +499,13 @@
 
     <!-- Model Breakdown Table -->
     {#if isPanelVisible('cache.model')}
-    <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-      <h3 class="text-sm font-semibold text-text-main mb-3 flex items-center gap-1.5">
-        <span class="material-symbols-outlined text-[18px] text-brand-500">model_training</span>
-        Breakdown by Model
-      </h3>
+    <div class="rounded-[10px] border border-border bg-surface p-5 shadow-[var(--shadow-soft)]">
+      <div class="mb-3 flex items-center gap-2">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+            <span class="material-symbols-outlined text-[16px] leading-none">model_training</span>
+          </span>
+          <h3 class="text-sm font-semibold text-text-main">Breakdown by Model</h3>
+        </div>
 
       {#if modelRows.length === 0}
         <div class="py-8 text-center text-xs text-text-subtle">
@@ -558,7 +515,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs min-w-[540px]">
             <thead>
-              <tr class="border-b border-border text-text-muted">
+              <tr class="border-b border-border text-[10px] uppercase tracking-wider text-text-subtle">
                 <th class="py-2.5 px-3 font-semibold">Model</th>
                 <th class="py-2.5 px-3 font-semibold text-right">Cached / Total Req</th>
                 <th class="py-2.5 px-3 font-semibold text-right">Cached Tokens</th>
@@ -603,45 +560,45 @@
     <!-- Semantic Cache View -->
     <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
       <!-- Memory Entries -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+      <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)]">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Memory Entries</span>
+          <span class="text-[10px] font-semibold uppercase tracking-wider">Memory Entries</span>
           <span class="material-symbols-outlined text-[20px] text-blue-400">memory</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{sc?.memoryEntries ?? 0}</div>
+          <div class="text-[22px] font-bold leading-tight text-text-main">{sc?.memoryEntries ?? 0}</div>
           <p class="text-xs text-text-subtle mt-1">In-memory LRU store</p>
         </div>
       </div>
 
       <!-- Hit Rate -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+      <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)]">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Hit Rate</span>
+          <span class="text-[10px] font-semibold uppercase tracking-wider">Hit Rate</span>
           <span class="material-symbols-outlined text-[20px] text-emerald-500">percent</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-emerald-500">{sc?.hitRate ?? '0.0'}%</div>
+          <div class="text-[22px] font-bold leading-tight text-emerald-400">{sc?.hitRate ?? '0.0'}%</div>
           <p class="text-xs text-text-subtle mt-1">{sc?.hits ?? 0} hits / {(sc?.hits ?? 0) + (sc?.misses ?? 0)} total</p>
         </div>
       </div>
 
       <!-- Cache Hits -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+      <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)]">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Hits / Misses</span>
+          <span class="text-[10px] font-semibold uppercase tracking-wider">Hits / Misses</span>
           <span class="material-symbols-outlined text-[20px] text-purple-400">sync_alt</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{sc?.hits ?? 0} / {sc?.misses ?? 0}</div>
+          <div class="text-[22px] font-bold leading-tight text-text-main">{sc?.hits ?? 0} / {sc?.misses ?? 0}</div>
           <p class="text-xs text-text-subtle mt-1">Exact & semantic matches</p>
         </div>
       </div>
 
       <!-- Tokens Saved -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+      <div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)]">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Tokens Saved</span>
+          <span class="text-[10px] font-semibold uppercase tracking-wider">Tokens Saved</span>
           <span class="material-symbols-outlined text-[20px] text-emerald-400">savings</span>
         </div>
         <div class="mt-3">
@@ -653,13 +610,15 @@
 
     <!-- Management & Actions Bar -->
     {#if isPanelVisible('cache.invalidation')}
-    <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm space-y-4">
+    <div class="rounded-[10px] border border-border bg-surface p-5 shadow-[var(--shadow-soft)] space-y-4">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[18px] text-brand-500">tune</span>
-            Cache Invalidation & Cleanup
-          </h3>
+          <div class="flex items-center gap-2">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+            <span class="material-symbols-outlined text-[16px] leading-none">tune</span>
+          </span>
+          <h3 class="text-sm font-semibold text-text-main">Cache Invalidation & Cleanup</h3>
+        </div>
           <p class="text-xs text-text-subtle">Invalidate cached responses by model or clear the entire store.</p>
         </div>
 
@@ -696,13 +655,15 @@
 
     <!-- Entries Table -->
     {#if isPanelVisible('cache.entries')}
-    <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm space-y-4">
+    <div class="rounded-[10px] border border-border bg-surface p-5 shadow-[var(--shadow-soft)] space-y-4">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-2">
-          <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[18px] text-brand-500">table_rows</span>
-            Cached Entries
-          </h3>
+          <div class="flex items-center gap-2">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+            <span class="material-symbols-outlined text-[16px] leading-none">table_rows</span>
+          </span>
+          <h3 class="text-sm font-semibold text-text-main">Cached Entries</h3>
+        </div>
           <span class="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
             {totalEntries}
           </span>
@@ -738,7 +699,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead>
-              <tr class="border-b border-border text-text-muted">
+              <tr class="border-b border-border text-[10px] uppercase tracking-wider text-text-subtle">
                 <th class="py-2.5 px-3 font-semibold">Signature / Key</th>
                 <th class="py-2.5 px-3 font-semibold">Model</th>
                 <th class="py-2.5 px-3 font-semibold text-right">Hits</th>
