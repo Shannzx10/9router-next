@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { Search, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection, type ProviderNode, type SmartRule } from '../../api/client'
   import {
@@ -186,10 +187,12 @@
 
   function toggleSelectAll() {
     selectedIds = allSelected ? new Set() : new Set(filteredCombos.map((c) => c.id))
+    clearReconcileNote()
   }
 
   function clearSelection() {
     selectedIds = new Set()
+    clearReconcileNote()
   }
 
   async function loadSettings() {
@@ -457,18 +460,41 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
   // catalogue sync that published new models, or a restore.
   let isReconciling = $state(false)
   let reconcileNote = $state('')
+  let reconcileTimer: ReturnType<typeof setTimeout> | null = null
+
+  function clearReconcileNote() {
+    if (reconcileTimer !== null) {
+      clearTimeout(reconcileTimer)
+      reconcileTimer = null
+    }
+    reconcileNote = ''
+  }
+
+  function showReconcileNote(note: string) {
+    if (reconcileTimer !== null) clearTimeout(reconcileTimer)
+    reconcileNote = note
+    reconcileTimer = setTimeout(() => {
+      reconcileNote = ''
+      reconcileTimer = null
+    }, 4000)
+  }
+
+  onDestroy(() => {
+    if (reconcileTimer !== null) clearTimeout(reconcileTimer)
+  })
+
   async function handleReconcile() {
     isReconciling = true
-    reconcileNote = ''
+    clearReconcileNote()
     try {
       const res = await api.reconcileCombos()
       const parts: string[] = [`${res.reconciled} combo${res.reconciled === 1 ? '' : 's'} updated`]
       if (res.added?.length) parts.push(`+${res.added.length} added`)
       if (res.removed?.length) parts.push(`-${res.removed.length} removed`)
-      reconcileNote = parts.join(' · ')
+      showReconcileNote(parts.join(' · '))
       onRefresh()
     } catch (e) {
-      reconcileNote = e instanceof Error ? e.message : String(e)
+      showReconcileNote(e instanceof Error ? e.message : String(e))
       console.error('Failed to reconcile combos:', e)
     } finally {
       isReconciling = false
