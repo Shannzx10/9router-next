@@ -764,32 +764,34 @@
 </div>
 {#snippet topologyMap()}
   <Card padding="none" class="flex min-w-0 flex-col overflow-hidden border border-border">
-    <div class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-3">
+    <div class="flex items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-3">
       <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">hub</span>
       </span>
-      <div class="min-w-0">
-        <h2 class="text-sm font-semibold text-text-main">Provider topology</h2>
-        <p class="text-[11px] text-text-muted">Providers carrying traffic in this window</p>
+      <div class="min-w-0 flex-1">
+        <h2 class="truncate text-sm font-semibold text-text-main">Provider topology</h2>
+        <p class="truncate text-[11px] text-text-muted">Providers carrying traffic in this window</p>
       </div>
-      <span class="ml-auto rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-muted">
-        {topologyProviders.length} node{topologyProviders.length === 1 ? '' : 's'}
-      </span>
-      {#if activeRequests.length > 0}
-        <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
-          <span class="size-1.5 rounded-full bg-emerald-400"></span>
-          {activeRequests.length} live
+      <div class="flex shrink-0 items-center gap-2">
+        <span class="rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+          {topologyProviders.length} node{topologyProviders.length === 1 ? '' : 's'}
         </span>
-      {/if}
-      <button
-        type="button"
-        onclick={() => loadStats(period)}
-        class="flex size-7 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main cursor-pointer"
-        title="Refresh topology"
-        aria-label="Refresh topology"
-      >
-        <span class="material-symbols-outlined text-[16px]">refresh</span>
-      </button>
+        {#if activeRequests.length > 0}
+          <span class="hidden items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400 sm:inline-flex">
+            <span class="size-1.5 rounded-full bg-emerald-400"></span>
+            {activeRequests.length} live
+          </span>
+        {/if}
+        <button
+          type="button"
+          onclick={() => loadStats(period)}
+          class="flex size-7 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main cursor-pointer"
+          title="Refresh topology"
+          aria-label="Refresh topology"
+        >
+          <span class="material-symbols-outlined text-[16px]">refresh</span>
+        </button>
+      </div>
     </div>
     <div class="min-h-0 flex-1 p-2">
       <ProviderTopologyCard

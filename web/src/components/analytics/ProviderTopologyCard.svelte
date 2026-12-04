@@ -61,14 +61,41 @@
   let isDragging = $state(false)
   let dragStart = { x: 0, y: 0 }
 
+  // Touch support. On a phone the map used to hand every one-finger move to the
+  // page, so the card could not be panned at all — it just scrolled the dashboard.
+  // The card owns its gestures (`touch-none`) and tracks every pointer: one pans,
+  // two pinch-zoom around their midpoint, like a normal map.
+  const MIN_ZOOM = 0.25
+  const MAX_ZOOM = 2.2
+  let pointers = new Map<number, { x: number; y: number }>()
+  let pinchStart: {
+    dist: number
+    zoom: number
+    midX: number
+    midY: number
+    panX: number
+    panY: number
+  } | null = null
+
   // Upstream exact node radius formula:
   // s = providers.length
   // a = Math.max(320, 204 * s / (2 * Math.PI)) // rx
   // i = Math.max(200, 0.55 * a)                 // ry
+  //
+  // On a phone the upstream 320px radius put the side nodes outside the card, so
+  // they were clipped on first paint and the ring could not be read at all. The
+  // radius is capped at a share of the container there and the node cards shrink
+  // with it, so the whole map is in view before the user pans anything.
+  const compact = $derived(containerWidth > 0 && containerWidth < 520)
   let geometry = $derived.by(() => {
     const s = displayProviders.length
-    const rx = Math.max(320, (204 * s) / (2 * Math.PI))
-    const ry = Math.max(200, 0.55 * rx)
+    const upstreamRx = Math.max(320, (204 * s) / (2 * Math.PI))
+    // Compact ring: half the card width, so neighbouring nodes keep a gap between
+    // their cards. Anything tighter and the LEFT/RIGHT nodes overlap each other.
+    const rx = compact ? Math.min(upstreamRx, Math.max(150, containerWidth * 0.5)) : upstreamRx
+    const ry = compact
+      ? Math.min(0.55 * rx, Math.max(110, containerHeight * 0.32))
+      : Math.max(200, 0.55 * rx)
 
     const nodes = displayProviders.map((p, idx) => {
       const angle = -Math.PI / 2 + (2 * Math.PI * idx) / s
@@ -157,11 +184,17 @@
 
   function fitView() {
     if (!containerWidth || !containerHeight) return
-    const requiredWidth = 2 * geometry.rx + 220
-    const requiredHeight = 2 * geometry.ry + 120
-    const scaleX = (containerWidth - 32) / requiredWidth
-    const scaleY = (containerHeight - 32) / requiredHeight
-    zoom = Math.min(1.05, Math.max(0.15, Math.min(scaleX, scaleY)))
+    // The margins are the node card plus the gap around it: 220px for the full
+    // card, 110px for the compact one. A wider margin than the node actually
+    // needs would shrink the whole map for no reason.
+    // The node card is ~150px wide (96 on compact, but a long name wins), and
+    // the fit has to leave room for both halves of the ring plus that card.
+    const nodeRoom = compact ? 160 : 220
+    const requiredWidth = 2 * geometry.rx + nodeRoom
+    const requiredHeight = 2 * geometry.ry + (compact ? 90 : 120)
+    const scaleX = (containerWidth - 16) / requiredWidth
+    const scaleY = (containerHeight - 16) / requiredHeight
+    zoom = Math.min(1.05, Math.max(compact ? 0.35 : 0.5, Math.min(scaleX, scaleY)))
     panX = 0
     panY = 0
   }
@@ -174,32 +207,66 @@
       fitView()
     }
   })
+  function clampZoom(value: number) {
+    return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value))
+  }
+
   function handlePointerDown(e: PointerEvent) {
     if ((e.target as HTMLElement).closest('button')) return
-    isDragging = true
-    dragStart = { x: e.clientX - panX, y: e.clientY - panY }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+
+    if (pointers.size === 1) {
+      isDragging = true
+      dragStart = { x: e.clientX - panX, y: e.clientY - panY }
+      return
+    }
+
+    // Second finger down: the drag becomes a pinch, measured from this instant.
+    isDragging = false
+    const [a, b] = [...pointers.values()]
+    pinchStart = {
+      dist: Math.hypot(a.x - b.x, a.y - b.y),
+      zoom,
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+      panX,
+      panY
+    }
   }
 
   function handlePointerMove(e: PointerEvent) {
+    if (!pointers.has(e.pointerId)) return
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+
+    if (pointers.size >= 2 && pinchStart) {
+      const [a, b] = [...pointers.values()]
+      const dist = Math.hypot(a.x - b.x, a.y - b.y)
+      if (pinchStart.dist > 0) zoom = clampZoom(pinchStart.zoom * (dist / pinchStart.dist))
+      panX = pinchStart.panX + ((a.x + b.x) / 2 - pinchStart.midX)
+      panY = pinchStart.panY + ((a.y + b.y) / 2 - pinchStart.midY)
+      return
+    }
+
     if (!isDragging) return
     panX = e.clientX - dragStart.x
     panY = e.clientY - dragStart.y
   }
 
   function handlePointerUp(e: PointerEvent) {
-    if (isDragging) {
-      isDragging = false
-      try {
-        ;(e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
-      } catch {}
-    }
+    pointers.delete(e.pointerId)
+    try {
+      ;(e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
+    } catch {}
+
+    if (pointers.size < 2) pinchStart = null
+    if (pointers.size === 0) isDragging = false
   }
 
   function handleWheel(e: WheelEvent) {
     e.preventDefault()
     const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92
-    zoom = Math.min(2.2, Math.max(0.25, zoom * zoomFactor))
+    zoom = clampZoom(zoom * zoomFactor)
   }
 
   onMount(() => {
@@ -221,7 +288,7 @@
   bind:this={containerEl}
   role="region"
   aria-label="Provider topology map"
-  class="h-[320px] w-full min-w-0 rounded-md bg-bg-subtle/30 sm:h-[480px] relative overflow-hidden select-none cursor-grab active:cursor-grabbing"
+  class="h-[320px] w-full min-w-0 touch-none rounded-md bg-bg-subtle/30 sm:h-[480px] relative overflow-hidden select-none cursor-grab active:cursor-grabbing"
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
@@ -381,7 +448,7 @@
          core would sit under the empty-state message and the two overlapped. -->
     {#if displayProviders.length > 0}
     <div
-      class="absolute z-10 flex items-center justify-center px-5 py-3 rounded-xl border-2 min-w-[130px] {activeCount > 0 ? 'topology-router-core border-yellow-300 bg-surface bg-gradient-to-br from-primary/25 via-yellow-400/15 to-cyan-400/20' : 'border-primary bg-surface shadow-md'} pointer-events-auto"
+      class="absolute z-10 flex items-center justify-center rounded-xl border-2 px-3 py-2 sm:px-5 sm:py-3 min-w-[108px] sm:min-w-[130px] {activeCount > 0 ? 'topology-router-core border-yellow-300 bg-surface bg-gradient-to-br from-primary/25 via-yellow-400/15 to-cyan-400/20' : 'border-primary bg-surface shadow-md'} pointer-events-auto"
       style="left: 0px; top: 0px; transform: translate(-50%, -50%);"
     >
       <span class="mr-2 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black p-1.5">
@@ -406,19 +473,19 @@
     <!-- HTML Provider Nodes -->
     {#each geometry.nodes as node (node.id)}
       <div
-        class="absolute flex items-center gap-2.5 px-4 py-2.5 rounded-lg border-2 transition-all duration-300 bg-bg shadow-sm pointer-events-auto {node.isActive ? 'topology-node-active-bounce' : ''}"
-        style="left: {node.x}px; top: {node.y}px; transform: translate(-50%, -50%); border-color: {node.isActive ? node.color : node.isLast ? '#f59e0b' : 'var(--color-border)'}; box-shadow: {node.isActive ? `0 0 0 2px ${node.color}33` : node.isLast ? '0 0 8px rgba(245, 158, 11, 0.25)' : 'none'}; min-width: 150px;"
+        class="absolute flex items-center gap-2 rounded-lg border-2 bg-bg px-2.5 py-2 shadow-sm transition-all duration-300 pointer-events-auto sm:gap-2.5 sm:px-4 sm:py-2.5 {node.isActive ? 'topology-node-active-bounce' : ''}"
+        style="left: {node.x}px; top: {node.y}px; transform: translate(-50%, -50%); border-color: {node.isActive ? node.color : node.isLast ? '#f59e0b' : 'var(--color-border)'}; box-shadow: {node.isActive ? `0 0 0 2px ${node.color}33` : node.isLast ? '0 0 8px rgba(245, 158, 11, 0.25)' : 'none'}; min-width: {compact ? '96px' : '150px'};"
       >
         <!-- Sidebar treatment: a tinted tile with the artwork inset on all
              four sides, no border. The provider PNGs are opaque squares, so
              the gap has to come from the image size, not from padding. -->
         <span
-          class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/5"
+          class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/5 sm:size-8"
         >
           <ProviderArtwork id={node.id} class="size-5 object-contain" />
         </span>
         <span
-          class="text-base font-medium truncate max-w-[200px]"
+          class="truncate text-xs font-medium sm:max-w-[200px] sm:text-base"
           style="color: {node.isActive ? node.color : 'var(--color-text)'}"
           title={node.name}
         >
@@ -428,7 +495,7 @@
         <!-- Active indicator -->
         {#if node.isActive}
           <div class="flex items-center gap-1.5 ml-auto shrink-0">
-            <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            <span class="hidden rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400 sm:inline">
               Live
             </span>
             <span class="relative flex h-2 w-2">
@@ -455,6 +522,13 @@
       <p class="text-xs text-text-muted">No providers connected</p>
     </div>
   {/if}
+
+  <!-- Compact screens only: the card owns its gestures, so say so instead of
+       letting a swipe look broken. -->
+  <div class="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-1 rounded-full border border-border bg-surface/90 px-2 py-1 text-[10px] text-text-muted backdrop-blur sm:hidden">
+    <span class="material-symbols-outlined text-[12px] leading-none">pan_tool</span>
+    Drag · pinch
+  </div>
 
   <!-- Bottom-left React Flow style controls -->
   <div class="absolute bottom-4 left-4 z-20 flex flex-col rounded-md border border-border bg-surface/90 shadow-md overflow-hidden backdrop-blur">
