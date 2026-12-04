@@ -90,7 +90,6 @@ func SetupRoutes(r interface {
 	// Chat & Models Domain (no version here: the four version GETs are
 	// public in SetupServerRouter, upstream PUBLIC_API_PATHS parity).
 	r.Get("/changelog", chatH.HandleChangelog)
-	r.Get("/api/changelog", chatH.HandleChangelog)
 	r.Get("/models", chatH.HandleModels)
 	r.Get("/models/info", chatH.HandleModelsInfo)
 	r.Get("/models/{kind}", chatH.HandleModelsByKind)
@@ -274,6 +273,15 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 		dashH.ChatH = chatH
 	}
 	ssoH := sso.NewHandler(repo)
+
+	// The changelog is a dashboard read: the SPA fetches it with the session
+	// cookie, not an LLM API key. It used to live in SetupRoutes (the API-key
+	// group), so every dashboard request answered 401 and the modal silently
+	// fell back to raw.githubusercontent.com/CHANGELOG.md — which has no
+	// .changes/ fragments, leaving [Unreleased] empty.
+	if chatH != nil {
+		r.Get("/api/changelog", chatH.HandleChangelog)
+	}
 
 	r.Get("/api/connections", dashH.HandleGetConnections)
 	r.Get("/api/providers", dashH.HandleGetProvidersClient)
