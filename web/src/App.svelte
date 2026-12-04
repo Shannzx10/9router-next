@@ -226,6 +226,11 @@
       requireLogin = false
       isAuthenticatedState = true
     } finally {
+      // An unauthenticated boot has no dashboard data to fetch: loadData() only
+      // runs after a session exists, so nothing would ever clear this flag and
+      // the global loader would sit over the login form forever. The login
+      // success handler turns it back on for the dashboard's own boot fetch.
+      if (requireLogin && !isAuthenticatedState) isLoading = false
       isAuthChecking = false
     }
   }
@@ -423,6 +428,9 @@
   <LoginView
     onSuccess={() => {
       isAuthenticatedState = true
+      // The login path cleared isLoading because there was no session to load;
+      // the dashboard's own boot fetch runs now, so let the loader cover it.
+      isLoading = true
       loadData()
       if (activeTab === 'login') {
         navigate('endpoint')

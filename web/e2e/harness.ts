@@ -50,8 +50,14 @@ export interface Dashboard {
  * `port` is a parameter rather than a shared constant because `bun test` runs
  * each file in its own process: two suites booting on one port would race, and
  * the loser's `afterAll` would close a browser the winner was still driving.
+ *
+ * `options.login: false` boots the browser on `/login` without authenticating,
+ * for tests about the logged-out surface (the login form and its loader).
  */
-export async function startDashboard(port: number): Promise<Dashboard> {
+export async function startDashboard(
+  port: number,
+  options: { login?: boolean } = {},
+): Promise<Dashboard> {
   if (!existsSync(BINARY)) {
     throw new Error(`gateway binary not found at ${BINARY}; build it before running the e2e suite`)
   }
@@ -80,11 +86,13 @@ export async function startDashboard(port: number): Promise<Dashboard> {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 
   await page.goto(`${baseURL}/login`)
-  // getByLabel('Password') also matches the "Show password" toggle button, so
-  // the field is addressed by its id instead.
-  await page.locator('#login-password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Login', exact: true }).click()
-  await page.waitForURL('**/dashboard/**')
+  if (options.login !== false) {
+    // getByLabel('Password') also matches the "Show password" toggle button, so
+    // the field is addressed by its id instead.
+    await page.locator('#login-password').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Login', exact: true }).click()
+    await page.waitForURL('**/dashboard/**')
+  }
 
   return {
     page,
