@@ -702,9 +702,6 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
           >
             Delete ({selectedCombos.length})
           </Button>
-          <Button size="sm" variant="ghost" onclick={clearSelection} class="whitespace-nowrap">
-            Clear
-          </Button>
         {/if}
         <span class="hidden h-4 w-px bg-border sm:block"></span>
         <Button
