@@ -166,7 +166,7 @@ func ProvideServer(p ServerParams) *http.Server {
 				}
 			}()
 
-			fmt.Fprintf(os.Stdout, "\n  🚀 9router-next Proxy (%s) on %s\n\n", updater.CurrentVersion, addr)
+			_, _ = fmt.Fprintf(os.Stdout, "\n  🚀 9router-next Proxy (%s) on %s\n\n", updater.CurrentVersion, addr)
 			log.Printf("Server is ready to handle requests at %s", addr)
 			return nil
 		},
