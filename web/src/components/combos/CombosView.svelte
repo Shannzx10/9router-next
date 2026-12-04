@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Layers, Search, X } from 'lucide-svelte'
+  import { Search, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection, type ProviderNode, type SmartRule } from '../../api/client'
   import {
     clearJudgeModel,
@@ -30,6 +30,7 @@
   import CapacityAdapterSection from './CapacityAdapterSection.svelte'
   import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
+  import { notifications } from '../../lib/notifications'
   interface Props {
     combos?: Combo[]
     connections?: ProviderConnection[]
@@ -587,7 +588,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
       bulkStrategy = ''
       onRefresh()
     } catch (e) {
-      alert(
+      notifications.error(
         'Failed to set strategy: ' + (e instanceof Error ? e.message : String(e))
       )
     }
@@ -605,7 +606,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
         bind:value={searchQuery}
         placeholder="Search combos…"
         aria-label="Search combos"
-        class="w-full rounded-[10px] border border-transparent bg-surface-2 py-2 pl-9 pr-9 text-sm text-text-main transition-all duration-150 ease-out placeholder-text-muted/70 focus:border-brand-500/40 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+        class="w-full rounded-lg border border-border bg-bg py-2 pl-9 pr-9 text-sm text-text-main transition-colors placeholder-text-muted/70 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
       />
       {#if searchQuery}
         <button
@@ -631,14 +632,14 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
        Delete is never sitting next to Create. -->
   {#if llmCombos.length > 0}
     <div
-      class="flex min-w-0 flex-col gap-2 rounded-lg border border-black/5 bg-black/[0.015] px-3 py-2 dark:border-white/5 dark:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between"
+      class="flex min-w-0 flex-col gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center sm:justify-between"
     >
       <label class="flex cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-primary select-none">
         <input
           type="checkbox"
           checked={allSelected}
           onchange={toggleSelectAll}
-          class="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary"
+          class="size-3.5 rounded border-border text-brand-500 focus:ring-brand-500/30"
         />
         <span>
           {selectedCombos.length > 0 ? `${selectedCombos.length} selected` : `Select all (${filteredCombos.length})`}
@@ -656,7 +657,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
             <div class="w-full min-w-[160px] sm:w-[200px]">
               <select
                 bind:value={bulkStrategy}
-                class="w-full bg-surface-2 border border-border rounded-lg px-2.5 py-1.5 text-xs text-text-main focus:outline-none focus:ring-brand-500 focus:border-brand-500 cursor-pointer"
+                class="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 cursor-pointer"
               >
                 <option value="" disabled>Set strategy…</option>
                 {#each comboStrategyOptions(globalComboStrategy) as strategy (strategy.value)}
@@ -693,27 +694,29 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
 
   <!-- Combos List -->
   {#if llmCombos.length === 0}
-    <Card>
-      <div class="text-center py-12">
-        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-brand-500/10 text-brand-500 mb-4">
-          <Layers class="w-8 h-8" />
+    <Card padding="lg" radius="10px">
+      <div class="flex flex-col items-center gap-2 px-4 py-6 text-center">
+        <div class="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-500">
+          <span class="material-symbols-outlined text-[20px]">layers</span>
         </div>
-        <p class="text-text-main font-medium mb-1">No combos yet</p>
-        <p class="text-sm text-text-muted mb-4">Create model combos with fallback support</p>
-        <Button icon="add" onclick={openCreateModal} class="w-full sm:w-auto">
-          Create Combo
-        </Button>
+        <p class="text-sm font-medium text-text-main">No combos yet</p>
+        <p class="max-w-sm text-xs leading-relaxed text-text-muted">
+          Use <span class="font-medium text-text-main">Create Combo</span> above to
+          group models under one name and pick their strategy.
+        </p>
       </div>
     </Card>
   {:else}
     {#if filteredCombos.length === 0}
-      <Card>
-        <div class="text-center py-10">
-          <p class="text-text-main font-medium mb-1">No combos match “{searchQuery.trim()}”</p>
-          <p class="text-sm text-text-muted mb-4">
-            Try a shorter query, or clear the search to see all {llmCombos.length} combos.
+      <Card padding="lg" radius="10px">
+        <div class="flex flex-col items-center gap-2 px-4 py-6 text-center">
+          <div class="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-500">
+            <span class="material-symbols-outlined text-[20px]">search_off</span>
+          </div>
+          <p class="text-sm font-medium text-text-main">No combos match “{searchQuery.trim()}”</p>
+          <p class="max-w-sm text-xs leading-relaxed text-text-muted">
+            Clear the search above to see all {llmCombos.length} combos.
           </p>
-          <Button variant="secondary" onclick={() => (searchQuery = '')}>Clear search</Button>
         </div>
       </Card>
     {:else}

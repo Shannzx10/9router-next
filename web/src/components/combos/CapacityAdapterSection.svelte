@@ -65,7 +65,7 @@
   </div>
   <div class="flex flex-col gap-4">
     <!-- Vision Adapter Card -->
-    <Card padding="sm" class={`group ${!capacityAdapter.vision.enabled ? 'opacity-50' : ''}`}>
+    <Card padding="sm" radius="10px" class={`group ${!capacityAdapter.vision.enabled ? 'opacity-50' : ''}`}>
       <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
           <Toggle
@@ -89,7 +89,7 @@
                 {#each capacityAdapter.vision.models.slice(0, 3) as model, idx}
                   {@const vcaps = getModelCaps(model)}
                   <code
-                    class="group/chip inline-flex items-center gap-1 rounded bg-black/5 dark:bg-white/5 px-1.5 py-0.5 font-mono text-xs text-text-muted"
+                    class="group/chip inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text-muted"
                   >
                     <span>{model}</span>
                     {#if vcaps.vision}
@@ -167,7 +167,7 @@
     </Card>
 
     <!-- Audio Adapter Card -->
-    <Card padding="sm" class={`group ${!capacityAdapter.audioInput.enabled ? 'opacity-50' : ''}`}>
+    <Card padding="sm" radius="10px" class={`group ${!capacityAdapter.audioInput.enabled ? 'opacity-50' : ''}`}>
       <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
           <Toggle
@@ -190,7 +190,7 @@
               {:else}
                 {#each capacityAdapter.audioInput.models.slice(0, 3) as model, idx}
                   <code
-                    class="group/chip inline-flex items-center gap-1 rounded bg-black/5 dark:bg-white/5 px-1.5 py-0.5 font-mono text-xs text-text-muted"
+                    class="group/chip inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text-muted"
                   >
                     <span>{model}</span>
                     <button

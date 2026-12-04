@@ -187,7 +187,7 @@
   let strategyOptions = $derived(comboStrategyOptions(globalStrategy))
 </script>
 
-<Card padding="sm" class="group">
+<Card padding="sm" radius="10px" class="group">
   <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <!-- Left: Icon, Name, Model Badges & Fusion Judge -->
     <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
@@ -226,7 +226,7 @@
               {@const res = testData?.results?.[model]}
               {@const isModelActive = isTesting && (testData?.activeModel ? testData.activeModel === model : !res)}
               <code
-                class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-xs transition-colors {res ? (res.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium' : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-medium') : 'border-transparent bg-black/5 dark:bg-white/5 text-text-muted'}"
+                class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-xs transition-colors {res ? (res.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium' : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-medium') : 'border-transparent bg-surface-2 text-text-muted'}"
                 title={res ? (res.ok ? `Alive · ${res.latencyMs}ms` : `Dead · ${res.error || 'Failed'}`) : isModelActive ? 'Testing...' : undefined}
               >
                 {#if isModelActive}
@@ -318,7 +318,7 @@
             <button
               type="button"
               onclick={() => onOpenPolicyModal(combo)}
-              class="inline-flex items-center gap-1 rounded border border-border/70 bg-black/[0.02] dark:bg-white/[0.02] px-2 py-0.5 text-[11px] text-text-main hover:border-brand-500/50 hover:bg-brand-500/5 transition-colors cursor-pointer"
+              class="inline-flex items-center gap-1 rounded border border-border/70 bg-surface-2 px-2 py-0.5 text-[11px] text-text-main hover:border-brand-500/50 hover:bg-brand-500/5 transition-colors cursor-pointer"
               title="Configure routing policy and prompt cache retention"
             >
               <span class="material-symbols-outlined text-[13px] text-text-muted">tune</span>

@@ -8,36 +8,31 @@
   let { onCreateClick }: Props = $props()
 </script>
 
-<div class="flex flex-col gap-4">
-  <div class="min-w-0">
-    <p class="text-sm text-text-muted">
-      Group models under one name, then pick a strategy per combo:
-    </p>
-    <ul class="text-sm text-text-muted mt-2 flex flex-col gap-1">
-      <li>
-        <span class="font-medium text-text-main">Fallback</span> — tries models in order (next on failure)
-      </li>
-      <li>
-        <span class="font-medium text-text-main">Round Robin</span> — rotates models across requests to spread load
-      </li>
-      <li>
-        <span class="font-medium text-text-main">Fusion</span> — queries all models in parallel, then a judge
-        synthesizes one answer. Best quality, but costs the most: every request bills all panel models + the judge
-        (N+1 calls)
-      </li>
-    </ul>
-  </div>
-
-  <!-- Upstream parity: the header carries one control. Bulk actions live in the
-       selection bar next to the combos, so a destructive button never sits
-       permanently beside Create. -->
-  <div
-    class="flex flex-wrap items-center gap-2 border-t border-border pt-4"
-    role="group"
-    aria-label="Combo actions"
-  >
+<div class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+      <h2 class="text-sm font-semibold text-text-main">Combo strategies</h2>
+      <p class="mt-1 max-w-xl text-xs leading-relaxed text-text-muted">
+        Group models under one name. The strategy decides which member answers.
+      </p>
+    </div>
     <Button icon="add" size="sm" onclick={onCreateClick} class="whitespace-nowrap">
       Create Combo
     </Button>
   </div>
+
+  <dl class="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-3">
+    <div class="flex items-baseline gap-1.5">
+      <dt class="text-xs font-semibold text-text-main">Fallback</dt>
+      <dd class="text-xs text-text-muted">next on failure</dd>
+    </div>
+    <div class="flex items-baseline gap-1.5">
+      <dt class="text-xs font-semibold text-text-main">Round Robin</dt>
+      <dd class="text-xs text-text-muted">spread load across members</dd>
+    </div>
+    <div class="flex items-baseline gap-1.5">
+      <dt class="text-xs font-semibold text-text-main">Fusion</dt>
+      <dd class="text-xs text-text-muted">all members answer, one judge synthesizes</dd>
+    </div>
+  </dl>
 </div>
