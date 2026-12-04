@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Download, Plus, Search, Server } from 'lucide-svelte'
+  import { ChevronDown, Download, Plus, Search } from 'lucide-svelte'
   import type { Snippet } from 'svelte'
   import type { ProviderConnection, ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
@@ -262,11 +262,15 @@
     {#if collapsedSections.custom}
       <!-- minimized: header only -->
     {:else if customNodes.length === 0}
-      <div
-        class="flex items-center justify-center gap-2 rounded-[10px] border border-dashed border-border px-3 py-5 text-center text-xs text-text-muted"
-      >
-        <Server class="h-4 w-4 shrink-0" />
-        <span>No custom providers — use “Add Custom Provider” to register an endpoint</span>
+      <div class="flex flex-col items-center gap-2 px-4 py-8 text-center">
+        <div class="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-500">
+          <span class="material-symbols-outlined text-[20px]">dns</span>
+        </div>
+        <p class="text-sm font-medium text-text-main">No custom providers yet</p>
+        <p class="max-w-sm text-xs leading-relaxed text-text-muted">
+          Use <span class="font-medium text-text-main">Add Custom Provider</span> above
+          to register an OpenAI-compatible, Anthropic-compatible, or embedding endpoint.
+        </p>
       </div>
     {:else}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
