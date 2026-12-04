@@ -18,6 +18,11 @@
   the router-core node gets an opaque surface so the connector line no longer
   shows through its label, and it is hidden behind the empty state when no
   provider has traffic.
+- **Provider topology on touch**: the card owns its gestures now (`touch-none`),
+  so a one-finger swipe pans the map instead of scrolling the dashboard, and two
+  fingers pinch-zoom around their midpoint. The ring radius and node cards shrink
+  under 520px so the whole map is in view on a phone before anything is dragged,
+  with a small "Drag · pinch" hint on compact screens.
 - **Request detail modal** moved onto the shared `lib/ui/Modal.svelte` shell with
   a footer Close button; long account/provider values truncate instead of
   stretching the table.
