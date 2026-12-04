@@ -380,7 +380,8 @@
   {isOpen}
   onClose={onClose}
   title={editingCombo ? 'Edit Combo' : 'Create Combo'}
-  size="lg"
+  icon="layers"
+  size="xl"
 >
   <div class="flex flex-col gap-3">
     <!-- Name -->
@@ -398,13 +399,13 @@
 
     <!-- Custom system prompt: optional per-combo override of the global system prompt. -->
     <div>
-      <label class="text-sm font-medium text-text-main">Custom System Prompt</label>
+      <p class="text-sm font-medium text-text-main">Custom System Prompt</p>
       <textarea
         bind:value={customPrompt}
         placeholder="Leave empty to use the global system prompt"
         rows={3}
-        class="w-full min-h-[80px] rounded border border-border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500"
-      />
+        class="w-full min-h-[80px] rounded-lg border border-border bg-bg px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500"
+      ></textarea>
       <p class="text-[10px] text-text-muted mt-0.5">
         Optional system prompt used only by this combo. When set, it replaces the
         global custom prompt prefix/suffix for requests routed through this combo.
@@ -426,7 +427,7 @@
             step="any"
             placeholder="Off"
             bind:value={timeoutInput}
-            class="w-24 rounded-lg border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 {timeoutError ? 'border-red-500' : 'border-border'}"
+            class="w-24 rounded-lg border bg-bg px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 {timeoutError ? 'border-red-500' : 'border-border'}"
           />
           <span class="text-sm text-text-muted">seconds</span>
         </div>
@@ -448,7 +449,7 @@
             placeholder={String(DEFAULT_FIRST_TOKEN_GRACE_SECONDS)}
             disabled={!timeoutMs}
             bind:value={graceInput}
-            class="w-24 rounded-lg border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 disabled:cursor-not-allowed {graceError ? 'border-red-500' : 'border-border'}"
+            class="w-24 rounded-lg border bg-bg px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 disabled:cursor-not-allowed {graceError ? 'border-red-500' : 'border-border'}"
           />
           <span class="text-sm text-text-muted">seconds</span>
         </div>
@@ -468,7 +469,7 @@
          reach the mechanism that produced it. -->
     <div>
       <div class="flex items-center justify-between mb-1.5">
-        <label class="text-sm font-medium">Smart rules</label>
+        <p class="text-sm font-medium">Smart rules</p>
         <button
           type="button"
           onclick={addRule}
@@ -484,7 +485,7 @@
       </p>
       {#if rules.length === 0}
         <div
-          class="text-center py-3 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01] text-[11px] text-text-muted italic"
+          class="text-center py-3 border border-dashed border-border rounded-lg bg-surface-2/40 text-[11px] text-text-muted italic"
         >
           No rules — this combo holds only the models you picked.
         </div>
@@ -505,7 +506,7 @@
                   value={rule.pattern}
                   oninput={(e) => (rule.pattern = e.currentTarget.value)}
                   placeholder="kenari/deepseek*"
-                  class="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 font-mono text-xs text-text-main focus:outline-none focus:border-brand-500"
+                  class="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 py-1 font-mono text-xs text-text-main focus:outline-none focus:border-brand-500"
                 />
                 <button
                   type="button"
@@ -520,7 +521,7 @@
                 <select
                   value={rule.mode}
                   onchange={(e) => (rule.mode = e.currentTarget.value as SmartRule['mode'])}
-                  class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
+                  class="rounded-lg border border-border bg-bg px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
                   title="How the pattern is matched"
                 >
                   {#each SMART_RULE_MODES as mode (mode.value)}
@@ -530,7 +531,7 @@
                 <select
                   value={rule.effect}
                   onchange={(e) => (rule.effect = e.currentTarget.value as SmartRule['effect'])}
-                  class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
+                  class="rounded-lg border border-border bg-bg px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
                   title="Add matching models, or keep them out"
                 >
                   <option value="include">Add</option>
@@ -543,7 +544,7 @@
                     min="0"
                     value={rule.maxMembers}
                     oninput={(e) => (rule.maxMembers = Math.max(0, Number(e.currentTarget.value) || 0))}
-                    class="w-14 rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500"
+                    class="w-14 rounded-lg border border-border bg-bg px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500"
                   />
                 </label>
                 <label class="flex items-center gap-1 text-[10px] text-text-muted" title="Also match embedding, image, tts and stt models">
@@ -592,10 +593,10 @@
         </div>
       {/if}
       {#if loadError}
-        <p class="mt-1 text-[10px] text-red-600 dark:text-red-400 break-words">{loadError}</p>
+        <p class="mt-1 text-[10px] text-danger break-words">{loadError}</p>
       {/if}
       {#if rulePreviewError}
-        <p class="mt-1 text-[10px] text-red-600 dark:text-red-400 break-words">{rulePreviewError}</p>
+        <p class="mt-1 text-[10px] text-danger break-words">{rulePreviewError}</p>
       {/if}
       <!-- What the rules would put in the combo, with a per-model exclude.
            Excluding here records the model in the owning rule's excluded list
@@ -620,7 +621,7 @@
             {#each previewMembers as member}
               {@const owner = ruleOwning(member)}
               <span
-                class="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-main"
+                class="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] text-text-main"
                 title={owner ? `owned by rule ${owner.id}` : 'already a member'}
               >
                 <span class="truncate max-w-[220px]">{member}</span>
@@ -643,7 +644,7 @@
     <!-- Models -->
     <div>
       <div class="flex flex-wrap items-center justify-between gap-y-1.5 mb-1.5">
-        <label class="text-sm font-medium">Models</label>
+        <p class="text-sm font-medium">Models</p>
         <div class="flex flex-wrap items-center gap-1.5">
           <!-- Sort: a one-shot reorder of the stored list. The operator picks
                an option, the list is rewritten, and anything can be dragged
@@ -652,7 +653,7 @@
           <select
             value={sortKey}
             onchange={(e) => applySort(e.currentTarget.value as ComboSortKey)}
-            class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
+            class="rounded-lg border border-border bg-bg px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
             title="Reorder the members once. You can drag anything back afterwards."
           >
             {#each COMBO_SORT_OPTIONS as opt (opt.value)}
@@ -675,7 +676,7 @@
             type="button"
             disabled={models.length === 0 || isTestingDraft}
             onclick={handleTestDraftModels}
-            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
             title={models.length === 0 ? "No models to test" : isTestingDraft ? "Testing draft models..." : "Test draft models (Dead/Alive check)"}
           >
             {#if isTestingDraft}
@@ -688,7 +689,7 @@
           {#if Object.keys(draftTestResults).length > 0}
             {@const alive = Object.values(draftTestResults).filter((r) => r.ok).length}
             {@const total = Object.keys(draftTestResults).length}
-            <span class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
+            <span class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-400 shrink-0 whitespace-nowrap">
               {alive}/{total} Alive
             </span>
           {/if}
@@ -696,7 +697,7 @@
       </div>
 
       {#if models.length === 0}
-        <div class="text-center py-4 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01]">
+        <div class="text-center py-4 border border-dashed border-border rounded-lg bg-surface-2/40">
           <Layers class="w-6 h-6 text-text-muted mx-auto mb-1 opacity-50" />
           <p class="text-xs text-text-muted">No models added yet</p>
         </div>
@@ -705,7 +706,7 @@
           {#each models as model, idx}
             {@const caps = getModelCaps(model)}
             <div
-              class="group flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 transition-colors {draggedIdx === idx ? 'opacity-40 bg-brand-500/10' : dragOverIdx === idx ? 'border-2 border-brand-500 bg-brand-500/5' : 'bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/[0.02] dark:hover:bg-white/[0.04]'}"
+              class="group flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 transition-colors {draggedIdx === idx ? 'opacity-40 bg-brand-500/10' : dragOverIdx === idx ? 'border-2 border-brand-500 bg-brand-500/5' : 'bg-surface-2 hover:bg-surface-3'}"
               draggable="true"
               ondragstart={(e) => handleDragStart(e, idx)}
               ondragover={(e) => handleDragOver(e, idx)}
@@ -724,13 +725,13 @@
                     if (e.key === 'Enter') commitEdit(idx)
                     if (e.key === 'Escape') editingIdx = null
                   }}
-                  class="min-w-0 flex-1 rounded border border-brand-500/40 bg-white px-1.5 py-0.5 font-mono text-xs text-text-main outline-none dark:bg-black/20"
+                  class="min-w-0 flex-1 rounded-lg border border-brand-500/40 bg-bg px-1.5 py-0.5 font-mono text-xs text-text-main outline-none"
                 />
               {:else}
                 {@const res = draftTestResults[model]}
                 {@const isModelActive = isTestingDraft && draftActiveModel === model}
                 <div
-                  class="min-w-0 flex-1 cursor-text truncate rounded px-1.5 py-0.5 font-mono text-xs text-text-main hover:bg-black/5 dark:hover:bg-white/5"
+                  class="min-w-0 flex-1 cursor-text truncate rounded px-1.5 py-0.5 font-mono text-xs text-text-main hover:bg-surface-2"
                   onclick={() => startEdit(idx, model)}
                   onkeydown={(e) => e.key === 'Enter' && startEdit(idx, model)}
                   role="textbox"
@@ -738,13 +739,13 @@
                   title="Click to edit"
                 >
                   <code
-                    class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-xs transition-colors {res ? (res.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium' : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-medium') : 'border-transparent bg-transparent text-text-main'}"
+                    class="inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-xs transition-colors {res ? (res.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-medium' : 'border-rose-500/40 bg-rose-500/10 text-rose-400 font-medium') : 'border-transparent bg-transparent text-text-main'}"
                     title={res ? (res.ok ? `Alive · ${res.latencyMs}ms` : `Dead · ${res.error || 'Failed'}`) : isModelActive ? 'Testing...' : 'Click to edit'}
                   >
                     {#if isModelActive}
                       <span class="material-symbols-outlined animate-spin text-[12px] text-brand-500">progress_activity</span>
                     {:else if res}
-                      <span class="material-symbols-outlined text-[13px] {res.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                      <span class="material-symbols-outlined text-[13px] {res.ok ? 'text-emerald-400' : 'text-rose-400'}">
                         {res.ok ? 'check_circle' : 'cancel'}
                       </span>
                     {/if}
@@ -770,7 +771,7 @@
                   type="button"
                   onclick={() => moveModel(idx, -1)}
                   disabled={idx === 0}
-                  class="p-0.5 rounded {idx === 0 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer'}"
+                  class="p-0.5 rounded {idx === 0 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-surface-2 cursor-pointer'}"
                   title="Move up"
                 >
                   <ArrowUp class="w-3 h-3" />
@@ -779,7 +780,7 @@
                   type="button"
                   onclick={() => moveModel(idx, 1)}
                   disabled={idx === models.length - 1}
-                  class="p-0.5 rounded {idx === models.length - 1 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer'}"
+                  class="p-0.5 rounded {idx === models.length - 1 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-surface-2 cursor-pointer'}"
                   title="Move down"
                 >
                   <ArrowDown class="w-3 h-3" />
@@ -800,23 +801,20 @@
     </div>
 
     {#if saveError}
-      <p class="text-xs text-red-600 dark:text-red-400 break-words" role="alert">{saveError}</p>
+      <p class="text-xs text-danger break-words" role="alert">{saveError}</p>
     {/if}
-
-    <!-- Actions -->
-    <div class="flex flex-col gap-2 pt-1 sm:flex-row">
-      <Button onclick={onClose} variant="ghost" fullWidth size="sm">
-        Cancel
-      </Button>
-      <Button
-        onclick={handleSave}
-        fullWidth
-        size="sm"
-        disabled={!modalName.trim() || !!modalNameError || timeoutMs === null || graceMs === null || isSaving}
-        loading={isSaving}
-      >
-        {isSaving ? 'Saving...' : editingCombo ? 'Save' : 'Create'}
-      </Button>
-    </div>
   </div>
+
+  {#snippet footer()}
+    <Button onclick={onClose} variant="ghost">
+      Cancel
+    </Button>
+    <Button
+      onclick={handleSave}
+      disabled={!modalName.trim() || !!modalNameError || timeoutMs === null || graceMs === null || isSaving}
+      loading={isSaving}
+    >
+      {isSaving ? 'Saving...' : editingCombo ? 'Save' : 'Create'}
+    </Button>
+  {/snippet}
 </Modal>
