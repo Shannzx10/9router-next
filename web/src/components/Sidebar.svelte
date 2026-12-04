@@ -198,12 +198,12 @@
       title={iconRail ? displayBrandName : undefined}
     >
       <div
-        class="flex items-center justify-center size-9 rounded-[10px] bg-black flex-shrink-0 group-hover:scale-105 transition-transform overflow-hidden"
+        class="flex items-center justify-center size-9 rounded-[10px] flex-shrink-0 group-hover:scale-105 transition-transform overflow-hidden {displayBrandLogo === '/favicon.svg?v=black' ? 'bg-black p-1.5' : 'bg-black'}"
       >
         <img
           src={displayBrandLogo}
           alt={displayBrandName}
-          class="w-full h-full object-cover"
+          class="w-full h-full {displayBrandLogo === '/favicon.svg?v=black' ? 'object-contain' : 'object-cover'}"
         />
       </div>
       {#if !iconRail}

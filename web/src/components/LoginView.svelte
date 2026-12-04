@@ -308,8 +308,8 @@
           >
         <div class="min-w-0">
           <div class="flex items-center gap-3">
-            <div class="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg">
-              <img src={displayBrandLogo} alt={displayBrandName} class="h-full w-full object-cover" />
+            <div class="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg {displayBrandLogo === '/favicon.svg?v=black' ? 'bg-black p-1.5' : 'bg-bg'}">
+              <img src={displayBrandLogo} alt={displayBrandName} class="h-full w-full {displayBrandLogo === '/favicon.svg?v=black' ? 'object-contain' : 'object-cover'}" />
             </div>
             <div class="min-w-0">
               <h1 class="text-xl font-semibold leading-tight text-text-main">{displayBrandName}</h1>
