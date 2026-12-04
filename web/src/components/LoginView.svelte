@@ -4,8 +4,11 @@
 
   let {
     onSuccess,
+    onReady,
   }: {
     onSuccess?: () => void
+    /** Called once the login status has been read and the form can render. */
+    onReady?: () => void
   } = $props()
 
   let password = $state('')
@@ -69,6 +72,7 @@
         if (!res.ok) {
           // Safe fallback to avoid an infinite loading state.
           hasPassword = true
+          onReady?.()
           tick().then(focusPasswordField)
           return
         }
@@ -108,11 +112,13 @@
         appTagline = data.appTagline || ''
         // The form only exists once hasPassword has left null, so focus it as
         // soon as the state that reveals it has been applied.
+        onReady?.()
         tick().then(focusPasswordField)
       })
       .catch(() => {
         clearTimeout(timeoutId)
         hasPassword = true
+        onReady?.()
         tick().then(focusPasswordField)
       })
   })
@@ -285,36 +291,46 @@
   const passwordAvailable = $derived(authMode === 'password' || authMode === 'both' || !ssoAvailable)
 </script>
 
-<div class="min-h-screen flex items-center justify-center bg-bg p-4 relative overflow-hidden">
+<div
+  class="relative flex min-h-svh items-center justify-center overflow-hidden bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-6"
+>
   <div class="landing-grid absolute inset-0 pointer-events-none" aria-hidden="true"></div>
 
-  <div class="relative z-10 w-full max-w-md">
-    {#if hasPassword === null}
-      <div class="text-center">
-        <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        <p class="text-text-muted mt-4">Loading...</p>
-      </div>
-    {:else}
-      <div class="text-center mb-8 flex flex-col items-center">
-        <div class="size-14 rounded-2xl bg-black flex items-center justify-center overflow-hidden mb-4">
-          <img src={displayBrandLogo} alt={displayBrandName} class="w-full h-full object-cover" />
+  <!-- One panel, not two cards. Endpoint/Playground/Providers use a 10px
+       surface with an inner rounded-lg control; the brand rail is a division
+       inside that surface, never a second box. -->
+  <div class="relative z-10 w-full max-w-5xl min-w-0">
+    {#if hasPassword !== null}
+      <div class="min-w-0 overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+        <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
+          <aside
+            class="flex min-w-0 flex-col gap-6 border-b border-border p-5 sm:p-6 lg:border-b-0 lg:border-r"
+          >
+        <div class="min-w-0">
+          <div class="flex items-center gap-3">
+            <div class="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg">
+              <img src={displayBrandLogo} alt={displayBrandName} class="h-full w-full object-cover" />
+            </div>
+            <div class="min-w-0">
+              <h1 class="text-xl font-semibold leading-tight text-text-main">{displayBrandName}</h1>
+              {#if appTagline}
+                <p class="text-sm text-text-muted">{appTagline}</p>
+              {/if}
+            </div>
+          </div>
+          <p class="mt-6 max-w-md text-sm leading-relaxed text-text-muted">
+            {#if samlAvailable}
+              Sign in with SAML 2.0 Single Sign-On
+            {:else if oidcAvailable}
+              Sign in with your OIDC provider to access the dashboard
+            {:else}
+              Enter your password to access the dashboard
+            {/if}
+          </p>
         </div>
-        <h1 class="text-3xl font-bold text-primary mb-2">{displayBrandName}</h1>
-        {#if appTagline}
-          <p class="text-sm text-text-muted mb-1">{appTagline}</p>
-        {/if}
-        <p class="text-text-muted">
-          {#if samlAvailable}
-            Sign in with SAML 2.0 Single Sign-On
-          {:else if oidcAvailable}
-            Sign in with your OIDC provider to access the dashboard
-          {:else}
-            Enter your password to access the dashboard
-          {/if}
-        </p>
-      </div>
+      </aside>
 
-      <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+          <div class="min-w-0 p-5 sm:p-6">
         {#if firstRun}
           {#if setupStep === 'password'}
             <form onsubmit={handleSetupSubmit} class="flex flex-col gap-4">
@@ -332,12 +348,12 @@
                     required
                     minlength="8"
                     data-login-focus
-                    class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                    class="w-full min-h-11 py-2.5 px-3 pr-12 text-sm text-text-main bg-bg rounded-lg border border-border placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
                   />
                   <button
                     type="button"
                     onclick={() => (showSetupPassword = !showSetupPassword)}
-                    class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
+                    class="absolute inset-y-0 right-0 flex min-h-11 w-11 items-center justify-center text-text-muted hover:text-text-main transition-colors cursor-pointer"
                     aria-label={showSetupPassword ? 'Hide password' : 'Show password'}
                   >
                     <span class="material-symbols-outlined text-[20px]">
@@ -355,12 +371,12 @@
                     placeholder="Repeat the password"
                     bind:value={confirmPassword}
                     required
-                    class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                    class="w-full min-h-11 py-2.5 px-3 pr-12 text-sm text-text-main bg-bg rounded-lg border border-border placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
                   />
                   <button
                     type="button"
                     onclick={() => (showConfirmPassword = !showConfirmPassword)}
-                    class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
+                    class="absolute inset-y-0 right-0 flex min-h-11 w-11 items-center justify-center text-text-muted hover:text-text-main transition-colors cursor-pointer"
                     aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                   >
                     <span class="material-symbols-outlined text-[20px]">
@@ -375,7 +391,7 @@
               <button
                 type="submit"
                 disabled={isLoading || !newPassword || newPassword.length < 8 || newPassword !== confirmPassword}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Continue</span>
               </button>
@@ -401,7 +417,7 @@
                 <legend class="sr-only">Usage mode</legend>
                 <label
                   class="flex cursor-pointer gap-3 rounded-[10px] border p-3 transition-colors {advancedChoice
-                    ? 'border-border-subtle bg-surface'
+                    ? 'border-border bg-surface'
                     : 'border-brand-500 bg-brand-500/5'}"
                 >
                   <input
@@ -422,7 +438,7 @@
                 <label
                   class="flex cursor-pointer gap-3 rounded-[10px] border p-3 transition-colors {advancedChoice
                     ? 'border-brand-500 bg-brand-500/5'
-                    : 'border-border-subtle bg-surface'}"
+                    : 'border-border bg-surface'}"
                 >
                   <input
                     type="radio"
@@ -446,7 +462,7 @@
               <button
                 type="submit"
                 disabled={isLoading}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {#if isLoading}
                   <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
@@ -484,7 +500,7 @@
                 bind:value={newPassword}
                 required
                 data-login-focus
-                class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                class="w-full min-h-11 py-2.5 px-3 text-sm text-text-main bg-bg rounded-lg border border-border placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
               />
               {#if errorMessage}
                 <p class="text-xs text-red-500">{errorMessage}</p>
@@ -493,7 +509,7 @@
             <button
               type="submit"
               disabled={isLoading || !newPassword}
-              class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {#if isLoading}
                 <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
@@ -509,7 +525,7 @@
               <button
                 type="button"
                 onclick={handleSamlLogin}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
+                class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
               >
                 {samlLoginLabel}
               </button>
@@ -519,7 +535,7 @@
               <button
                 type="button"
                 onclick={handleOidcLogin}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
+                class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
               >
                 {oidcLoginLabel}
               </button>
@@ -553,12 +569,12 @@
                       bind:value={password}
                       required
                       data-login-focus
-                      class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                      class="w-full min-h-11 py-2.5 px-3 pr-12 text-sm text-text-main bg-bg rounded-lg border border-border placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
                     />
                     <button
                       type="button"
                       onclick={() => (showPassword = !showPassword)}
-                      class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
+                      class="absolute inset-y-0 right-0 flex min-h-11 w-11 items-center justify-center text-text-muted hover:text-text-main transition-colors cursor-pointer"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       <span class="material-symbols-outlined text-[20px]">
@@ -571,7 +587,7 @@
                   {/if}
                   {#if retryAfter > 0}
                     <p class="text-xs text-amber-600 dark:text-amber-400">
-                      Locked. Retry in <span class="font-mono">{retryAfter}s</span>.
+                      Locked. Retry in <span>{retryAfter}s</span>.
                     </p>
                   {/if}
                   {#if resetHint}
@@ -582,7 +598,7 @@
                 <button
                   type="submit"
                   disabled={isLoading || !password || retryAfter > 0}
-                  class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {#if isLoading}
                     <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
@@ -595,7 +611,7 @@
                 </button>
 
                 <p class="text-xs text-center text-text-muted mt-2">
-                  Default password is <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">123456</code>
+                  Default password is <span class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main">123456</span>
                 </p>
                 {#if hasPassword === false}
                   <p class="text-xs text-center text-amber-600 dark:text-amber-400">
@@ -608,6 +624,8 @@
             {/if}
           </div>
         {/if}
+        </div>
+        </div>
       </div>
     {/if}
   </div>

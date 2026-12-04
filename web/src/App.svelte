@@ -226,11 +226,11 @@
       requireLogin = false
       isAuthenticatedState = true
     } finally {
-      // An unauthenticated boot has no dashboard data to fetch: loadData() only
-      // runs after a session exists, so nothing would ever clear this flag and
-      // the global loader would sit over the login form forever. The login
-      // success handler turns it back on for the dashboard's own boot fetch.
-      if (requireLogin && !isAuthenticatedState) isLoading = false
+      // An unauthenticated boot has no dashboard data to fetch, so `loadData`
+      // will not clear `isLoading`. The login form holds the global loader
+      // while it reads `/api/auth/status`, then calls `onReady`, which clears
+      // `isLoading`. The login success handler re-arms it for the dashboard's
+      // own boot fetch. One loader, not two.
       isAuthChecking = false
     }
   }
@@ -426,9 +426,10 @@
   <div class="min-h-screen bg-bg"></div>
 {:else if (requireLogin && !isAuthenticatedState) || activeTab === 'login'}
   <LoginView
+    onReady={() => (isLoading = false)}
     onSuccess={() => {
       isAuthenticatedState = true
-      // The login path cleared isLoading because there was no session to load;
+      // The login path reached the global loader while there was no session;
       // the dashboard's own boot fetch runs now, so let the loader cover it.
       isLoading = true
       loadData()
