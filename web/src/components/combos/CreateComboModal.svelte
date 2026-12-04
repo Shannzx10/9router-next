@@ -3,7 +3,6 @@
   import { api } from '../../api/client'
   import { getModelCaps } from '../../lib/models'
   import Button from '../../lib/ui/Button.svelte'
-  import Input from '../../lib/ui/Input.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import {
     COMBO_SORT_OPTIONS,
@@ -12,7 +11,6 @@
     graceMsToSeconds,
     graceSecondsToMs,
     MAX_FIRST_TOKEN_TIMEOUT_SECONDS,
-    RESPONSE_TIMEOUT_HELP,
     secondsToTimeoutMs,
     timeoutMsToSeconds,
     parseSmartRules,
@@ -374,85 +372,101 @@
   size="xl"
 >
   <div class="flex flex-col gap-3">
-    <!-- Name -->
-    <div>
-      <Input
-        label="Combo Name"
-        bind:value={modalName}
-        placeholder="my-combo"
-        error={modalNameError}
-      />
-      <p class="text-[10px] text-text-muted mt-0.5">
-        Only letters, numbers, -, _ and . allowed
-      </p>
-    </div>
-
-    <!-- Custom system prompt: optional per-combo override of the global system prompt. -->
-    <div>
-      <p class="text-sm font-medium text-text-main">Custom System Prompt</p>
-      <textarea
-        bind:value={customPrompt}
-        placeholder="Leave empty to use the global system prompt"
-        rows={3}
-        class="w-full min-h-[80px] rounded-lg border border-border bg-bg px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500"
-      ></textarea>
-      <p class="text-[10px] text-text-muted mt-0.5">
-        Optional system prompt used only by this combo. When set, it replaces the
-        global custom prompt prefix/suffix for requests routed through this combo.
-      </p>
-    </div>
-
-    <!-- Model response timeout: a failover control, so it sits right under the
-         name rather than in the card's right column. -->
-    <div class="rounded-lg border border-border bg-surface-2 p-3">
-      <div class="flex items-center gap-2">
-        <span class="material-symbols-outlined text-[18px] text-brand-500">timer</span>
-        <label for="combo-response-timeout" class="text-sm font-medium">Model response timeout</label>
-        <div class="ml-auto flex items-center gap-1.5">
+    <!-- Identity -->
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <p class="mb-3 text-sm font-medium text-text-main">Combo details</p>
+      <div class="flex flex-col gap-3">
+        <div>
+          <label for="combo-name" class="text-xs font-medium text-text-main">Name</label>
           <input
-            id="combo-response-timeout"
-            type="number"
-            min="0"
-            max={MAX_FIRST_TOKEN_TIMEOUT_SECONDS}
-            step="any"
-            placeholder="Off"
-            bind:value={timeoutInput}
-            class="w-24 rounded-lg border bg-bg px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 {timeoutError ? 'border-red-500' : 'border-border'}"
+            id="combo-name"
+            bind:value={modalName}
+            placeholder="my-combo"
+            aria-invalid={!!modalNameError}
+            class="mt-1 h-9 w-full rounded-lg border bg-bg px-3 text-sm text-text-main placeholder-text-muted/70 focus:outline-none focus:border-brand-500 {modalNameError ? 'border-red-500' : 'border-border'}"
           />
-          <span class="text-sm text-text-muted">seconds</span>
+          {#if modalNameError}
+            <p class="mt-1 text-[10px] text-danger" role="alert">{modalNameError}</p>
+          {:else}
+            <p class="mt-1 text-[10px] text-text-muted">Only letters, numbers, -, _ and . allowed.</p>
+          {/if}
+        </div>
+        <div>
+          <label for="combo-prompt" class="text-xs font-medium text-text-main">Custom system prompt</label>
+          <textarea
+            id="combo-prompt"
+            bind:value={customPrompt}
+            placeholder="Leave empty to use the global system prompt"
+            rows={3}
+            class="mt-1 min-h-[72px] w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-main placeholder-text-muted/70 focus:outline-none focus:border-brand-500"
+          ></textarea>
+          <p class="mt-1 text-[10px] text-text-muted">
+            Optional. Replaces the global prompt prefix/suffix for requests routed
+            through this combo.
+          </p>
         </div>
       </div>
-      <p class="mt-1.5 text-xs text-text-muted">{RESPONSE_TIMEOUT_HELP}</p>
-      {#if timeoutError}
-        <p class="mt-1 text-xs text-red-500" role="alert">{timeoutError}</p>
-      {/if}
-      <div class="mt-3 flex items-center gap-2 border-t border-border pt-3 {timeoutMs ? '' : 'opacity-50'}">
-        <span class="material-symbols-outlined text-[18px] text-text-muted">hourglass_top</span>
-        <label for="combo-response-grace" class="text-sm font-medium">Grace period after a timeout</label>
-        <div class="ml-auto flex items-center gap-1.5">
-          <input
-            id="combo-response-grace"
-            type="number"
-            min="0"
-            max={MAX_FIRST_TOKEN_TIMEOUT_SECONDS}
-            step="any"
-            placeholder={String(DEFAULT_FIRST_TOKEN_GRACE_SECONDS)}
-            disabled={!timeoutMs}
-            bind:value={graceInput}
-            class="w-24 rounded-lg border bg-bg px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 disabled:cursor-not-allowed {graceError ? 'border-red-500' : 'border-border'}"
-          />
-          <span class="text-sm text-text-muted">seconds</span>
+    </div>
+
+    <!-- Response handling -->
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <p class="mb-3 text-sm font-medium text-text-main">Response handling</p>
+      <div class="divide-y divide-border">
+        <div class="grid gap-2 pb-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+          <div class="min-w-0">
+            <label for="combo-response-timeout" class="text-xs font-medium text-text-main">Model response timeout</label>
+            <p class="mt-0.5 text-[10px] leading-relaxed text-text-muted">
+              Wait this long for a model's first usable response, then try the next
+              model. Empty or 0 disables it.
+            </p>
+            {#if timeoutError}
+              <p class="mt-1 text-[10px] text-danger" role="alert">{timeoutError}</p>
+            {/if}
+          </div>
+          <div class="flex items-center gap-2 sm:justify-end">
+            <input
+              id="combo-response-timeout"
+              type="number"
+              min="0"
+              max={MAX_FIRST_TOKEN_TIMEOUT_SECONDS}
+              step="any"
+              placeholder="Off"
+              bind:value={timeoutInput}
+              class="h-9 w-24 rounded-lg border bg-bg px-2.5 text-right text-sm text-text-main focus:outline-none focus:border-brand-500 {timeoutError ? 'border-red-500' : 'border-border'}"
+            />
+            <span class="text-[10px] text-text-muted">sec</span>
+          </div>
+        </div>
+
+        <div class="grid gap-2 pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start {timeoutMs ? '' : 'opacity-50'}">
+          <div class="min-w-0">
+            <label for="combo-response-grace" class="text-xs font-medium text-text-main">Grace period after timeout</label>
+            <p class="mt-0.5 text-[10px] leading-relaxed text-text-muted">
+              Keep a timed-out model out of this combo for this long. Empty uses
+              {DEFAULT_FIRST_TOKEN_GRACE_SECONDS / 60} minutes; 0 retries on the next request.
+            </p>
+            {#if graceError}
+              <p class="mt-1 text-[10px] text-danger" role="alert">{graceError}</p>
+            {/if}
+          </div>
+          <div class="flex items-center gap-2 sm:justify-end">
+            <input
+              id="combo-response-grace"
+              type="number"
+              min="0"
+              max={MAX_FIRST_TOKEN_TIMEOUT_SECONDS}
+              step="any"
+              placeholder={String(DEFAULT_FIRST_TOKEN_GRACE_SECONDS)}
+              disabled={!timeoutMs}
+              bind:value={graceInput}
+              class="h-9 w-24 rounded-lg border bg-bg px-2.5 text-right text-sm text-text-main focus:outline-none focus:border-brand-500 disabled:cursor-not-allowed {graceError ? 'border-red-500' : 'border-border'}"
+            />
+            <span class="text-[10px] text-text-muted">sec</span>
+          </div>
         </div>
       </div>
-      <p class="mt-1.5 text-xs text-text-muted">
-        A model that times out is left out of this combo for this long, then rejoins the chain.
-        Leave empty for the default ({DEFAULT_FIRST_TOKEN_GRACE_SECONDS / 60} minutes); 0 retries it on the next request.
-        The pause is kept in memory and resets when the gateway restarts.
-      </p>
-      {#if graceError}
-        <p class="mt-1 text-xs text-red-500" role="alert">{graceError}</p>
-      {/if}
     </div>
+
     <!-- Smart rules: the source of membership, so it sits above the list it
          feeds. With twenty members the list fills the modal, and a rules
          editor below it was only reachable by scrolling past the result to
