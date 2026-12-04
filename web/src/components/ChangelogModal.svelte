@@ -32,9 +32,11 @@
   }
 
   $effect(() => {
-    if (isOpen && !html && !loading) {
-      fetchChangelog()
-    }
+    // Fetch on every open, not only the first one. The changelog is assembled
+    // from CHANGELOG.md + the live .changes/ fragments, so a page that was
+    // loaded before a fragment merged must not keep showing an empty
+    // [Unreleased] section until a full reload.
+    if (isOpen) fetchChangelog()
   })
 
   // Escape closes only the topmost dialog, so a dialog opened over this one is
