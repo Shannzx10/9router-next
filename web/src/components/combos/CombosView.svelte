@@ -598,8 +598,8 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
 
 <div class="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
   <CombosHeader onCreateClick={openCreateModal} />
-  <div class="flex flex-wrap items-center justify-end gap-2">
-    <div class="relative w-full sm:w-64">
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="relative w-full sm:w-72">
       <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
       <input
         type="text"
@@ -619,12 +619,6 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
         </button>
       {/if}
     </div>
-    <Button onclick={handleReconcile} variant="ghost" size="sm" loading={isReconciling}>
-      Reconcile rules
-    </Button>
-    {#if reconcileNote}
-      <span class="text-[11px] text-text-muted">{reconcileNote}</span>
-    {/if}
   </div>
 
   <!-- Upstream selection bar: the count is on the checkbox, and the bulk
@@ -646,49 +640,54 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
         </span>
       </label>
 
-      {#if selectedCombos.length > 0 || normalizedQuery}
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          {#if normalizedQuery}
-            <span class="text-xs text-text-muted">
-              {filteredCombos.length} of {llmCombos.length} shown
-            </span>
-          {/if}
-          {#if selectedCombos.length > 0}
-            <div class="w-full min-w-[160px] sm:w-[200px]">
-              <select
-                bind:value={bulkStrategy}
-                class="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 cursor-pointer"
-              >
-                <option value="" disabled>Set strategy…</option>
-                {#each comboStrategyOptions(globalComboStrategy) as strategy (strategy.value)}
-                  <option value={strategy.value}>{strategy.label}</option>
-                {/each}
-              </select>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onclick={handleApplyBulkStrategy}
-              disabled={!bulkStrategy}
-              class="whitespace-nowrap"
+      <div class="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+        {#if normalizedQuery}
+          <span class="text-xs text-text-muted">
+            {filteredCombos.length} of {llmCombos.length} shown
+          </span>
+        {/if}
+        {#if selectedCombos.length > 0}
+          <div class="w-full min-w-[160px] sm:w-[200px]">
+            <select
+              bind:value={bulkStrategy}
+              class="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 cursor-pointer"
             >
-              Apply Strategy
-            </Button>
-            <Button
-              icon="delete"
-              size="sm"
-              variant="danger"
-              onclick={handleDeleteSelected}
-              class="whitespace-nowrap"
-            >
-              Delete ({selectedCombos.length})
-            </Button>
-            <Button size="sm" variant="ghost" onclick={clearSelection} class="whitespace-nowrap">
-              Clear
-            </Button>
-          {/if}
-        </div>
-      {/if}
+              <option value="" disabled>Set strategy…</option>
+              {#each comboStrategyOptions(globalComboStrategy) as strategy (strategy.value)}
+                <option value={strategy.value}>{strategy.label}</option>
+              {/each}
+            </select>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onclick={handleApplyBulkStrategy}
+            disabled={!bulkStrategy}
+            class="whitespace-nowrap"
+          >
+            Apply Strategy
+          </Button>
+          <Button
+            icon="delete"
+            size="sm"
+            variant="danger"
+            onclick={handleDeleteSelected}
+            class="whitespace-nowrap"
+          >
+            Delete ({selectedCombos.length})
+          </Button>
+          <Button size="sm" variant="ghost" onclick={clearSelection} class="whitespace-nowrap">
+            Clear
+          </Button>
+        {/if}
+        <span class="hidden h-4 w-px bg-border sm:block"></span>
+        <Button onclick={handleReconcile} variant="ghost" size="sm" loading={isReconciling}>
+          Reconcile rules
+        </Button>
+        {#if reconcileNote}
+          <span class="text-[11px] text-text-muted">{reconcileNote}</span>
+        {/if}
+      </div>
     </div>
   {/if}
 
