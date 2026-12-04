@@ -269,7 +269,7 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test ./... -v
+        run: go test ./...
 
       # The binary is built with Go's default -pgo=auto, which silently stops
       # applying cmd/9router-go/default.pgo the moment that file is renamed,
@@ -289,15 +289,67 @@ jobs:
           }
           go version -m /tmp/9router-go | grep -- '-pgo='
 
-      # Every gate above is structurally blind to the DOM. `tsc` reads types,
-      # `vite build` bundles, the ratchet counts diagnostics, and `go test`
-      # exercises the HTTP API without rendering a component — so a destructive
-      # action losing its confirmation dialog passes all of them. That is not
-      # hypothetical: collapsing the API-key row controls into a menu (#224)
-      # dropped the confirm() on delete and regenerate, and every gate stayed
-      # green. This job drives the real binary in a real browser.
+  # Every gate above is structurally blind to the DOM: `tsc` reads types,
+  # `vite build` bundles, the ratchet counts diagnostics, and `go test`
+  # exercises the HTTP API without rendering a component — so a destructive
+  # action losing its confirmation dialog passes all of them. That is not
+  # hypothetical: collapsing the API-key row controls into a menu (#224)
+  # dropped the confirm() on delete and regenerate, and every gate stayed
+  # green. This job drives the real binary in a real browser.
+  #
+  # It is separate from `test` because `bun test e2e/` boots the gateway and
+  # Chromium once per file (60 files, 157 tests). Running that after the Go
+  # suite made the two the same job's critical path, and the e2e tail alone was
+  # longer than every other job in the workflow. Two shards put the browser work
+  # on two runners; each still boots its own isolated data dir and ports.
+  e2e:
+    name: Dashboard E2E (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      # Install scripts still run; this only avoids re-downloading every
+      # package on a cache hit.
+      - name: Cache Bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Build Web SPA
+        run: |
+          cd web
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+          cache: true
+
       - name: Build binary for E2E
         run: go build -o 9router-go ./cmd/9router-go/
+
+      # Playwright's browser build is keyed by its own version, which the
+      # lockfile pins; a Playwright bump must not reuse the old binary.
+      - name: Cache Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: playwright-${{ runner.os }}-
 
       - name: Install Chromium
         working-directory: web
@@ -311,9 +363,20 @@ jobs:
           bunx playwright install chromium
           bunx playwright install-deps chromium || true
 
-      - name: Dashboard E2E
+      - name: Dashboard E2E (shard ${{ matrix.shard }}/2)
         working-directory: web
-        run: bun run e2e
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          index=$((SHARD - 1))
+          mapfile -t files < <(printf '%s\n' e2e/*.test.ts | sort)
+          total=${#files[@]}
+          start=$(( index * total / 2 ))
+          end=$(( (index + 1) * total / 2 ))
+          slice=("${files[@]:start:end-start}")
+          echo "shard $SHARD/2: ${#slice[@]}/$total files"
+          bun test "${slice[@]}"
 
   # `internal/service` picks which init system owns the gateway on the running
   # machine, so it is the one package full of runtime.GOOS branches — and the

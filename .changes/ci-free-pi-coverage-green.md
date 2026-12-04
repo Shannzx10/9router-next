@@ -34,6 +34,12 @@
 
 ### Changed
 
+- **The dashboard E2E suite runs beside the Go tests instead of after them.**
+  It boots the gateway and Chromium once per file (60 files, 157 tests), so the
+  tail was longer than every other CI job; `test` was paying for the Go suite
+  and the E2E suite in series. E2E is now its own two-shard matrix job with
+  cached Chromium and Bun downloads, and `go test` no longer writes verbose
+  per-test output for the whole suite.
 - **Container images publish to GHCR instead of Docker Hub.** The release job
   logged in to Docker Hub with two repository secrets that do not exist here,
   and the image name belonged to the upstream maintainer's namespace. It now
