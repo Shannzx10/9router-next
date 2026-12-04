@@ -1,14 +1,4 @@
 <script lang="ts">
-  import {
-    ArrowDown,
-    ArrowUp,
-    Brain,
-    Eye,
-    GripVertical,
-    Layers,
-    Plus,
-    X
-  } from 'lucide-svelte'
   import type { Combo, ComboRulesPreview, SmartRule } from '../../api/client'
   import { api } from '../../api/client'
   import { getModelCaps } from '../../lib/models'
@@ -475,7 +465,7 @@
           onclick={addRule}
           class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer"
         >
-          <Plus class="w-3 h-3" />
+          <span class="material-symbols-outlined text-[14px]">add</span>
           <span>Add rule</span>
         </button>
       </div>
@@ -514,7 +504,7 @@
                   class="shrink-0 rounded p-1 text-text-muted hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
                   title="Remove rule"
                 >
-                  <X class="w-3.5 h-3.5" />
+                  <span class="material-symbols-outlined text-[16px]">close</span>
                 </button>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -579,7 +569,7 @@
               <span class="size-3 animate-spin rounded-full border-2 border-brand-500/30 border-t-brand-500"></span>
               <span>Loading…</span>
             {:else}
-              <Layers class="w-3.5 h-3.5" />
+              <span class="material-symbols-outlined text-[16px]">layers</span>
               <span>Load matching models</span>
             {/if}
           </button>
@@ -632,7 +622,7 @@
                     class="shrink-0 rounded p-0.5 text-text-muted hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
                     title="Exclude this model from the rule that claims it"
                   >
-                    <X class="w-2.5 h-2.5" />
+                    <span class="material-symbols-outlined text-[12px]">close</span>
                   </button>
                 {/if}
               </span>
@@ -642,18 +632,20 @@
       {/if}
     </div>
     <!-- Models -->
-    <div>
-      <div class="flex flex-wrap items-center justify-between gap-y-1.5 mb-1.5">
-        <p class="text-sm font-medium">Models</p>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <!-- Sort: a one-shot reorder of the stored list. The operator picks
-               an option, the list is rewritten, and anything can be dragged
-               back afterwards — none of these is a standing order the gateway
-               re-applies on every rule run. -->
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2">
+          <p class="text-sm font-medium text-text-main">Models</p>
+          <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+            {models.length}
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
           <select
             value={sortKey}
             onchange={(e) => applySort(e.currentTarget.value as ComboSortKey)}
-            class="rounded-lg border border-border bg-bg px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
+            class="h-8 rounded-lg border border-border bg-bg px-2 text-[11px] text-text-main focus:border-brand-500 focus:outline-none cursor-pointer shrink-0"
+            aria-label="Sort models"
             title="Reorder the members once. You can drag anything back afterwards."
           >
             {#each COMBO_SORT_OPTIONS as opt (opt.value)}
@@ -663,50 +655,51 @@
           {#if sortNote}
             <span class="text-[10px] text-text-subtle shrink-0">{sortNote}</span>
           {/if}
-          <button
-            type="button"
+          <Button
+            icon="add"
+            variant="outline"
+            size="sm"
             onclick={onOpenModelPicker}
-            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            class="whitespace-nowrap"
           >
-            <Plus class="w-3 h-3 shrink-0" />
-            <span>Add Models Manually</span>
-          </button>
-          <!-- Test Models: dead/alive check for draft models -->
-          <button
-            type="button"
-            disabled={models.length === 0 || isTestingDraft}
+            Add Models
+          </Button>
+          <Button
+            icon="play_circle"
+            variant="ghost"
+            size="sm"
+            loading={isTestingDraft}
+            disabled={models.length === 0}
             onclick={handleTestDraftModels}
-            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
-            title={models.length === 0 ? "No models to test" : isTestingDraft ? "Testing draft models..." : "Test draft models (Dead/Alive check)"}
+            title={models.length === 0 ? "No models to test" : "Test draft models (dead/alive check)"}
+            class="whitespace-nowrap"
           >
-            {#if isTestingDraft}
-              <span class="material-symbols-outlined animate-spin text-[12px] text-brand-500 shrink-0">progress_activity</span>
-            {:else}
-              <span class="material-symbols-outlined text-[13px] shrink-0">play_circle</span>
-            {/if}
-            <span class="hidden sm:inline">{isTestingDraft ? "Testing..." : "Test Models"}</span>
-          </button>
+            Test Models
+          </Button>
           {#if Object.keys(draftTestResults).length > 0}
             {@const alive = Object.values(draftTestResults).filter((r) => r.ok).length}
             {@const total = Object.keys(draftTestResults).length}
-            <span class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-400 shrink-0 whitespace-nowrap">
-              {alive}/{total} Alive
+            <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+              <span class="size-1.5 rounded-full bg-emerald-400"></span>
+              {alive}/{total} alive
             </span>
           {/if}
         </div>
       </div>
 
       {#if models.length === 0}
-        <div class="text-center py-4 border border-dashed border-border rounded-lg bg-surface-2/40">
-          <Layers class="w-6 h-6 text-text-muted mx-auto mb-1 opacity-50" />
-          <p class="text-xs text-text-muted">No models added yet</p>
+        <div class="rounded-lg border border-dashed border-border bg-bg px-4 py-6 text-center">
+          <span class="material-symbols-outlined text-[24px] text-text-muted/40">layers</span>
+          <p class="mt-1 text-xs text-text-muted">No models added yet</p>
         </div>
       {:else}
-        <div class="flex flex-col gap-1 max-h-[55vh] overflow-y-auto sm:max-h-[350px]">
+        <div class="flex max-h-[55vh] flex-col gap-2 overflow-y-auto custom-scrollbar sm:max-h-[350px]">
           {#each models as model, idx}
             {@const caps = getModelCaps(model)}
+            {@const res = draftTestResults[model]}
+            {@const isModelActive = isTestingDraft && draftActiveModel === model}
             <div
-              class="group flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 transition-colors {draggedIdx === idx ? 'opacity-40 bg-brand-500/10' : dragOverIdx === idx ? 'border-2 border-brand-500 bg-brand-500/5' : 'bg-surface-2 hover:bg-surface-3'}"
+              class="group flex min-w-0 items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 transition-colors {draggedIdx === idx ? 'opacity-40' : dragOverIdx === idx ? 'border-brand-500 bg-brand-500/5' : 'hover:bg-sidebar/50'}"
               draggable="true"
               ondragstart={(e) => handleDragStart(e, idx)}
               ondragover={(e) => handleDragOver(e, idx)}
@@ -714,8 +707,12 @@
               ondrop={(e) => handleDrop(e, idx)}
               ondragend={handleDragEnd}
             >
-              <GripVertical class="w-3.5 h-3.5 text-text-muted cursor-grab active:cursor-grabbing shrink-0" />
-              <span class="text-[10px] font-medium text-text-muted w-3 text-center shrink-0">{idx + 1}</span>
+              <span class="material-symbols-outlined shrink-0 cursor-grab text-base text-text-muted active:cursor-grabbing" title="Drag to reorder">drag_indicator</span>
+              <span class="w-4 shrink-0 text-center text-[10px] font-medium tabular-nums text-text-subtle">{idx + 1}</span>
+              <span class="material-symbols-outlined shrink-0 text-base {isModelActive ? 'animate-spin text-brand-500' : res ? (res.ok ? 'text-emerald-400' : 'text-rose-400') : 'text-text-muted'}">
+                {isModelActive ? 'progress_activity' : res ? (res.ok ? 'check_circle' : 'cancel') : 'smart_toy'}
+              </span>
+
               {#if editingIdx === idx}
                 <input
                   autofocus
@@ -725,75 +722,76 @@
                     if (e.key === 'Enter') commitEdit(idx)
                     if (e.key === 'Escape') editingIdx = null
                   }}
-                  class="min-w-0 flex-1 rounded-lg border border-brand-500/40 bg-bg px-1.5 py-0.5 font-mono text-xs text-text-main outline-none"
+                  class="min-w-0 flex-1 rounded-lg border border-brand-500/40 bg-surface-2 px-2 py-0.5 font-mono text-xs text-text-main outline-none"
                 />
               {:else}
-                {@const res = draftTestResults[model]}
-                {@const isModelActive = isTestingDraft && draftActiveModel === model}
                 <div
-                  class="min-w-0 flex-1 cursor-text truncate rounded px-1.5 py-0.5 font-mono text-xs text-text-main hover:bg-surface-2"
+                  class="flex min-w-0 flex-1 cursor-text flex-col gap-1 rounded px-1 py-0.5 hover:bg-surface-2"
                   onclick={() => startEdit(idx, model)}
                   onkeydown={(e) => e.key === 'Enter' && startEdit(idx, model)}
                   role="textbox"
                   tabindex="0"
-                  title="Click to edit"
+                  title={res ? (res.ok ? `Alive · ${res.latencyMs}ms` : `Dead · ${res.error || 'Failed'}`) : isModelActive ? 'Testing...' : 'Click to edit'}
                 >
-                  <code
-                    class="inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-xs transition-colors {res ? (res.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-medium' : 'border-rose-500/40 bg-rose-500/10 text-rose-400 font-medium') : 'border-transparent bg-transparent text-text-main'}"
-                    title={res ? (res.ok ? `Alive · ${res.latencyMs}ms` : `Dead · ${res.error || 'Failed'}`) : isModelActive ? 'Testing...' : 'Click to edit'}
-                  >
-                    {#if isModelActive}
-                      <span class="material-symbols-outlined animate-spin text-[12px] text-brand-500">progress_activity</span>
-                    {:else if res}
-                      <span class="material-symbols-outlined text-[13px] {res.ok ? 'text-emerald-400' : 'text-rose-400'}">
-                        {res.ok ? 'check_circle' : 'cancel'}
-                      </span>
-                    {/if}
-                    <span>{model}</span>
+                  <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <code class="block max-w-full truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted">
+                      {model}
+                    </code>
                     {#if res?.ok}
-                      <span class="text-[10px] opacity-75 font-sans font-normal">{res.latencyMs}ms</span>
+                      <span class="text-[10px] text-text-muted">{res.latencyMs}ms</span>
                     {/if}
-                  </code>
+                  </div>
+                  <span class="flex min-w-0 items-center gap-1 pl-1">
+                    <span class="inline-flex items-center gap-0.5">
+                      {#if caps.vision}
+                        <div class="relative inline-flex group/tt">
+                          <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">visibility</span>
+                          <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                            Vision — Supports image input
+                          </div>
+                        </div>
+                      {/if}
+                      {#if caps.reasoning}
+                        <div class="relative inline-flex group/tt">
+                          <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">neurology</span>
+                          <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                            Reasoning — Supports reasoning / thinking
+                          </div>
+                        </div>
+                      {/if}
+                    </span>
+                  </span>
                 </div>
               {/if}
-              {#if caps.vision}
-                <span class="inline-flex shrink-0" title="Vision — Supports image input">
-                  <Eye class="w-3 h-3 text-blue-500" />
-                </span>
-              {/if}
-              {#if caps.reasoning}
-                <span class="inline-flex shrink-0" title="Reasoning — Supports reasoning / thinking">
-                  <Brain class="w-3 h-3 text-amber-500" />
-                </span>
-              {/if}
-              <div class="flex shrink-0 items-center gap-0.5">
+
+              <div class="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                 <button
                   type="button"
                   onclick={() => moveModel(idx, -1)}
                   disabled={idx === 0}
-                  class="p-0.5 rounded {idx === 0 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-surface-2 cursor-pointer'}"
+                  class="rounded p-0.5 {idx === 0 ? 'cursor-not-allowed text-text-muted/20' : 'cursor-pointer text-text-muted hover:bg-sidebar hover:text-brand-500'}"
                   title="Move up"
                 >
-                  <ArrowUp class="w-3 h-3" />
+                  <span class="material-symbols-outlined text-sm">arrow_upward</span>
                 </button>
                 <button
                   type="button"
                   onclick={() => moveModel(idx, 1)}
                   disabled={idx === models.length - 1}
-                  class="p-0.5 rounded {idx === models.length - 1 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-surface-2 cursor-pointer'}"
+                  class="rounded p-0.5 {idx === models.length - 1 ? 'cursor-not-allowed text-text-muted/20' : 'cursor-pointer text-text-muted hover:bg-sidebar hover:text-brand-500'}"
                   title="Move down"
                 >
-                  <ArrowDown class="w-3 h-3" />
+                  <span class="material-symbols-outlined text-sm">arrow_downward</span>
+                </button>
+                <button
+                  type="button"
+                  onclick={() => removeModel(idx)}
+                  class="cursor-pointer rounded p-0.5 text-text-muted hover:bg-red-500/10 hover:text-red-400"
+                  title="Remove"
+                >
+                  <span class="material-symbols-outlined text-sm">close</span>
                 </button>
               </div>
-              <button
-                type="button"
-                onclick={() => removeModel(idx)}
-                class="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all cursor-pointer"
-                title="Remove"
-              >
-                <X class="w-3 h-3" />
-              </button>
             </div>
           {/each}
         </div>
