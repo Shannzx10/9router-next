@@ -299,10 +299,10 @@
         <button
           type="button"
           onclick={() => onOpenJudgePicker(combo)}
-          class="inline-flex max-w-full items-center gap-1 rounded-md border border-dashed border-brand-500/40 px-2 py-0.5 font-mono text-[11px] text-brand-500 transition-colors hover:border-brand-500 hover:bg-brand-500/5 cursor-pointer"
+          class="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-text-main transition-colors hover:border-brand-500/40 hover:bg-brand-500/5 cursor-pointer"
           title="Pick the model that fuses panel answers"
         >
-          <Gavel class="size-3" />
+          <Gavel class="size-3 text-brand-500" />
           <span class="truncate">{judgeModel || `Auto — ${modelsList[0] || 'first model'}`}</span>
         </button>
         {#if judgeModel}
@@ -324,7 +324,7 @@
         <button
           type="button"
           onclick={() => onOpenRouterPicker(combo)}
-          class="inline-flex max-w-full items-center gap-1 rounded-md border border-dashed border-brand-500/40 px-2 py-0.5 font-mono text-[11px] text-brand-500 transition-colors hover:border-brand-500 hover:bg-brand-500/5 cursor-pointer"
+          class="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-text-main transition-colors hover:border-brand-500/40 hover:bg-brand-500/5 cursor-pointer"
           title="Pick the System One model that decides model routing"
         >
           <span class="material-symbols-outlined text-[13px]">psychology</span>

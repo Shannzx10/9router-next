@@ -1,7 +1,6 @@
 <script lang="ts">
   import Modal from '../../lib/ui/Modal.svelte'
   import Button from '../../lib/ui/Button.svelte'
-  import Badge from '../../lib/ui/Badge.svelte'
 
   interface Props {
     isOpen: boolean
@@ -77,112 +76,114 @@
   ])
 </script>
 
-<Modal {isOpen} {onClose} title="Router Policy — {comboName || 'Combo'}" size="lg">
-  <div class="flex flex-col gap-4">
-    <p class="text-xs text-text-muted">
-      Choose how the System One router manages model selection across conversation turns:
+{#snippet footer()}
+  <Button variant="ghost" size="sm" onclick={onClose}>Cancel</Button>
+  <Button variant="primary" size="sm" onclick={handleSave}>Save policy</Button>
+{/snippet}
+
+<Modal {isOpen} {onClose} title="Router policy" icon="tune" size="lg" {footer}>
+  <div class="flex flex-col gap-3">
+    <p class="text-[11px] leading-relaxed text-text-muted">
+      Choose how the System One router manages model selection across conversation
+      turns for <span class="font-mono font-medium text-text-main">{comboName || 'this combo'}</span>.
     </p>
 
-    <div class="flex flex-col gap-2.5">
-      {#each policies as p (p.id)}
-        {@const isSelected = selectedPolicy === p.id}
-        <div
-          role="radio"
-          aria-checked={isSelected}
-          tabindex="0"
-          onclick={() => (selectedPolicy = p.id)}
-          onkeydown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              selectedPolicy = p.id
-            }
-          }}
-          class={`relative flex flex-col rounded-xl border p-3 cursor-pointer transition-all ${
-            isSelected
-              ? 'border-primary bg-primary/[0.04] shadow-sm'
-              : 'border-border/60 hover:border-border hover:bg-black/[0.01] dark:hover:bg-white/[0.01]'
-          }`}
-        >
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span
-                class={`size-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
-                  isSelected ? 'border-primary bg-primary text-white' : 'border-border-subtle bg-surface'
-                }`}
-              >
-                {#if isSelected}<span class="size-1.5 rounded-full bg-white"></span>{/if}
-              </span>
-              <span class="size-5 rounded flex items-center justify-center shrink-0 text-text-muted">
-                <span class="material-symbols-outlined text-[15px] leading-none select-none inline-block">{p.icon}</span>
-              </span>
-              <span class="text-sm font-medium text-text-main">{p.title}</span>
-              {#if p.recommended}
-                <span class="text-[10px] uppercase tracking-wide font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
-                  Recommended
+    <div class="overflow-hidden rounded-lg border border-border bg-surface-2/40">
+      <div class="divide-y divide-border">
+        {#each policies as p (p.id)}
+          {@const isSelected = selectedPolicy === p.id}
+          <div
+            role="radio"
+            aria-checked={isSelected}
+            tabindex="0"
+            onclick={() => (selectedPolicy = p.id)}
+            onkeydown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                selectedPolicy = p.id
+              }
+            }}
+            class={`flex cursor-pointer items-start gap-3 px-3 py-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+              isSelected ? 'bg-brand-500/[0.06]' : 'hover:bg-surface-2'
+            }`}
+          >
+            <span
+              class={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                isSelected ? 'border-brand-500 bg-brand-500' : 'border-border bg-bg'
+              }`}
+            >
+              {#if isSelected}<span class="size-1.5 rounded-full bg-white"></span>{/if}
+            </span>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px] text-text-muted">{p.icon}</span>
+                <span class="text-xs font-medium text-text-main">{p.title}</span>
+                {#if p.recommended}
+                  <span class="rounded border border-brand-500/30 bg-brand-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-brand-500">
+                    Recommended
+                  </span>
+                {/if}
+                <span class="ml-auto shrink-0 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-text-muted">
+                  {p.badge}
                 </span>
+              </div>
+
+              <p class="mt-1 text-[11px] leading-relaxed text-text-muted">{p.desc}</p>
+
+              {#if p.id === 'custom' && isSelected}
+                <div
+                  class="mt-2.5 rounded-lg border border-border bg-bg p-2.5"
+                  onclick={(e) => e.stopPropagation()}
+                  onkeydown={(e) => e.stopPropagation()}
+                  role="presentation"
+                >
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-text-muted">Switch confidence threshold</span>
+                    <span class="font-mono font-semibold text-brand-500">{threshold}%</span>
+                  </div>
+
+                  <input
+                    type="range"
+                    min="50"
+                    max="95"
+                    step="1"
+                    bind:value={threshold}
+                    class="mt-2 h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-surface-3 accent-brand-500"
+                    aria-label="Switch confidence threshold percent"
+                  />
+
+                  <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] text-text-muted">Presets</span>
+                    {#each QUICK_THRESHOLDS as pct (pct)}
+                      <button
+                        type="button"
+                        onclick={() => (threshold = pct)}
+                        class={`rounded border px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
+                          threshold === pct
+                            ? 'border-brand-500/50 bg-brand-500/10 font-semibold text-brand-500'
+                            : 'border-border bg-surface-2 text-text-muted hover:text-text-main'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    {/each}
+                  </div>
+                </div>
               {/if}
             </div>
-            <Badge variant={p.badgeVariant as 'success' | 'default'} size="sm">{p.badge}</Badge>
           </div>
-
-          <p class="text-xs text-text-muted mt-1.5 pl-6 leading-relaxed">{p.desc}</p>
-
-          {#if p.id === 'custom' && isSelected}
-            <div
-              class="mt-3 pl-6 pt-3 border-t border-border/40 flex flex-col gap-2.5"
-              onclick={(e) => e.stopPropagation()}
-              onkeydown={(e) => e.stopPropagation()}
-            >
-              <div class="flex items-center justify-between text-xs">
-                <span class="font-medium text-text-muted">Switch Confidence Threshold:</span>
-                <span class="font-mono font-semibold text-primary text-sm">{threshold}%</span>
-              </div>
-
-              <input
-                type="range"
-                min="50"
-                max="95"
-                step="1"
-                bind:value={threshold}
-                class="w-full accent-primary cursor-pointer h-1.5 bg-black/10 dark:bg-white/10 rounded-lg appearance-none"
-                aria-label="Switch confidence threshold percent"
-              />
-
-              <div class="flex items-center gap-1.5 pt-1">
-                <span class="text-[10px] text-text-muted mr-1">Presets:</span>
-                {#each QUICK_THRESHOLDS as pct (pct)}
-                  <button
-                    type="button"
-                    onclick={() => (threshold = pct)}
-                    class={`px-2 py-0.5 rounded text-[11px] font-mono transition-colors cursor-pointer ${
-                      threshold === pct
-                        ? 'bg-primary text-white font-semibold'
-                        : 'bg-black/5 dark:bg-white/5 text-text-muted hover:text-text-main'
-                    }`}
-                  >
-                    {pct}%
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
-      {/each}
-    </div>
-
-    <div class="rounded-xl border border-primary/20 bg-primary/[0.03] p-3 text-xs flex items-start gap-2.5">
-      <span class="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">bolt</span>
-      <div class="text-text-muted leading-relaxed">
-        <span class="font-medium text-text-main">Prompt Cache Benefits: </span>
-        Retaining the same model across session turns keeps upstream prompt caches warm, reducing
-        input token costs by up to <strong class="text-text-main">90%</strong> and cutting latency
-        in half (Claude Prompt Cache, DeepSeek KV-cache, Gemini Implicit Cache).
+        {/each}
       </div>
     </div>
 
-    <div class="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
-      <Button variant="ghost" size="sm" onclick={onClose}>Cancel</Button>
-      <Button variant="primary" size="sm" onclick={handleSave}>Save Policy</Button>
+    <div class="flex items-start gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-[11px] leading-relaxed text-text-muted">
+      <span class="material-symbols-outlined shrink-0 text-[14px] text-brand-500">bolt</span>
+      <span>
+        <span class="font-medium text-text-main">Prompt cache: </span>
+        keeping one model across turns keeps upstream caches warm, cutting input
+        token cost by up to 90% and halving latency.
+      </span>
     </div>
   </div>
 </Modal>
