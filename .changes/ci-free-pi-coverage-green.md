@@ -26,3 +26,18 @@
   `fingerprint mismatch` between a coverage-instrumented package and its PGO
   build. PGO only affects optimisation, so disabling it for the coverage run
   removes the failure without changing what is measured.
+- **The Pages build no longer fails when `main` moves during it.** Regenerating
+  `wiki/team.md` and committing it back is bookkeeping after the deploy; a plain
+  `git push` from a snapshot checkout was rejected as non-fast-forward whenever
+  another commit landed first, turning a successful build red. It now rebases
+  onto the new tip and retries up to three times.
+
+### Changed
+
+- **Container images publish to GHCR instead of Docker Hub.** The release job
+  logged in to Docker Hub with two repository secrets that do not exist here,
+  and the image name belonged to the upstream maintainer's namespace. It now
+  pushes `ghcr.io/shannzx10/9router-next` with the workflow's `GITHUB_TOKEN`;
+  `deploy/docker-compose.yml` and the Telegram helper follow. GHCR creates the
+  package private on first publish — flip it to public in the package settings
+  so anonymous `docker pull` works.

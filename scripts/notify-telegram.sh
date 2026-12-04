@@ -98,7 +98,7 @@ if [ -z "$entries" ]; then
 fi
 
 release_url="https://github.com/${REPO}/releases/tag/${TAG}"
-docker_image="${DOCKER_IMAGE:-luqmenul/9router-go}"
+docker_image="${DOCKER_IMAGE:-ghcr.io/shannzx10/9router-next}"
 
 # A prerelease must not read like a stable install: it is absent from `latest`,
 # so anyone pulling `latest` still gets the previous version.
