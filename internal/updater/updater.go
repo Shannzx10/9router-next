@@ -50,6 +50,13 @@ var (
 	autoUpdateMu      sync.RWMutex
 	updateInProgress  bool
 	updateProgressMu  sync.Mutex
+
+	// appliedExecutable is the path PerformSelfUpdate just wrote. Once the
+	// running image has been renamed aside, /proc/self/exe (os.Executable on
+	// Linux) points at the deleted ".old" name and EvalSymlinks fails, so the
+	// restart has to use the path captured before the swap.
+	appliedExecutableMu sync.Mutex
+	appliedExecutable   string
 )
 
 // UpdateInfo holds detailed version and asset information.
@@ -533,6 +540,7 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 	}
 
 	_ = os.Remove(oldPath)
+	rememberAppliedExecutable(execPath)
 	log.Info("updater", "self-update applied successfully!", "binary", execPath)
 	return nil
 }
@@ -757,7 +765,7 @@ func runCheckCycle(ctx context.Context) {
 		return
 	}
 
-	log.Info("updater", "NEW 9ROUTER-GO VERSION AVAILABLE!",
+	log.Info("updater", "NEW 9ROUTER-NEXT VERSION AVAILABLE!",
 		"current", info.CurrentVersion,
 		"latest", info.LatestVersion,
 		"downloadUrl", info.DownloadURL,
@@ -797,11 +805,30 @@ func resolveSelfExecutable() (string, error) {
 	return resolved, nil
 }
 
+func rememberAppliedExecutable(path string) {
+	appliedExecutableMu.Lock()
+	appliedExecutable = path
+	appliedExecutableMu.Unlock()
+}
+
+// restartTargetExecutable prefers the path the update just wrote. Resolving
+// self after the swap is too late on POSIX: os.Executable follows
+// /proc/self/exe, which now names the deleted ".old" file.
+func restartTargetExecutable() (string, error) {
+	appliedExecutableMu.Lock()
+	path := appliedExecutable
+	appliedExecutableMu.Unlock()
+	if path != "" {
+		return path, nil
+	}
+	return resolveSelfExecutable()
+}
+
 // RestartSupported reports whether RestartSelf can find the binary it would
 // re-exec. A caller uses it to refuse a restart it cannot deliver instead of
 // answering as if one were under way.
 func RestartSupported() error {
-	_, err := resolveSelfExecutable()
+	_, err := restartTargetExecutable()
 	return err
 }
 
@@ -813,7 +840,7 @@ func RestartSupported() error {
 // earlier races it for the port. main runs the hook once fxApp.Stop has closed
 // the listener, so the new process always finds the port free.
 func RestartSelf() {
-	execPath, err := resolveSelfExecutable()
+	execPath, err := restartTargetExecutable()
 	if err != nil {
 		log.Error("updater", "restart self failed", "error", err)
 		return

@@ -527,7 +527,16 @@ func stubRunningBinary(t *testing.T, payload []byte) string {
 	}
 	previous := selfExecutable
 	selfExecutable = func() (string, error) { return stub, nil }
-	t.Cleanup(func() { selfExecutable = previous })
+	appliedExecutableMu.Lock()
+	previousApplied := appliedExecutable
+	appliedExecutable = ""
+	appliedExecutableMu.Unlock()
+	t.Cleanup(func() {
+		selfExecutable = previous
+		appliedExecutableMu.Lock()
+		appliedExecutable = previousApplied
+		appliedExecutableMu.Unlock()
+	})
 	return stub
 }
 
@@ -572,6 +581,34 @@ func TestPerformSelfUpdate_KeepsBinaryOnChecksumMismatch(t *testing.T) {
 	}
 	if string(got) != "ORIGINAL_RUNNING_BINARY" {
 		t.Errorf("stub binary = %q, want it left untouched", got)
+	}
+}
+
+func TestPerformSelfUpdate_RestartUsesAppliedPath(t *testing.T) {
+	stub := stubRunningBinary(t, []byte("ORIGINAL_RUNNING_BINARY"))
+	payload := bytes.Repeat([]byte("NEW_BINARY_PAYLOAD"), 200)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write(updateAssetTarGz(t, payload))
+	}))
+	defer server.Close()
+
+	if err := PerformSelfUpdate(server.URL+"/9router-next_linux_amd64.tar.gz", ComputeSHA256(payload)); err != nil {
+		t.Fatalf("PerformSelfUpdate: %v", err)
+	}
+
+	// After the swap, os.Executable follows /proc/self/exe to the old name,
+	// which PerformSelfUpdate has already removed. The restart must use the
+	// path captured before the rename instead of failing on EvalSymlinks.
+	previousSelf := selfExecutable
+	selfExecutable = func() (string, error) { return stub + ".old", nil }
+	t.Cleanup(func() { selfExecutable = previousSelf })
+
+	got, err := restartTargetExecutable()
+	if err != nil {
+		t.Fatalf("restartTargetExecutable: %v", err)
+	}
+	if got != stub {
+		t.Errorf("restart path = %q, want %q", got, stub)
 	}
 }
 
