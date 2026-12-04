@@ -626,9 +626,9 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
        Delete is never sitting next to Create. -->
   {#if llmCombos.length > 0}
     <div
-      class="flex min-w-0 flex-col gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center sm:justify-between"
+      class="flex min-w-0 flex-wrap items-center gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 shadow-[var(--shadow-soft)] sm:flex-nowrap sm:justify-between"
     >
-      <label class="flex cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-primary select-none">
+      <label class="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-primary select-none">
         <input
           type="checkbox"
           checked={allSelected}
@@ -640,7 +640,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
         </span>
       </label>
 
-      <div class="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+      <div class="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
         {#if normalizedQuery}
           <span class="text-xs text-text-muted">
             {filteredCombos.length} of {llmCombos.length} shown
@@ -681,7 +681,14 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
           </Button>
         {/if}
         <span class="hidden h-4 w-px bg-border sm:block"></span>
-        <Button onclick={handleReconcile} variant="ghost" size="sm" loading={isReconciling}>
+        <Button
+          onclick={handleReconcile}
+          variant="outline"
+          size="sm"
+          icon="sync"
+          loading={isReconciling}
+          class="whitespace-nowrap"
+        >
           Reconcile rules
         </Button>
         {#if reconcileNote}
