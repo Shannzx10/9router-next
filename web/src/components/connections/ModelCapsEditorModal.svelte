@@ -5,6 +5,7 @@
   // sparse model upstream keeps in MODEL_CAPS_OVERRIDE_META, ported to Svelte 5.
   import { api } from '../../api/client'
   import type { ModelCapsOverrideResponse } from '../../api/client'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import Button from '../../lib/ui/Button.svelte'
 
@@ -156,7 +157,7 @@
   </div>
 
   {#if loading}
-    <p class="py-6 text-center text-sm text-text-muted">Loading…</p>
+    <LoadingBlock class="py-6" />
   {:else if error && fields.length === 0}
     <div class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
       <p class="text-sm text-red-600 dark:text-red-400">{error}</p>

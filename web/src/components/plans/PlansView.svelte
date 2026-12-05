@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type Plan, type PlanInput, type PlanPeriod } from '../../api/client'
   import { Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
 
   const PERIODS: { id: PlanPeriod; label: string; hint: string }[] = [
     { id: 'daily', label: 'Daily', hint: 'Resets every day (UTC)' },
@@ -236,10 +237,7 @@
   {/if}
 
   {#if isLoading && plans.length === 0}
-    <div class="flex items-center gap-2 text-text-muted text-sm py-8">
-      <Loader2 size={16} class="animate-spin" />
-      Loading plans…
-    </div>
+    <LoadingBlock label="Loading plans…" class="py-8" />
   {:else if plans.length === 0}
     <div class="rounded-[14px] border border-border-subtle bg-surface px-5 py-8 text-center">
       <p class="text-sm text-text-muted">No plans yet.</p>

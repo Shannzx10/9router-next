@@ -21,6 +21,7 @@
     X
   } from 'lucide-svelte'
   import Card from '../lib/ui/Card.svelte'
+  import RibbonLoader from '../lib/ui/RibbonLoader.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
@@ -1217,10 +1218,10 @@
     {:else}
       <div class="mt-auto flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2.5 text-xs text-text-muted">
         {#if isTunnelLoading && o.label === 'Tunnel'}
-          <Loader2 class="w-3.5 h-3.5 animate-spin text-brand-500" />
+          <RibbonLoader class="h-4 w-4 shrink-0" />
           <span class="truncate">{tunnelStatusText || 'Creating tunnel...'}</span>
         {:else if isTailscaleLoading && o.label === 'Tailscale'}
-          <Loader2 class="w-3.5 h-3.5 animate-spin text-indigo-400" />
+          <RibbonLoader class="h-4 w-4 shrink-0" />
           <span class="truncate">{tailscaleStatusText || 'Connecting...'}</span>
         {:else if o.label === 'Tunnel' && tunnelError}
           <AlertCircle class="w-3.5 h-3.5 shrink-0 text-danger" />
@@ -1229,10 +1230,10 @@
           <AlertCircle class="w-3.5 h-3.5 shrink-0 text-danger" />
           <span class="truncate">{tailscaleError}</span>
         {:else if o.label === 'Tunnel' && tunnelEnabled}
-          <Loader2 class="w-3.5 h-3.5 animate-spin text-amber-500" />
+          <RibbonLoader class="h-4 w-4 shrink-0" />
           <span class="truncate">{tunnelConnectingLabel}</span>
         {:else if o.label === 'Tailscale' && tailscaleEnabled}
-          <Loader2 class="w-3.5 h-3.5 animate-spin text-amber-500" />
+          <RibbonLoader class="h-4 w-4 shrink-0" />
           <span class="truncate">{tailscaleEverReachable ? 'Tailscale reconnecting...' : 'Tailscale checking...'}</span>
         {:else}
           <span>Not connected</span>

@@ -5,6 +5,7 @@
   import { cachedUsageDashboard, rememberUsageDashboard } from '../../lib/usageDashboardCache'
   import { fmtTokens } from '../../lib/compactNumber'
   import Card from '../../lib/ui/Card.svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import ActivityHeatmap from './ActivityHeatmap.svelte'
   import NodeHealthTable from './NodeHealthTable.svelte'
   import { isDetailsExpandedByDefault } from '../../lib/displayPrefs'
@@ -150,10 +151,7 @@
          draws nothing, so it must not paint a loading card either (#506). -->
   {:else if loading}
     <Card padding="md">
-      <div class="flex items-center justify-center gap-2 py-8 text-text-muted text-sm">
-        <span class="material-symbols-outlined animate-spin text-[20px]" aria-hidden="true">progress_activity</span>
-        Loading dashboard...
-      </div>
+      <LoadingBlock label="Loading dashboard…" />
     </Card>
   {:else if failed || !data}
     <Card padding="md">

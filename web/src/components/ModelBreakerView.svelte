@@ -4,6 +4,7 @@
   import Button from '../lib/ui/Button.svelte'
   import Card from '../lib/ui/Card.svelte'
   import Input from '../lib/ui/Input.svelte'
+  import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
   import { api, type ModelBreakerStatus } from '../api/client'
   import { notifications } from '../lib/notifications'
 
@@ -102,7 +103,7 @@
     {/snippet}
 
     {#if loading}
-      <p class="text-sm text-text-muted">Loading…</p>
+      <LoadingBlock class="py-6" />
     {:else if models.length === 0}
       <p class="text-sm text-text-muted">
         No model has been tracked yet. A model appears here once it has failed.

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type APIKey, type ApiKeyBudget, type APIKeyPolicy, type Combo, type Plan, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { Loader2, Save, X } from 'lucide-svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { isNavEntryHidden } from '../../lib/navVisibility.svelte'
   import { formatTokenAmount, parseTokenAmount } from '../../lib/tokenUnits'
@@ -526,7 +527,7 @@
               {/each}
             </select>
             {#if isLoadingPlans}
-              <p class="text-[10px] text-text-subtle">Loading plans…</p>
+              <LoadingBlock label="Loading plans…" size="h-8 w-8" class="items-start py-0.5" />
             {:else if plans.length === 0}
               <p class="text-[10px] text-text-subtle">No plans defined yet. Create one on the Plans page.</p>
             {/if}

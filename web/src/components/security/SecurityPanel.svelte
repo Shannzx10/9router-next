@@ -5,6 +5,7 @@
   import Card from '../../lib/ui/Card.svelte'
   import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
   import Input from '../../lib/ui/Input.svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { Activity, AlertTriangle, KeyRound, Lock, Pencil, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-svelte'
@@ -485,10 +486,7 @@
     </div>
 
     {#if isLoading && policies.length === 0}
-      <div class="flex items-center gap-2 py-8 text-sm text-text-muted">
-        <RefreshCw size={15} class="animate-spin" />
-        Loading policies…
-      </div>
+      <LoadingBlock label="Loading policies…" class="py-8" />
     {:else if visiblePolicies.length === 0}
       <div class="rounded-[14px] border border-border-subtle bg-surface px-5 py-8 text-center">
         <p class="text-sm text-text-muted">

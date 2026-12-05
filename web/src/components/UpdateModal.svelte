@@ -2,7 +2,9 @@
   import { api, type SystemVersionInfo } from '../api/client'
   import { marked } from 'marked'
   import { copyToClipboard } from '../lib/clipboard'
+  import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
   import Modal from '../lib/ui/Modal.svelte'
+  import RibbonLoader from '../lib/ui/RibbonLoader.svelte'
 
   let {
     isOpen = $bindable(false),
@@ -176,10 +178,7 @@
           <span class="text-xs font-medium text-text-muted">Changes & release notes</span>
           <div class="max-h-60 overflow-y-auto rounded-lg border border-border bg-bg p-4 text-xs leading-relaxed text-text-main changelog-body custom-scrollbar">
             {#if isLoadingChangelog}
-              <div class="flex items-center justify-center gap-2 py-6 text-text-muted">
-                <span class="material-symbols-outlined animate-spin text-[20px] text-brand-500">progress_activity</span>
-                <span>Loading changes...</span>
-              </div>
+              <LoadingBlock label="Loading changes…" size="h-12 w-12" class="py-4" />
             {:else if releaseNotesHtml}
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
               {@html releaseNotesHtml}
@@ -209,7 +208,7 @@
 
       {#if updateStatus === 'updating'}
         <div class="flex items-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-blue-400">
-          <span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
+          <RibbonLoader class="h-5 w-5 shrink-0" />
           <span>{updateMsg}</span>
         </div>
       {:else if updateStatus === 'success'}

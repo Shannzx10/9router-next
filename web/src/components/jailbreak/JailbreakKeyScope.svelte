@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, type APIKey, type JailbreakModelConfig } from '../../api/client'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
 
@@ -193,7 +194,7 @@
   {:else if status}<p class="text-xs text-text-muted">{status}</p>{/if}
 
   {#if loading}
-    <p class="text-xs text-text-subtle">Loading key bindings…</p>
+    <LoadingBlock label="Loading key bindings…" size="h-10 w-10" class="py-2" />
   {:else if rows.length === 0}
     <p class="text-xs text-text-subtle">
       No key-scoped binding yet — every model this key sends follows the global binding.

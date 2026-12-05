@@ -12,6 +12,7 @@
   import Button from '../lib/ui/Button.svelte'
   import Card from '../lib/ui/Card.svelte'
   import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
+  import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
   import Modal from '../lib/ui/Modal.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
   import EntryFields from './prompt-injection/EntryFields.svelte'
@@ -307,7 +308,7 @@
   </div>
 
   {#if loading && !doc}
-    <p class="py-10 text-center text-sm text-text-muted">Loading prompt injections…</p>
+    <LoadingBlock label="Loading prompt injections…" />
   {:else if loadError && !doc}
     <Card>
       <div class="flex flex-col items-center gap-3 py-6 text-center">

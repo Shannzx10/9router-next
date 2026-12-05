@@ -13,7 +13,9 @@
   // the user reads cannot drift from the version that was recorded.
   import { api, ApiError } from '../../api/client'
   import { nextPollDelay, shouldStopPolling } from '../../lib/freepi-poll'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
+  import RibbonLoader from '../../lib/ui/RibbonLoader.svelte'
   import Button from '../../lib/ui/Button.svelte'
 
   interface Props {
@@ -261,7 +263,7 @@
 
       {#if phase === 'consent'}
         {#if loadingConsent}
-          <p class="py-6 text-center text-sm text-text-muted">Loading terms…</p>
+          <LoadingBlock label="Loading terms…" class="py-6" />
         {:else}
           <!-- Rendered verbatim: a paraphrase would let the user agree to
                something narrower than what upstream records. -->
@@ -311,7 +313,7 @@
             Open GitHub and approve
           </a>
           <p class="flex items-center gap-2 text-xs text-text-muted">
-            <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
+            <RibbonLoader class="h-4 w-4 shrink-0" />
             Waiting for authorisation… {#if waitedSeconds > 45}<span class="text-amber-500">({waitedSeconds}s — make sure you approved code {userCode}, not an earlier one)</span>{/if}
           </p>
         </div>

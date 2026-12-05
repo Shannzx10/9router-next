@@ -1,19 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import {
-    AlertCircle,
-    Check,
-    Copy,
-    Cpu,
-    FileText,
-    Loader2,
-    Save,
-    Sparkles,
-    Terminal,
-    Trash2,
-    Wrench,
-  } from 'lucide-svelte'
   import { copyToClipboard } from '../../lib/clipboard'
+  import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
+  import RibbonLoader from '../../lib/ui/RibbonLoader.svelte'
   import PiModelsEditor from './PiModelsEditor.svelte'
   import {
     api,
@@ -50,6 +40,7 @@
   let message = $state<{ type: 'success' | 'error'; text: string } | null>(null)
   let activeTab = $state<'form' | 'manual'>('form')
   let copiedSnippetId = $state<string | null>(null)
+  let resetConfirmOpen = $state(false)
 
   // Form values
   let baseUrl = $state('')
@@ -249,10 +240,7 @@
   }
 
   async function handleReset() {
-    if (!confirm(`Are you sure you want to disconnect 9Router and reset ${toolName} settings?`)) {
-      return
-    }
-
+    resetConfirmOpen = false
     resetting = true
     message = null
     try {
@@ -299,39 +287,40 @@
   {/each}
 </datalist>
 
-<div class="space-y-4">
-  <!-- Tabs: Direct Config vs Manual -->
-  <div class="flex items-center justify-between border-b border-border/80 pb-2">
-    <div class="flex items-center gap-1.5 bg-surface-2 p-1 rounded-lg border border-border">
+<div class="space-y-3.5">
+  <!-- Tabs: direct config vs manual setup. The target file rides along on the
+       right so the operator knows which file the editor writes before saving. -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-2 p-1" role="tablist" aria-label="Configuration mode">
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === 'form'}
         onclick={() => (activeTab = 'form')}
-        class="px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer {activeTab === 'form'
-          ? 'bg-surface text-brand-500 shadow-sm'
+        class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors {activeTab === 'form'
+          ? 'bg-surface text-text-main shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        <span class="flex items-center gap-1.5">
-          <Wrench class="w-3.5 h-3.5" />
-          <span>Configuration Editor</span>
-        </span>
+        <span class="material-symbols-outlined text-[15px]" aria-hidden="true">build</span>
+        Configuration editor
       </button>
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === 'manual'}
         onclick={() => (activeTab = 'manual')}
-        class="px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer {activeTab === 'manual'
-          ? 'bg-surface text-brand-500 shadow-sm'
+        class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors {activeTab === 'manual'
+          ? 'bg-surface text-text-main shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        <span class="flex items-center gap-1.5">
-          <Terminal class="w-3.5 h-3.5" />
-          <span>Manual Shell Setup</span>
-        </span>
+        <span class="material-symbols-outlined text-[15px]" aria-hidden="true">terminal</span>
+        Manual setup
       </button>
     </div>
 
     {#if targetFiles.length > 0}
-      <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-text-subtle truncate max-w-[220px]" title={targetFiles[0].path}>
-        <FileText class="w-3.5 h-3.5 shrink-0" />
+      <span class="hidden max-w-[240px] items-center gap-1 font-mono text-[10px] text-text-subtle sm:inline-flex" title={targetFiles[0].path}>
+        <span class="material-symbols-outlined text-[13px] shrink-0" aria-hidden="true">description</span>
         <span class="truncate">{targetFiles[0].path.split('/').slice(-2).join('/')}</span>
       </span>
     {/if}
@@ -340,51 +329,47 @@
   <!-- Notification Banner -->
   {#if message}
     <div
-      class="p-3 rounded-xl border text-xs flex items-center justify-between gap-2 {message.type === 'success'
-        ? 'bg-success/10 border-success/30 text-success'
-        : 'bg-error/10 border-error/30 text-error'}"
+      class="flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-[11px] {message.type === 'success'
+        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+        : 'border-rose-500/30 bg-rose-500/10 text-rose-400'}"
     >
-      <div class="flex items-center gap-2">
-        {#if message.type === 'success'}
-          <Check class="w-4 h-4 shrink-0" />
-        {:else}
-          <AlertCircle class="w-4 h-4 shrink-0" />
-        {/if}
-        <span>{message.text}</span>
+      <div class="flex min-w-0 items-start gap-1.5">
+        <span class="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
+          {message.type === 'success' ? 'check_circle' : 'error'}
+        </span>
+        <span class="break-words">{message.text}</span>
       </div>
       <button
         type="button"
         onclick={() => (message = null)}
-        class="text-xs opacity-70 hover:opacity-100 cursor-pointer font-bold px-1"
+        class="flex size-5 shrink-0 items-center justify-center rounded text-current opacity-70 transition-opacity hover:opacity-100"
+        aria-label="Dismiss message"
       >
-        ✕
+        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
       </button>
     </div>
   {/if}
 
   {#if loading}
-    <div class="flex flex-col items-center justify-center py-10 space-y-2 text-text-muted text-xs">
-      <Loader2 class="w-6 h-6 animate-spin text-brand-500" />
-      <span>Loading local client configuration...</span>
-    </div>
+    <LoadingBlock label="Loading local client configuration…" />
   {:else if activeTab === 'form'}
     <!-- CONFIGURATION FORM -->
-    <div class="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+    <div class="space-y-4">
       <!-- Target Config File Indicator -->
       {#if targetFiles.length > 0}
-        <div class="p-2.5 rounded-lg bg-surface-2 border border-border/70 flex items-center justify-between text-xs">
-          <div class="flex items-center gap-2 text-text-muted truncate">
-            <FileText class="w-3.5 h-3.5 text-brand-500 shrink-0" />
-            <span class="font-medium text-text-main">Config File:</span>
-            <span class="font-mono text-[11px] truncate text-text-subtle" title={targetFiles[0].path}>
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-2/40 px-3 py-2">
+          <div class="flex min-w-0 items-center gap-1.5 text-text-muted">
+            <span class="material-symbols-outlined text-[15px] text-brand-500 shrink-0" aria-hidden="true">description</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Config file</span>
+            <span class="truncate font-mono text-[10px] text-text-subtle" title={targetFiles[0].path}>
               {targetFiles[0].path}
             </span>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded border {has9Router ? 'bg-success/10 text-success border-success/20' : installed ? 'bg-warning/10 text-warning border-warning/20' : 'bg-surface-2 text-text-subtle border-border'}">
+          <div class="flex shrink-0 items-center gap-1.5">
+            <span class="rounded-full border px-2 py-0.5 text-[10px] font-medium {has9Router ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : installed ? 'border-amber-500/30 bg-amber-500/10 text-amber-400' : 'border-border bg-surface-2 text-text-subtle'}">
               {has9Router ? 'Connected' : installed ? 'Not configured' : 'Not installed'}
             </span>
-            <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-border text-text-subtle">
+            <span class="rounded-full border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] uppercase text-text-subtle">
               {targetFiles[0].format}
             </span>
           </div>
@@ -394,26 +379,23 @@
       <!-- Base URL & API Key -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
-          <div class="text-xs font-bold text-text-main flex items-center justify-between">
-            <span>Gateway Base URL</span>
-          </div>
+          <label for="cli-base-url" class="block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Gateway base URL</label>
           <input
+            id="cli-base-url"
             type="text"
             bind:value={baseUrl}
             placeholder={localOrigin}
-            class="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+            class="h-8 w-full rounded-lg border border-border bg-surface-2 px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
           />
         </div>
 
         <div class="space-y-1">
-          <div class="text-xs font-bold text-text-main flex items-center justify-between">
-            <span>9Router API Key</span>
-          </div>
+          <label for="cli-api-key" class="block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">9Router API key</label>
           {#if apiKeys.length > 0}
             <div class="flex gap-1.5">
               <select
                 bind:value={selectedApiKey}
-                class="w-full px-2.5 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+                class="h-8 w-full rounded-lg border border-border bg-surface-2 px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               >
                 {#if hasStoredApiKey}
                   <option value="">(Keep saved token)</option>
@@ -431,7 +413,7 @@
                 type="password"
                 bind:value={customApiKey}
                 placeholder="sk-9router-..."
-                class="w-full mt-1.5 px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+                class="mt-1.5 h-8 w-full rounded-lg border border-border bg-surface-2 px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               />
             {/if}
           {:else}
@@ -442,7 +424,7 @@
               type="password"
               bind:value={customApiKey}
               placeholder={hasStoredApiKey ? "Leave empty to keep saved token..." : "sk-9router-..."}
-              class="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="h-8 w-full rounded-lg border border-border bg-surface-2 px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
             />
           {/if}
         </div>
@@ -450,96 +432,103 @@
 
       <!-- CLAUDE CODE SPECIFIC SECTION -->
       {#if toolId === 'claude'}
-        <div class="p-3.5 rounded-xl bg-surface-2/70 border border-border/80 space-y-3">
-          <div class="flex items-center justify-between pb-2 border-b border-border/60">
+        <div class="space-y-3 rounded-lg border border-border bg-surface-2/40 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
             <div class="flex items-center gap-2">
-              <Sparkles class="w-4 h-4 text-brand-500" />
-              <span class="text-xs font-bold text-text-main">Claude Code Model Tiers</span>
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-500/10 text-brand-500">
+                <span class="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">auto_awesome</span>
+              </span>
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Claude Code model tiers</span>
             </div>
-            <span class="text-[10px] text-text-muted">Managed via ~/.claude/settings.json</span>
+            <span class="font-mono text-[10px] text-text-subtle">~/.claude/settings.json</span>
           </div>
 
           <!-- Primary Default Model -->
           <div class="space-y-1">
-            <div class="text-xs font-medium text-text-main flex items-center justify-between">
-              <span>Primary / Default Model</span>
-              <span class="text-[10px] font-mono text-text-subtle">"model" key</span>
+            <div class="flex items-center justify-between gap-2">
+              <label for="cli-default-model" class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Default model</label>
+              <span class="font-mono text-[10px] text-text-subtle">"model"</span>
             </div>
             <input
               type="text"
               list="cli-tool-models-datalist"
+              id="cli-default-model"
               bind:value={model}
               placeholder="e.g. sonnet, opus, or custom combo/model ID"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="h-8 w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
             />
           </div>
 
           <!-- Sonnet Tier -->
           <div class="space-y-1">
-            <div class="text-xs font-medium text-text-main flex items-center justify-between">
-              <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-amber-500"></span>
-                <span>Sonnet Tier Override</span>
-              </span>
-              <span class="text-[10px] font-mono text-text-subtle">ANTHROPIC_DEFAULT_SONNET_MODEL</span>
+            <div class="flex items-center justify-between gap-2">
+              <label for="cli-tier-sonnet" class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+                <span class="size-1.5 rounded-full bg-amber-500"></span>
+                Sonnet tier
+              </label>
+              <span class="font-mono text-[10px] text-text-subtle">ANTHROPIC_DEFAULT_SONNET_MODEL</span>
             </div>
             <input
+              id="cli-tier-sonnet"
               type="text"
               list="cli-tool-models-datalist"
               bind:value={tierSonnet}
               placeholder="e.g. claude-sonnet-5-5[1m], sonnet, or oc/deepseek-v4.1-flash-free"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="h-8 w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
             />
           </div>
 
           <!-- Opus Tier -->
           <div class="space-y-1">
-            <div class="text-xs font-medium text-text-main flex items-center justify-between">
-              <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-purple-500"></span>
-                <span>Opus Tier Override</span>
-              </span>
-              <span class="text-[10px] font-mono text-text-subtle">ANTHROPIC_DEFAULT_OPUS_MODEL</span>
+            <div class="flex items-center justify-between gap-2">
+              <label for="cli-tier-opus" class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+                <span class="size-1.5 rounded-full bg-purple-500"></span>
+                Opus tier
+              </label>
+              <span class="font-mono text-[10px] text-text-subtle">ANTHROPIC_DEFAULT_OPUS_MODEL</span>
             </div>
             <input
+              id="cli-tier-opus"
               type="text"
               list="cli-tool-models-datalist"
               bind:value={tierOpus}
               placeholder="e.g. claude-opus-5-5[1m], opus, or combo-opus"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="h-8 w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
             />
           </div>
 
           <!-- Haiku Tier -->
           <div class="space-y-1">
-            <div class="text-xs font-medium text-text-main flex items-center justify-between">
-              <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-teal-500"></span>
-                <span>Haiku Tier Override</span>
-              </span>
-              <span class="text-[10px] font-mono text-text-subtle">ANTHROPIC_DEFAULT_HAIKU_MODEL</span>
+            <div class="flex items-center justify-between gap-2">
+              <label for="cli-tier-haiku" class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+                <span class="size-1.5 rounded-full bg-teal-500"></span>
+                Haiku tier
+              </label>
+              <span class="font-mono text-[10px] text-text-subtle">ANTHROPIC_DEFAULT_HAIKU_MODEL</span>
             </div>
             <input
+              id="cli-tier-haiku"
               type="text"
               list="cli-tool-models-datalist"
               bind:value={tierHaiku}
               placeholder="e.g. claude-haiku-5-5, haiku, or oc/deepseek-v4.1-flash-free"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="h-8 w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
             />
           </div>
 
           <!-- Auto-Compact Window Setting -->
-          <div class="pt-2 border-t border-border/60 space-y-2">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="space-y-1.5 border-t border-border-subtle pt-2">
+            <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <div>
-                <span class="text-xs font-medium text-text-main">Auto-Compact Window Threshold</span>
-                <p class="text-[11px] text-text-muted">Compact context before token limit (e.g. 330k for DeepSeek, 200k for Claude)</p>
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Auto-compact window</span>
+                <p class="text-[10px] text-text-muted">Compact the context before it hits the token limit (330k DeepSeek, 200k Claude).</p>
               </div>
-              <div class="flex items-center gap-1 bg-surface p-1 rounded-lg border border-border">
+              <div class="flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5" role="group" aria-label="Auto-compact window">
                 {#each ['default', '100000', '180000', '200000', '330000', 'custom'] as opt}
                   <button
                     type="button"
-                    class="px-2 py-0.5 text-[10px] font-medium rounded transition-colors {autoCompactWindow === opt
+                    aria-pressed={autoCompactWindow === opt}
+                    class="h-6 rounded-md px-1.5 text-[10px] font-medium transition-colors {autoCompactWindow === opt
                       ? 'bg-brand-500 text-white'
                       : 'text-text-muted hover:text-text-main'}"
                     onclick={() => (autoCompactWindow = opt)}
@@ -566,7 +555,7 @@
                   type="number"
                   bind:value={customCompactWindow}
                   placeholder="330000"
-                  class="w-48 px-3 py-1 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+                  class="h-8 w-48 rounded-lg border border-border bg-surface px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
                 <span class="text-xs text-text-muted">tokens</span>
               </div>
@@ -575,31 +564,34 @@
         </div>
       {:else}
         <!-- GENERIC CLI TOOLS MODEL SELECTOR (Codex, OpenCode, Droid, Cline, Pi, OMP...) -->
-        <div class="p-3.5 rounded-xl bg-surface-2/70 border border-border/80 space-y-2">
-          <div class="text-xs font-bold text-text-main flex items-center justify-between">
-            <span class="flex items-center gap-1.5">
-              <Cpu class="w-4 h-4 text-brand-500" />
-              <span>Configured Default Model</span>
-            </span>
-            <span class="text-[10px] font-mono text-text-subtle">
+        <div class="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-500/10 text-brand-500">
+                <span class="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">memory</span>
+              </span>
+              <label for="cli-model" class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Default model</label>
+            </div>
+            <span class="font-mono text-[10px] text-text-subtle">
               {toolId === 'codex' ? 'config.toml' : 'settings file'}
             </span>
           </div>
           <input
+            id="cli-model"
             type="text"
             list="cli-tool-models-datalist"
             bind:value={model}
             placeholder="e.g. codex-combo, gemini-2.5-pro, or gpt-4.5"
-            class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+            class="h-8 w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
           />
-          <p class="text-[11px] text-text-muted">
+          <p class="text-[10px] text-text-muted">
             Select a combo or model ID configured in 9Router. Writes to the client's official config file.
           </p>
         </div>
 
         {#if toolId === 'pi'}
-          <div class="p-3.5 rounded-xl bg-surface-2/70 border border-border/80 space-y-2">
-            <span class="text-xs font-bold text-text-main">Pi Models</span>
+          <div class="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Pi models</span>
             <PiModelsEditor initialEntries={piInitialEntries} onChange={(m) => (piModels = m)} />
           </div>
         {/if}
@@ -609,16 +601,16 @@
       <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
         <button
           type="button"
-          onclick={handleReset}
+          onclick={() => (resetConfirmOpen = true)}
           disabled={resetting || applying}
-          class="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-error/10 hover:bg-error/20 text-error border border-error/20 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+          class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 text-[11px] font-semibold text-rose-400 transition-colors hover:bg-rose-500/20 disabled:opacity-50 sm:w-auto"
         >
           {#if resetting}
-            <Loader2 class="w-3.5 h-3.5 animate-spin" />
-            <span>Resetting...</span>
+            <RibbonLoader class="h-4 w-4 shrink-0" />
+            <span>Resetting…</span>
           {:else}
-            <Trash2 class="w-3.5 h-3.5" />
-            <span>Disconnect / Reset</span>
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">link_off</span>
+            <span>Disconnect / reset</span>
           {/if}
         </button>
 
@@ -626,25 +618,25 @@
           type="button"
           onclick={handleApply}
           disabled={applying || resetting}
-          class="w-full sm:w-auto flex items-center justify-center gap-1.5 px-5 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-md transition cursor-pointer disabled:opacity-50"
+          class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand-500 px-4 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 disabled:opacity-50 sm:w-auto"
         >
           {#if applying}
-            <Loader2 class="w-3.5 h-3.5 animate-spin" />
-            <span>Writing config...</span>
+            <RibbonLoader class="h-4 w-4 shrink-0" />
+            <span>Writing config…</span>
           {:else}
-            <Save class="w-3.5 h-3.5" />
-            <span>Save & Apply Settings</span>
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">save</span>
+            <span>Save &amp; apply</span>
           {/if}
         </button>
       </div>
     </div>
   {:else}
     <!-- MANUAL SHELL SETUP TAB -->
-    <div class="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+    <div class="space-y-3">
       {#if envVars}
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-text-main">One-Click Environment Setup</span>
+        <div class="overflow-hidden rounded-lg border border-border">
+          <div class="flex items-center justify-between gap-2 border-b border-border-subtle bg-surface-2/40 px-3 py-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Environment variables</span>
             <button
               type="button"
               onclick={() => {
@@ -653,33 +645,29 @@
                   .join('\n')
                 copyText(lines, 'all-env')
               }}
-              class="flex items-center gap-1 text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer"
+              class="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[10px] font-medium text-text-muted transition-colors hover:text-text-main"
             >
-              {#if copiedSnippetId === 'all-env'}
-                <Check class="w-3.5 h-3.5 text-success" />
-                <span>Copied!</span>
-              {:else}
-                <Copy class="w-3.5 h-3.5" />
-                <span>Copy Export Commands</span>
-              {/if}
+              <span class="material-symbols-outlined text-[13px]" aria-hidden="true">
+                {copiedSnippetId === 'all-env' ? 'check' : 'content_copy'}
+              </span>
+              {copiedSnippetId === 'all-env' ? 'Copied' : 'Copy all'}
             </button>
           </div>
 
-          <div class="p-3 rounded-xl bg-bg border border-border font-mono text-xs text-text-main space-y-1.5 select-all">
+          <div class="space-y-1 bg-surface px-3 py-2.5 font-mono text-[11px] leading-relaxed text-text-main select-all">
             {#each Object.entries(envVars) as [key, val]}
               <div class="flex items-center justify-between gap-2">
-                <span class="text-text-muted">export {key}="<span class="text-brand-400">{key.includes('KEY') || key.includes('TOKEN') ? manualApiKey : val}</span>"</span>
+                <span class="min-w-0 break-all text-text-muted">export {key}="<span class="text-brand-400">{key.includes('KEY') || key.includes('TOKEN') ? manualApiKey : val}</span>"</span>
                 <button
                   type="button"
                   onclick={() => copyText(`export ${key}="${key.includes('KEY') || key.includes('TOKEN') ? manualApiKey : val}"`, key)}
-                  class="p-1 text-text-subtle hover:text-text-main cursor-pointer"
-                  title="Copy single variable"
+                  class="flex size-6 shrink-0 items-center justify-center rounded text-text-subtle transition-colors hover:bg-surface-2 hover:text-text-main"
+                  title="Copy this variable"
+                  aria-label="Copy {key}"
                 >
-                  {#if copiedSnippetId === key}
-                    <Check class="w-3 h-3 text-success" />
-                  {:else}
-                    <Copy class="w-3 h-3" />
-                  {/if}
+                  <span class="material-symbols-outlined text-[13px]">
+                    {copiedSnippetId === key ? 'check' : 'content_copy'}
+                  </span>
                 </button>
               </div>
             {/each}
@@ -688,22 +676,30 @@
       {/if}
 
       {#if instructions && instructions.length > 0}
-        <div class="space-y-2">
-          <span class="text-xs font-bold text-text-main">Manual Setup Instructions</span>
-          <div class="space-y-2 text-xs">
-            {#each instructions as step, idx}
-              <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-surface-2 border border-border/60">
-                <span class="w-5 h-5 rounded-full bg-brand-500/10 text-brand-500 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">
-                  {idx + 1}
-                </span>
-                <span class="text-text-muted leading-relaxed select-text flex-1">
-                  {step}
-                </span>
-              </div>
-            {/each}
-          </div>
+        <div class="space-y-1.5">
+          <h3 class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Setup steps</h3>
+          {#each instructions as step, idx}
+            <div class="flex items-start gap-2 rounded-lg border border-border-subtle bg-surface-2/30 px-2.5 py-2">
+              <span class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-[9px] font-bold text-brand-500">
+                {idx + 1}
+              </span>
+              <span class="min-w-0 flex-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-text-muted select-text">
+                {step}
+              </span>
+            </div>
+          {/each}
         </div>
       {/if}
     </div>
   {/if}
 </div>
+
+<ConfirmModal
+  isOpen={resetConfirmOpen}
+  title="Disconnect tool"
+  message={`Disconnect 9Router and reset ${toolName} settings? The client config returns to its default endpoint.`}
+  confirmText="Disconnect"
+  loading={resetting}
+  onClose={() => (resetConfirmOpen = false)}
+  onConfirm={handleReset}
+/>

@@ -3,6 +3,7 @@
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import { api, normalizeLastError, type ProviderConnection } from '../../api/client'
@@ -173,10 +174,7 @@
   {/if}
 
   {#if detailsLoading}
-    <div class="flex items-center justify-center gap-2 p-10 text-xs text-text-muted">
-      <RefreshCw class="h-4 w-4 animate-spin" />
-      Loading request history…
-    </div>
+    <LoadingBlock label="Loading request history…" />
   {:else if displayDetails.length === 0}
     <div class="flex flex-col items-center gap-1 px-4 py-10 text-center">
       <span class="material-symbols-outlined text-[24px] text-text-muted/40">
@@ -655,9 +653,8 @@
               {detailError}
             </div>
           {:else if detailLoading}
-            <div class="p-8 rounded-xl bg-bg border border-border flex items-center justify-center gap-2 font-body text-[11px] text-text-muted">
-              <span class="w-3.5 h-3.5 border-2 border-brand-500 border-t-transparent rounded-full animate-spin"></span>
-              Loading full payload...
+            <div class="rounded-xl border border-border bg-bg">
+              <LoadingBlock label="Loading full payload…" size="h-12 w-12" class="py-6" />
             </div>
           {:else}
             <pre class="font-code text-[11px] p-3 rounded-lg bg-surface-3/80 border border-border-subtle max-h-60 overflow-y-auto overflow-x-auto text-text-main whitespace-pre-wrap">

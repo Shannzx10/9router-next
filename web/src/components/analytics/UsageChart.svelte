@@ -6,6 +6,7 @@
   import { api } from '../../api/client'
   import { fmtTokens } from '../../lib/compactNumber'
   import { costIn } from '../../lib/currency.svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
 
   interface Props {
     period?: string
@@ -212,10 +213,7 @@
 
 <div class="flex min-w-0 flex-col gap-3">
   {#if loading}
-    <div class="flex items-center justify-center py-12 text-text-muted text-xs">
-      <span class="material-symbols-outlined animate-spin text-[20px] mr-2" aria-hidden="true">progress_activity</span>
-      Loading chart...
-    </div>
+    <LoadingBlock label="Loading chart…" />
   {:else if failed}
     <div class="py-10 text-center text-xs text-text-muted">Usage chart could not be loaded.</div>
   {:else if !hasData}

@@ -7,6 +7,7 @@
   } from '../api/client'
   import { notifications } from '../lib/notifications'
   import { copyToClipboard } from '../lib/clipboard'
+  import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import ViewSelect from './analytics/ViewSelect.svelte'
@@ -687,10 +688,7 @@
       </div>
 
       {#if entriesLoading}
-        <div class="py-12 text-center text-xs text-text-subtle flex items-center justify-center gap-2">
-          <span class="material-symbols-outlined animate-spin text-[18px]">sync</span>
-          Loading entries...
-        </div>
+        <LoadingBlock label="Loading entries…" />
       {:else if entries.length === 0}
         <div class="py-12 text-center text-xs text-text-subtle">
           No cached entries found.

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { copyToClipboard } from '../../lib/clipboard'
   import { api } from '../../api/client'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import Button from '../../lib/ui/Button.svelte'
 
@@ -73,7 +74,7 @@
       {/if}
     </div>
     {#if loading}
-      <p class="py-6 text-center text-sm text-text-muted">Loading…</p>
+      <LoadingBlock class="py-6" />
     {:else if withKeys.length === 0}
       <p class="py-6 text-center text-sm text-text-muted">No keys stored for this provider.</p>
     {:else}

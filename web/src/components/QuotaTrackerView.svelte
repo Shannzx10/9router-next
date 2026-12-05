@@ -32,6 +32,7 @@
   import { portal } from '../lib/ui/portal'
   import Modal from '../lib/ui/Modal.svelte'
   import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
+  import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
   import { getIconPath } from './connections/types'
   import EditConnectionModal, { type ConnectionUpdate } from './connections/EditConnectionModal.svelte'
   import QuotaTable from './quota/QuotaTable.svelte'
@@ -1743,11 +1744,7 @@
           <!-- Card body: quota rows -->
           <div class="px-2 py-1.5">
             {#if isLoading}
-              <div class="py-5 text-center text-text-muted">
-                <span class="material-symbols-outlined text-[28px] animate-spin">
-                  progress_activity
-                </span>
-              </div>
+              <LoadingBlock size="h-10 w-10" class="py-2" />
             {:else if error}
               <div class="py-5 text-center">
                 <p class="text-xs text-text-muted">{error}</p>
@@ -1963,7 +1960,7 @@
       </p>
 
       {#if resetCreditLoading}
-        <p class="text-sm text-text-muted py-4 text-center">Loading reset credits…</p>
+        <LoadingBlock label="Loading reset credits…" size="h-14 w-14" class="py-2" />
       {:else if resetCreditError && resetCreditList.length === 0}
         <p class="text-sm text-red-500 py-4 text-center">{resetCreditError}</p>
       {:else if resetCreditList.length === 0 && resetCreditCount > 0}
@@ -2087,7 +2084,7 @@
       </p>
 
       {#if glmResetCardLoading}
-        <p class="text-sm text-text-muted py-4 text-center">Loading reset cards…</p>
+        <LoadingBlock label="Loading reset cards…" size="h-14 w-14" class="py-2" />
       {:else if glmResetCardError && glmResetCardList.length === 0}
         <p class="text-sm text-red-500 py-4 text-center">{glmResetCardError}</p>
       {:else if glmResetCardList.length === 0 && glmResetCardCount > 0}

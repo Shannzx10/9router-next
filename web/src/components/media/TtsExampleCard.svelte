@@ -4,6 +4,7 @@
   import { copyToClipboard } from '../../lib/clipboard'
   import { getModelKind, getModelsByProviderId } from '../../lib/models'
   import { TTS_PROVIDER_CONFIG } from '../../lib/ttsProviders'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Card from '../../lib/ui/Card.svelte'
 
   interface Props {
@@ -503,7 +504,7 @@
           <p class="text-xs text-red-500 px-2 py-1">{modalError}</p>
         {/if}
         {#if modalLoading}
-          <p class="text-xs text-text-muted px-2 py-3">Loading voices...</p>
+          <LoadingBlock label="Loading voices…" size="h-10 w-10" class="py-3" />
         {:else}
           <div class="flex flex-col gap-0.5">
             {#each filteredLanguages as c (c.code)}

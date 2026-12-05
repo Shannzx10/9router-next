@@ -2,7 +2,7 @@
   import { api } from '../api/client'
   import { marked } from 'marked'
   import { pushEscapeHandler } from '../lib/ui/escapeStack'
-  import RibbonLoader from '../lib/ui/RibbonLoader.svelte'
+  import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
 
   let {
     isOpen = false,
@@ -98,10 +98,7 @@
       <!-- Body -->
       <div class="p-4 sm:p-6 overflow-y-auto flex-1 custom-scrollbar">
         {#if loading}
-          <div class="flex flex-col items-center justify-center py-16 text-text-muted gap-3">
-            <RibbonLoader class="h-24 w-24" />
-            <p class="text-sm font-medium">Loading change log...</p>
-          </div>
+          <LoadingBlock label="Loading change log…" size="h-24 w-24" class="py-16" />
         {:else if error}
           <div class="flex flex-col items-center justify-center py-12 text-center gap-4">
             <div class="w-12 h-12 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center">

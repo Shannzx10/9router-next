@@ -16,13 +16,14 @@
     ChevronRight,
     Copy,
     Layers,
-    Loader2,
     RotateCcw,
     Save,
     Terminal,
-    X,
   } from 'lucide-svelte'
+  import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { HERMES_ROLES, hermesRoleLabel } from '../../lib/hermesRoles'
   import {
@@ -259,17 +260,14 @@
 
 <Card padding="xs">
   {#if checking}
-    <div class="flex items-center gap-2 text-sm text-text-muted py-2">
-      <Loader2 class="w-4 h-4 animate-spin" />
-      <span>Checking Hermes Agent…</span>
-    </div>
+    <LoadingBlock label="Checking Hermes Agent…" size="h-12 w-12" class="py-2" />
   {:else if settings && !settings.installed}
     <div class="flex flex-col gap-3 p-4 rounded-[10px] bg-yellow-500/10 border border-yellow-500/30">
       <div class="flex items-start gap-3">
         <AlertTriangle class="w-5 h-5 text-warning shrink-0" />
         <div class="flex-1">
-          <p class="font-semibold text-warning">Hermes Agent not detected locally</p>
-          <p class="text-sm text-text-muted">
+          <p class="text-xs font-semibold text-warning">Hermes Agent not detected locally</p>
+          <p class="break-all text-[11px] leading-relaxed text-text-muted">
             Install: curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh | bash
           </p>
         </div>
@@ -324,27 +322,29 @@
 
       <div class="flex flex-col gap-2">
         <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">Endpoint</span>
+          <label for="hermes-endpoint" class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-32 sm:text-right">Endpoint</label>
           <input
+            id="hermes-endpoint"
             type="text"
             bind:value={endpoint}
             placeholder="{localOrigin} (the server appends /v1)"
-            class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+            class="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-2 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
           />
         </div>
 
         {#if currentBaseUrl}
           <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-            <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">Current</span>
-            <span class="flex-1 min-w-0 truncate rounded bg-surface-2 px-2 py-1.5 text-xs text-text-muted">{currentBaseUrl}</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-32 sm:text-right">Current</span>
+            <span class="flex h-8 min-w-0 flex-1 items-center truncate rounded-lg border border-border-subtle bg-surface-2 px-2 font-mono text-[11px] text-text-muted">{currentBaseUrl}</span>
           </div>
         {/if}
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">API Key</span>
+          <label for="hermes-api-key" class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-32 sm:text-right">API key</label>
           <select
+            id="hermes-api-key"
             bind:value={selectedApiKey}
-            class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+            class="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-2 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
           >
             {#if apiKeys.length === 0}
               <option value="">No key created</option>
@@ -356,12 +356,13 @@
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">Default Model</span>
+          <label for="hermes-model" class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-32 sm:text-right">Default model</label>
           <input
+            id="hermes-model"
             type="text"
             bind:value={selectedModel}
             placeholder="provider/model-id"
-            class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+            class="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-2 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
           />
         </div>
 
@@ -378,7 +379,7 @@
             <div class="mt-2 flex flex-col gap-1.5">
               {#each HERMES_ROLES as role (role.id)}
                 <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-                  <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm truncate" title={role.label}>
+                  <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-32 sm:truncate sm:text-right" title={role.label}>
                     {hermesRoleLabel(role.id)}
                   </span>
                   <input
@@ -386,7 +387,8 @@
                     value={roleModels[role.id] ?? ''}
                     oninput={(e) => (roleModels = { ...roleModels, [role.id]: e.currentTarget.value })}
                     placeholder="inherit default"
-                    class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+                    aria-label="Model for {hermesRoleLabel(role.id)}"
+                    class="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-2 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
               {/each}
@@ -451,29 +453,37 @@
   {/if}
 </Card>
 
-{#if showManualConfig}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onclick={() => (showManualConfig = false)} role="presentation">
-    <div class="w-full max-w-2xl p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4" onclick={(e) => e.stopPropagation()} role="presentation">
-      <div class="flex items-start justify-between pb-3 border-b border-border">
-        <div>
-          <h3 class="text-base font-bold text-text-main">Hermes Agent — Manual Configuration</h3>
-          <p class="text-xs text-text-muted">Write these into {hermesHomeDir(activeProfile)} when you prefer to edit the files yourself.</p>
+{#snippet manualFooter()}
+  <Button variant="ghost" onclick={() => (showManualConfig = false)}>Close</Button>
+{/snippet}
+
+<Modal
+  isOpen={showManualConfig}
+  title="Manual configuration"
+  icon="description"
+  size="lg"
+  onClose={() => (showManualConfig = false)}
+  footer={manualFooter}
+>
+  <div class="flex flex-col gap-3">
+    <p class="text-[11px] leading-relaxed text-text-muted">
+      Write these into {hermesHomeDir(activeProfile)} when you prefer to edit the files yourself.
+    </p>
+    {#each manualConfigs as cfg (cfg.filename)}
+      <div class="overflow-hidden rounded-lg border border-border">
+        <div class="flex items-center justify-between gap-2 border-b border-border-subtle bg-surface-2/40 px-3 py-2">
+          <span class="truncate font-mono text-[11px] font-semibold text-text-main">{cfg.filename}</span>
+          <button
+            type="button"
+            onclick={() => copyToClipboard(cfg.content)}
+            class="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[10px] font-medium text-text-muted transition-colors hover:text-text-main"
+          >
+            <span class="material-symbols-outlined text-[13px]" aria-hidden="true">content_copy</span>
+            Copy
+          </button>
         </div>
-        <button type="button" onclick={() => (showManualConfig = false)} class="text-text-muted hover:text-text-main cursor-pointer" title="Close">
-          <X class="w-4 h-4" />
-        </button>
+        <pre class="max-h-52 overflow-auto whitespace-pre-wrap break-words bg-surface p-3 font-mono text-[11px] leading-relaxed text-text-main select-all">{cfg.content}</pre>
       </div>
-      {#each manualConfigs as cfg (cfg.filename)}
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-text-main font-mono">{cfg.filename}</span>
-            <button type="button" onclick={() => copyToClipboard(cfg.content)} class="flex items-center gap-1 text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer">
-              <Copy class="w-3.5 h-3.5" />Copy
-            </button>
-          </div>
-          <pre class="p-3 rounded-xl bg-bg border border-border font-mono text-xs text-text-main whitespace-pre-wrap select-all">{cfg.content}</pre>
-        </div>
-      {/each}
-    </div>
+    {/each}
   </div>
-{/if}
+</Modal>

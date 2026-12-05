@@ -4,6 +4,7 @@
   import { api } from '../../api/client'
   import type { ProviderOverridesResponse } from '../../api/client'
   import { headerNameError, headerValueError } from './headerOverrideValidation'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import Button from '../../lib/ui/Button.svelte'
 
@@ -122,7 +123,7 @@
   </p>
 
   {#if loading}
-    <p class="py-6 text-center text-sm text-text-muted">Loading…</p>
+    <LoadingBlock class="py-6" />
   {:else}
     {#if Object.keys(builtin).length > 0}
       <details class="mb-4 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2">

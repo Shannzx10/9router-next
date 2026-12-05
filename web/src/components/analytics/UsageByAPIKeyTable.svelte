@@ -17,6 +17,7 @@
   import { timeAgo, fmt } from './types'
   import Card from '../../lib/ui/Card.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
+  import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
 
   interface Props {
     period?: string
@@ -119,10 +120,7 @@
   </div>
 
   {#if loading}
-    <div class="flex items-center justify-center gap-2 py-10 text-xs text-text-muted">
-      <span class="material-symbols-outlined animate-spin text-[18px]" aria-hidden="true">progress_activity</span>
-      Loading API key usage…
-    </div>
+    <LoadingBlock label="Loading API key usage…" />
   {:else if failed}
     <div class="flex flex-col items-center gap-1 px-4 py-10 text-center">
       <span class="material-symbols-outlined text-[24px] text-rose-400/60">error</span>

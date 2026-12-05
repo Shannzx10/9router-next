@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Plus, Trash2 } from 'lucide-svelte'
   import { getAuthHeaders } from '../../api/client'
   import {
     PI_CONTEXT_WINDOWS,
@@ -115,8 +114,8 @@
 </script>
 
 <div class="space-y-3">
-  <div class="flex items-center gap-2">
-    <select bind:value={toAdd} data-testid="pi-model-select" class="flex-1 px-2 py-1.5 rounded-lg bg-surface-2 border border-border text-xs">
+  <div class="flex items-center gap-1.5">
+    <select bind:value={toAdd} data-testid="pi-model-select" aria-label="Model to add" class="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 font-mono text-[11px] text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500">
       <option value="">Add model…</option>
       {#each availableModels as m}
         {#if !selectedModels.includes(m)}
@@ -124,33 +123,39 @@
         {/if}
       {/each}
     </select>
-    <button type="button" onclick={() => addModel(toAdd)} class="px-3 py-1.5 rounded-lg bg-brand-500 text-white text-xs font-semibold">
-      <Plus class="w-3.5 h-3.5 inline" /> Add
+    <button type="button" onclick={() => addModel(toAdd)} class="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-brand-500 px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-brand-600">
+      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">add</span>
+      Add
     </button>
   </div>
 
   {#each selectedModels as id (id)}
     {@const caps = piModelCaps(modelCaps[id])}
-    <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-mono text-text-main">{id}</span>
-        <button type="button" onclick={() => removeModel(id)} class="text-error text-xs">
-          <Trash2 class="w-3.5 h-3.5" />
+    <div class="space-y-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="truncate font-mono text-[11px] text-text-main">{id}</span>
+        <button
+          type="button"
+          onclick={() => removeModel(id)}
+          class="flex size-6 shrink-0 items-center justify-center rounded text-text-subtle transition-colors hover:bg-surface-2 hover:text-rose-400"
+          aria-label="Remove {id}"
+        >
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">delete</span>
         </button>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
         <div class="space-y-1">
-          <span class="text-[10px] font-bold text-text-muted">Context window</span>
-          <select value={caps.contextWindow} onchange={(e) => setCap(id, 'contextWindow', Number((e.target as HTMLSelectElement).value))} class="w-full px-2 py-1 rounded bg-surface border border-border text-xs">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Context window</span>
+          <select value={caps.contextWindow} aria-label="Context window for {id}" onchange={(e) => setCap(id, 'contextWindow', Number((e.target as HTMLSelectElement).value))} class="h-7 w-full rounded-md border border-border bg-surface px-1.5 font-mono text-[11px] text-text-main">
             {#each capOptions(PI_CONTEXT_WINDOWS, caps.contextWindow) as v}
               <option value={v}>{v}</option>
             {/each}
           </select>
         </div>
         <div class="space-y-1">
-          <span class="text-[10px] font-bold text-text-muted">Max tokens</span>
-          <select value={caps.maxTokens} onchange={(e) => setCap(id, 'maxTokens', Number((e.target as HTMLSelectElement).value))} class="w-full px-2 py-1 rounded bg-surface border border-border text-xs">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Max tokens</span>
+          <select value={caps.maxTokens} aria-label="Max tokens for {id}" onchange={(e) => setCap(id, 'maxTokens', Number((e.target as HTMLSelectElement).value))} class="h-7 w-full rounded-md border border-border bg-surface px-1.5 font-mono text-[11px] text-text-main">
             {#each capOptions(PI_MAX_TOKENS, caps.maxTokens) as v}
               <option value={v}>{v}</option>
             {/each}
@@ -159,21 +164,21 @@
       </div>
 
       <div class="flex items-center gap-3">
-        <label class="flex items-center gap-1.5 text-xs">
+        <label class="flex items-center gap-1.5 text-[11px] text-text-muted">
           <input type="checkbox" checked={piInputHasImage(caps)} onchange={() => toggleInput(id)} />
           image input
         </label>
-        <label class="flex items-center gap-1.5 text-xs">
+        <label class="flex items-center gap-1.5 text-[11px] text-text-muted">
           <input type="checkbox" checked={caps.reasoning === true} onchange={() => toggleReasoning(id)} />
           reasoning
         </label>
       </div>
 
       <div class="space-y-1">
-        <span class="text-[10px] font-bold text-text-muted">Thinking levels</span>
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Thinking levels</span>
         <div class="flex flex-wrap gap-2">
           {#each PI_THINKING_LEVELS as level}
-            <label class="flex items-center gap-1 text-[11px]">
+            <label class="flex items-center gap-1 text-[11px] text-text-muted">
               <input type="checkbox" checked={(caps.thinkingLevels ?? PI_DEFAULT_THINKING_LEVELS).includes(level)} onchange={() => toggleLevel(id, level)} />
               {level}
             </label>

@@ -8,6 +8,7 @@
   import { syncLabel, syncPassSummary, syncRelTime, syncSummaryText } from '../lib/presetSync'
   import KeywordRules from './KeywordRules.svelte'
   import Pagination from './Pagination.svelte'
+  import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
   import Button from '../lib/ui/Button.svelte'
   import Card from '../lib/ui/Card.svelte'
   import Modal from '../lib/ui/Modal.svelte'
@@ -2299,7 +2300,7 @@ import JailbreakTester from './jailbreak/JailbreakTester.svelte'
       </div>
 
       {#if bulkArmModelsLoading}
-        <p class="text-xs text-text-muted">Loading catalog…</p>
+        <LoadingBlock label="Loading catalog…" size="h-10 w-10" class="py-2" />
       {:else if bulkArmModels.length === 0}
         <div class="space-y-2">
           <p class="text-xs text-text-subtle">

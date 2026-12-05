@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { api } from '../api/client'
+  import RibbonLoader from '../lib/ui/RibbonLoader.svelte'
 
   let {
     onSuccess,
@@ -465,7 +466,7 @@
                 class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {#if isLoading}
-                  <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
+                  <RibbonLoader class="h-6 w-6 shrink-0" />
                   <span>Setting up...</span>
                 {:else}
                   <span>Create password</span>
@@ -512,7 +513,7 @@
               class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {#if isLoading}
-                <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
+                <RibbonLoader class="h-6 w-6 shrink-0" />
                 <span>Setting password...</span>
               {:else}
                 <span>Set password</span>
@@ -601,7 +602,7 @@
                   class="w-full h-11 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {#if isLoading}
-                    <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
+                    <RibbonLoader class="h-6 w-6 shrink-0" />
                     <span>Logging in...</span>
                   {:else if retryAfter > 0}
                     <span>Wait {retryAfter}s</span>

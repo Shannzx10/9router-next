@@ -1,17 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import {
-    Check,
-    Copy,
-    ExternalLink,
-    Key,
-    RefreshCw,
-    Search,
-    Terminal,
-    X
-  } from 'lucide-svelte'
   import { copyToClipboard } from '../lib/clipboard'
   import { api, type APIKey } from '../api/client'
+  import Button from '../lib/ui/Button.svelte'
+  import Modal from '../lib/ui/Modal.svelte'
+  import RibbonLoader from '../lib/ui/RibbonLoader.svelte'
   import HermesToolCard from './cli-tools/HermesToolCard.svelte'
   import CliToolConfigForm from './cli-tools/CliToolConfigForm.svelte'
 
@@ -547,6 +540,32 @@
     })
   )
 
+  const CATEGORY_LABELS: Record<ToolItem['category'], string> = {
+    cli: 'CLI agent',
+    ide: 'IDE & editor',
+    mitm: 'MITM proxy',
+  }
+  const CONFIG_LABELS: Record<ToolItem['configType'], string> = {
+    env: 'Environment',
+    settings: 'Settings file',
+    guide: 'Settings UI',
+    mitm: 'Transparent',
+  }
+  const CONFIG_ICONS: Record<ToolItem['configType'], string> = {
+    env: 'terminal',
+    settings: 'tune',
+    guide: 'description',
+    mitm: 'swap_horiz',
+  }
+
+  let connectedCount = $derived(toolsCatalog.filter((tool) => statuses[tool.id]?.has9Router).length)
+  let categoryTabs = $derived<Array<{ id: 'all' | ToolItem['category']; label: string; count: number }>>([
+    { id: 'all', label: 'All tools', count: toolsCatalog.length },
+    { id: 'cli', label: 'CLI agents', count: toolsCatalog.filter((tool) => tool.category === 'cli').length },
+    { id: 'ide', label: 'IDE & editors', count: toolsCatalog.filter((tool) => tool.category === 'ide').length },
+    { id: 'mitm', label: 'MITM proxies', count: toolsCatalog.filter((tool) => tool.category === 'mitm').length },
+  ])
+
   let effectiveApiKey = $derived(apiKeys[0]?.key || '')
 
   function copyText(text: string, id: string) {
@@ -560,123 +579,125 @@
   function getToolStatus(toolId: string) {
     const s = statuses[toolId]
     if (!s) {
-      return { label: 'Guide', cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' }
+      return { label: 'Guide', cls: 'border-sky-500/30 bg-sky-500/10 text-sky-400' }
     }
     if (s.installed) {
       if (s.has9Router) {
-        return { label: 'Connected', cls: 'bg-success/10 text-success border-success/20' }
+        return { label: 'Connected', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' }
       }
-      return { label: 'Not configured', cls: 'bg-warning/10 text-warning border-warning/20' }
+      return { label: 'Not configured', cls: 'border-amber-500/30 bg-amber-500/10 text-amber-400' }
     }
-    return { label: 'Not installed', cls: 'bg-surface-2 text-text-subtle border-border' }
+    return { label: 'Not installed', cls: 'border-border bg-surface-2 text-text-subtle' }
   }
 </script>
 
-<div class="flex flex-col gap-6">
-  <!-- PAGE HEADER & FILTERS -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div class="space-y-1">
-      <div class="flex items-center gap-2">
-        <div class="p-2 rounded-lg bg-brand-500/10 text-brand-500">
-          <Terminal class="w-5 h-5" />
+<div class="flex min-w-0 flex-col gap-4">
+  <!-- Page header. Same frame as the Usage, Token saver and Quota pages: icon
+       chip, title with a live count, one line of context, and the scan verb on
+       the right. The filters keep their own row below, because they narrow the
+       catalog rather than act on it. -->
+  <div class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+    <div class="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">terminal</span>
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-sm font-semibold text-text-main">CLI &amp; IDE tools</h1>
+          <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+            {filteredTools.length === toolsCatalog.length
+              ? `${toolsCatalog.length} tools`
+              : `${filteredTools.length} of ${toolsCatalog.length}`}
+          </span>
+          {#if connectedCount > 0}
+            <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+              <span class="size-1.5 rounded-full bg-emerald-400"></span>
+              {connectedCount} connected
+            </span>
+          {/if}
         </div>
-        <div>
-          <h1 class="font-headline text-2xl sm:text-3xl font-bold text-text-main tracking-tight flex items-center gap-2">
-            CLI & IDE Tools
-          </h1>
-          <p class="font-body text-xs sm:text-sm text-text-muted">
-            Configure Cursor, Claude Code, Cline, and terminal agents to connect to 9router-next
-          </p>
-        </div>
+        <p class="mt-0.5 text-[11px] text-text-muted">
+          Point Cursor, Claude Code, Cline and terminal agents at this gateway.
+        </p>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onclick={loadStatuses}
+          disabled={isLoading}
+          class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-500 px-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 disabled:opacity-50 sm:px-3"
+          title="Re-scan the machine for installed CLI tools and their 9router config"
+        >
+          {#if isLoading}
+            <RibbonLoader class="h-4 w-4 shrink-0" />
+          {:else}
+            <span class="material-symbols-outlined text-[16px]">refresh</span>
+          {/if}
+          <span class="hidden sm:inline">{isLoading ? 'Scanning…' : 'Scan tools'}</span>
+        </button>
       </div>
     </div>
 
-    <button
-      type="button"
-      onclick={loadStatuses}
-      disabled={isLoading}
-      class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs border border-border transition cursor-pointer self-start sm:self-auto"
-    >
-      <RefreshCw class="w-3.5 h-3.5 {isLoading ? 'animate-spin text-brand-500' : 'text-text-muted'}" />
-      <span>Scan Installed Tools</span>
-    </button>
-  </div>
+    <div class="flex flex-col gap-2 border-t border-border-subtle px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div class="-mx-1 flex items-center gap-1 overflow-x-auto px-1 sm:mx-0 sm:px-0" role="group" aria-label="Filter tools by category">
+        {#each categoryTabs as tab (tab.id)}
+          <button
+            type="button"
+            onclick={() => (activeCategory = tab.id)}
+            aria-pressed={activeCategory === tab.id}
+            class="flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors {activeCategory === tab.id
+              ? 'border-brand-500/30 bg-brand-500/10 text-brand-500'
+              : 'border-transparent text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+          >
+            {tab.label}
+            <span class="text-[10px] tabular-nums text-text-subtle">{tab.count}</span>
+          </button>
+        {/each}
+      </div>
 
-  <!-- SEARCH & CATEGORY FILTER TABS -->
-  <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-    <!-- Category Tabs -->
-    <div class="flex items-center gap-1.5 bg-surface-2 p-1 rounded-xl border border-border w-full sm:w-auto">
-      <button
-        type="button"
-        onclick={() => (activeCategory = 'all')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'all'
-          ? 'bg-surface text-brand-500 shadow-sm'
-          : 'text-text-muted hover:text-text-main'}"
-      >
-        All Tools ({toolsCatalog.length})
-      </button>
-      <button
-        type="button"
-        onclick={() => (activeCategory = 'cli')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'cli'
-          ? 'bg-surface text-brand-500 shadow-sm'
-          : 'text-text-muted hover:text-text-main'}"
-      >
-        CLI Agents
-      </button>
-      <button
-        type="button"
-        onclick={() => (activeCategory = 'ide')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'ide'
-          ? 'bg-surface text-brand-500 shadow-sm'
-          : 'text-text-muted hover:text-text-main'}"
-      >
-        IDE & Editors
-      </button>
-      <button
-        type="button"
-        onclick={() => (activeCategory = 'mitm')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'mitm'
-          ? 'bg-surface text-brand-500 shadow-sm'
-          : 'text-text-muted hover:text-text-main'}"
-      >
-        MITM Proxies
-      </button>
-    </div>
-
-    <!-- Search Input -->
-    <div class="relative w-full sm:w-64">
-      <Search class="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-      <input
-        type="text"
-        bind:value={searchQuery}
-        placeholder="Filter tools..."
-        class="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface-2 border border-border text-xs text-text-main focus:outline-none focus:border-brand-500"
-      />
+      <div class="relative w-full sm:w-56">
+        <span class="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-text-subtle" aria-hidden="true">search</span>
+        <input
+          type="text"
+          bind:value={searchQuery}
+          placeholder="Filter tools…"
+          aria-label="Filter tools"
+          class="h-8 w-full rounded-lg border border-border bg-surface-2 pl-8 pr-8 text-xs text-text-main placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+        />
+        {#if searchQuery}
+          <button
+            type="button"
+            onclick={() => (searchQuery = '')}
+            class="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-text-subtle transition-colors hover:bg-surface-3 hover:text-text-main"
+            aria-label="Clear search"
+          >
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        {/if}
+      </div>
     </div>
   </div>
 
-  <!-- TOOLS GRID -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-    {#each filteredTools as tool (tool.id)}
-      {@const status = getToolStatus(tool.id)}
-      <div
-        role="button"
-        tabindex="0"
-        onclick={() => (selectedTool = tool)}
-        onkeydown={(e) => e.key === 'Enter' && (selectedTool = tool)}
-        class="group p-4 rounded-xl bg-surface border border-border hover:border-brand-500/40 hover:shadow-lg transition cursor-pointer flex flex-col justify-between space-y-3"
-      >
-        <div class="space-y-2">
-          <!-- Top Row: Icon, Name, Status Badge -->
-          <div class="flex items-start justify-between gap-2">
-            <div class="flex items-center gap-3">
-              <div class="size-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-surface-2 border border-border/50 p-1">
+  <!-- Tool catalog. Each card is a framed panel with an inset logo tile, the
+       live install status, and one footer action, so a row of them reads like
+       the rest of the dashboard instead of a tile wall. -->
+  {#if filteredTools.length > 0}
+    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+      {#each filteredTools as tool (tool.id)}
+        {@const status = getToolStatus(tool.id)}
+        <article class="group flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-surface transition-colors hover:border-brand-500/40">
+          <button
+            type="button"
+            onclick={() => (selectedTool = tool)}
+            class="flex flex-1 flex-col gap-2 p-3.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+          >
+            <span class="flex items-start gap-2.5">
+              <span class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-surface-2 p-1">
                 {#if tool.image}
                   <img
                     src={tool.image}
                     alt=""
-                    class="size-8 object-contain rounded-lg"
+                    class="size-7 object-contain"
                     onerror={(e) => {
                       const img = e.currentTarget as HTMLElement
                       img.style.display = 'none'
@@ -686,129 +707,155 @@
                     loading="lazy"
                     decoding="async"
                   />
-                  <div
-                    class="size-8 rounded-lg hidden items-center justify-center font-bold text-white text-xs shadow-sm"
+                  <span
+                    class="hidden size-7 items-center justify-center rounded-md text-[10px] font-bold text-white"
                     style="background-color: {tool.color}"
                   >
                     {tool.name.slice(0, 2).toUpperCase()}
-                  </div>
+                  </span>
                 {:else if tool.icon}
-                  <span class="material-symbols-outlined text-[24px]" style="color: {tool.color}">
+                  <span class="material-symbols-outlined text-[20px]" style="color: {tool.color}">
                     {tool.icon}
                   </span>
                 {:else}
-                  <div
-                    class="size-8 rounded-lg flex items-center justify-center font-bold text-white text-xs shadow-sm"
+                  <span
+                    class="flex size-7 items-center justify-center rounded-md text-[10px] font-bold text-white"
                     style="background-color: {tool.color}"
                   >
                     {tool.name.slice(0, 2).toUpperCase()}
-                  </div>
+                  </span>
                 {/if}
-              </div>
-              <div>
-                <h3 class="font-bold text-sm text-text-main group-hover:text-brand-500 transition-colors">
-                  {tool.name}
-                </h3>
-                <span class="text-[10px] font-mono text-text-subtle capitalize">
-                  {tool.category} tool
+              </span>
+
+              <span class="min-w-0 flex-1">
+                <span class="flex items-start justify-between gap-2">
+                  <span class="truncate text-xs font-semibold text-text-main transition-colors group-hover:text-brand-500">
+                    {tool.name}
+                  </span>
+                  <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium {status.cls}">
+                    {status.label}
+                  </span>
                 </span>
-              </div>
-            </div>
-
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded border shrink-0 {status.cls}">
-              {status.label}
+                <span class="mt-0.5 block text-[10px] uppercase tracking-wider text-text-subtle">
+                  {CATEGORY_LABELS[tool.category]}
+                </span>
+              </span>
             </span>
-          </div>
 
-          <p class="text-xs text-text-muted line-clamp-2 leading-relaxed">
-            {tool.description}
-          </p>
-        </div>
-
-        <div class="flex items-center justify-between pt-2 border-t border-border/40 text-xs">
-          <button
-            type="button"
-            onclick={() => (selectedTool = tool)}
-            class="inline-flex h-10 sm:h-7 items-center gap-1.5 px-3 rounded-lg border border-brand-500/40 bg-brand-500/10 text-[11px] font-semibold text-brand-600 transition-colors hover:bg-brand-500/20 dark:text-brand-400 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
-          >
-            <span>Configure</span>
-            <ExternalLink class="w-3 h-3" />
+            <span class="line-clamp-2 text-[11px] leading-relaxed text-text-muted">
+              {tool.description}
+            </span>
           </button>
 
-          <span class="text-[10px] font-mono text-text-subtle">
-            {tool.configType === 'env' ? 'Environment' : tool.configType === 'mitm' ? 'Transparent' : 'Settings UI'}
-          </span>
-        </div>
-      </div>
-    {/each}
-  </div>
+          <div class="flex items-center justify-between gap-2 border-t border-border-subtle px-3.5 py-2">
+            <span class="inline-flex min-w-0 items-center gap-1 text-[10px] text-text-subtle">
+              <span class="material-symbols-outlined text-[13px]" aria-hidden="true">{CONFIG_ICONS[tool.configType]}</span>
+              <span class="truncate">{CONFIG_LABELS[tool.configType]}</span>
+            </span>
+            <button
+              type="button"
+              onclick={() => (selectedTool = tool)}
+              class="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-border bg-surface-2 px-2.5 text-[11px] font-medium text-text-main transition-colors hover:border-brand-500/40 hover:text-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 sm:h-7 sm:px-2"
+            >
+              Configure
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_forward</span>
+            </button>
+          </div>
+        </article>
+      {/each}
+    </div>
+  {:else}
+    <div class="flex flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-border px-4 py-12 text-center">
+      <span class="material-symbols-outlined text-[28px] text-text-subtle">search_off</span>
+      <p class="text-xs font-medium text-text-main">No tools match this filter</p>
+      <p class="text-[11px] text-text-muted">Try another search term, or show every category again.</p>
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => {
+          searchQuery = ''
+          activeCategory = 'all'
+        }}
+      >
+        Reset filters
+      </Button>
+    </div>
+  {/if}
 </div>
 
-<!-- MODAL: Tool Configuration Detail -->
-{#if selectedTool}
-  {@const status = getToolStatus(selectedTool.id)}
-  <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) selectedTool = null
-    }}
-  >
-    <div class="w-full max-w-xl p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-5">
-      <!-- Modal Header -->
-      <div class="flex items-start justify-between pb-3 border-b border-border">
-        <div class="flex items-center gap-3">
-          <div class="size-12 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-surface-2 border border-border/50 p-1.5">
-            {#if selectedTool.image}
-              <img
-                src={selectedTool.image}
-                alt=""
-                class="size-9 object-contain rounded-lg"
-                onerror={(e) => {
-                  const img = e.currentTarget as HTMLElement
-                  img.style.display = 'none'
-                  const fallback = img.nextElementSibling as HTMLElement
-                  if (fallback) fallback.style.display = 'flex'
-                }}
-                loading="lazy"
-                decoding="async"
-              />
-              <div
-                class="size-9 rounded-lg hidden items-center justify-center font-bold text-white text-sm shadow-sm"
-                style="background-color: {selectedTool.color}"
-              >
-                {selectedTool.name.slice(0, 2).toUpperCase()}
-              </div>
-            {:else if selectedTool.icon}
-              <span class="material-symbols-outlined text-[28px]" style="color: {selectedTool.color}">
-                {selectedTool.icon}
-              </span>
-            {:else}
-              <div
-                class="size-9 rounded-lg flex items-center justify-center font-bold text-white text-sm shadow-sm"
-                style="background-color: {selectedTool.color}"
-              >
-                {selectedTool.name.slice(0, 2).toUpperCase()}
-              </div>
-            {/if}
-          </div>
-          <div>
-            <h3 class="text-base font-bold text-text-main flex items-center gap-2">
-              <span>{selectedTool.name}</span>
-              <span class="text-[10px] font-semibold px-2 py-0.5 rounded border {status.cls}">
-                {status.label}
-              </span>
-            </h3>
-            <p class="text-xs text-text-muted">{selectedTool.description}</p>
-          </div>
-        </div>
+{#snippet cliToolsFooter()}
+  <div class="flex w-full flex-wrap items-center justify-between gap-2">
+    <span class="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-text-subtle">
+      <span class="material-symbols-outlined text-[14px] text-brand-500" aria-hidden="true">key</span>
+      <span class="truncate">
+        Active token: {noApiKey ? 'none created' : `${effectiveApiKey.slice(0, 10)}••••`}
+      </span>
+    </span>
+    <Button onclick={() => (selectedTool = null)}>Done</Button>
+  </div>
+{/snippet}
 
-        <button
-          type="button"
-          onclick={() => (selectedTool = null)}
-          class="text-text-muted hover:text-text-main cursor-pointer"
-        >
-          <X class="w-4 h-4" />
-        </button>
+<!-- MODAL: Tool configuration. The shared Modal owns the shell, Escape and
+     scroll lock; this view only supplies the tool banner and the body. -->
+<Modal
+  isOpen={!!selectedTool}
+  title={selectedTool?.name ?? ''}
+  icon="tune"
+  size="xl"
+  onClose={() => (selectedTool = null)}
+  footer={cliToolsFooter}
+>
+  {#if selectedTool}
+    {@const status = getToolStatus(selectedTool.id)}
+    <div class="flex flex-col gap-4">
+      <div class="flex items-start gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
+        <span class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-surface p-1">
+          {#if selectedTool.image}
+            <img
+              src={selectedTool.image}
+              alt=""
+              class="size-8 object-contain"
+              onerror={(e) => {
+                const img = e.currentTarget as HTMLElement
+                img.style.display = 'none'
+                const fallback = img.nextElementSibling as HTMLElement
+                if (fallback) fallback.style.display = 'flex'
+              }}
+              loading="lazy"
+              decoding="async"
+            />
+            <span
+              class="hidden size-8 items-center justify-center rounded-md text-[11px] font-bold text-white"
+              style="background-color: {selectedTool.color}"
+            >
+              {selectedTool.name.slice(0, 2).toUpperCase()}
+            </span>
+          {:else if selectedTool.icon}
+            <span class="material-symbols-outlined text-[22px]" style="color: {selectedTool.color}">
+              {selectedTool.icon}
+            </span>
+          {:else}
+            <span
+              class="flex size-8 items-center justify-center rounded-md text-[11px] font-bold text-white"
+              style="background-color: {selectedTool.color}"
+            >
+              {selectedTool.name.slice(0, 2).toUpperCase()}
+            </span>
+          {/if}
+        </span>
+
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="rounded-full border px-2 py-0.5 text-[10px] font-medium {status.cls}">{status.label}</span>
+            <span class="rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] text-text-subtle">
+              {CATEGORY_LABELS[selectedTool.category]}
+            </span>
+            <span class="rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] text-text-subtle">
+              {CONFIG_LABELS[selectedTool.configType]}
+            </span>
+          </div>
+          <p class="mt-1 text-[11px] leading-relaxed text-text-muted">{selectedTool.description}</p>
+        </div>
       </div>
 
       <!-- Hermes has per-profile settings the generic env snippet cannot express. -->
@@ -826,11 +873,10 @@
           onStatusChange={loadStatuses}
         />
       {:else}
-        <!-- Quick Copy Snippet (if env variables available) -->
         {#if selectedTool.envVars}
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-text-main">One-Click Environment Setup</span>
+          <div class="overflow-hidden rounded-lg border border-border">
+            <div class="flex items-center justify-between gap-2 border-b border-border-subtle bg-surface-2/40 px-3 py-2">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Environment variables</span>
               <button
                 type="button"
                 onclick={() => {
@@ -839,33 +885,28 @@
                     .join('\n')
                   copyText(lines, 'all-env')
                 }}
-                class="flex items-center gap-1 text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer"
+                class="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[10px] font-medium text-text-muted transition-colors hover:text-text-main"
               >
-                {#if copiedSnippetId === 'all-env'}
-                  <Check class="w-3.5 h-3.5 text-success" />
-                  <span>Copied!</span>
-                {:else}
-                  <Copy class="w-3.5 h-3.5" />
-                  <span>Copy Export Commands</span>
-                {/if}
+                <span class="material-symbols-outlined text-[13px]" aria-hidden="true">
+                  {copiedSnippetId === 'all-env' ? 'check' : 'content_copy'}
+                </span>
+                {copiedSnippetId === 'all-env' ? 'Copied' : 'Copy all'}
               </button>
             </div>
-
-            <div class="p-3 rounded-xl bg-bg border border-border font-mono text-xs text-text-main space-y-1.5 select-all">
+            <div class="space-y-1 bg-surface px-3 py-2.5 font-mono text-[11px] leading-relaxed text-text-main select-all">
               {#each Object.entries(selectedTool.envVars) as [key, val]}
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-text-muted">export {key}="<span class="text-brand-400">{key.includes('KEY') ? snippetApiKey : val}</span>"</span>
+                  <span class="min-w-0 break-all text-text-muted">export {key}="<span class="text-brand-400">{key.includes('KEY') ? snippetApiKey : val}</span>"</span>
                   <button
                     type="button"
                     onclick={() => copyText(`export ${key}="${key.includes('KEY') ? snippetApiKey : val}"`, key)}
-                    class="p-1 text-text-subtle hover:text-text-main cursor-pointer"
-                    title="Copy single variable"
+                    class="flex size-6 shrink-0 items-center justify-center rounded text-text-subtle transition-colors hover:bg-surface-2 hover:text-text-main"
+                    title="Copy this variable"
+                    aria-label="Copy {key}"
                   >
-                    {#if copiedSnippetId === key}
-                      <Check class="w-3 h-3 text-success" />
-                    {:else}
-                      <Copy class="w-3 h-3" />
-                    {/if}
+                    <span class="material-symbols-outlined text-[13px]">
+                      {copiedSnippetId === key ? 'check' : 'content_copy'}
+                    </span>
                   </button>
                 </div>
               {/each}
@@ -873,41 +914,22 @@
           </div>
         {/if}
 
-        <!-- Step-by-Step Instructions -->
         {#if selectedTool.instructions}
-          <div class="space-y-2">
-            <span class="text-xs font-bold text-text-main">Setup Instructions</span>
-            <div class="space-y-2 text-xs">
-              {#each selectedTool.instructions as step, idx}
-                <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-surface-2 border border-border/60">
-                  <span class="w-5 h-5 rounded-full bg-brand-500/10 text-brand-500 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">
-                    {idx + 1}
-                  </span>
-                  <span class="text-text-muted leading-relaxed select-text flex-1">
-                    {step}
-                  </span>
-                </div>
-              {/each}
-            </div>
+          <div class="space-y-1.5">
+            <h3 class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Setup steps</h3>
+            {#each selectedTool.instructions as step, idx}
+              <div class="flex items-start gap-2 rounded-lg border border-border-subtle bg-surface-2/30 px-2.5 py-2">
+                <span class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-[9px] font-bold text-brand-500">
+                  {idx + 1}
+                </span>
+                <span class="min-w-0 flex-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-text-muted select-text">
+                  {step}
+                </span>
+              </div>
+            {/each}
           </div>
         {/if}
       {/if}
-
-      <!-- Footer -->
-      <div class="flex items-center justify-between pt-3 border-t border-border">
-        <div class="flex items-center gap-1.5 text-xs text-text-subtle font-mono">
-          <Key class="w-3.5 h-3.5 text-brand-500" />
-          <span>Active Token: {noApiKey ? 'none created' : `${effectiveApiKey.slice(0, 10)}••••`}</span>
-        </div>
-
-        <button
-          type="button"
-          onclick={() => (selectedTool = null)}
-          class="py-2 px-5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer"
-        >
-          Done
-        </button>
-      </div>
     </div>
-  </div>
-{/if}
+  {/if}
+</Modal>
