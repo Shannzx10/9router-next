@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte'
-  import Card from '../lib/ui/Card.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
   import Modal from '../lib/ui/Modal.svelte'
+  import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
   import Button from '../lib/ui/Button.svelte'
   import { copyToClipboard } from '../lib/clipboard'
   import { api, type Settings } from '../api/client'
@@ -266,6 +266,27 @@
   let headroomLocalUrl = $derived(headroomStatus.localUrl !== false)
   let headroomCanStart = $derived(!!headroomStatus.canStart)
   let headroomManaged = $derived(headroomLocalUrl && !!headroomStatus.managedPid)
+
+  // Layer counts for the page header. Every switch belongs to exactly one
+  // stage, so the summary answers "what is on" without scrolling the page.
+  const INPUT_LAYERS = 5
+  const OUTPUT_LAYERS = 3
+  const CACHE_LAYERS = 2
+  const HOOK_LAYERS = 2
+  const TOTAL_LAYERS = INPUT_LAYERS + OUTPUT_LAYERS + CACHE_LAYERS + HOOK_LAYERS
+
+  let inputLayersOn = $derived(
+    [rtkEnabled, toolDedupEnabled, compactEnabled, safeCleanupEnabled, headroomEnabled].filter(Boolean)
+      .length
+  )
+  let outputLayersOn = $derived(
+    [cavemanEnabled, ponytailEnabled, adhdEnabled].filter(Boolean).length
+  )
+  let cacheLayersOn = $derived(
+    [promptCacheEnabled, semanticCacheEnabled].filter(Boolean).length
+  )
+  let hookLayersOn = $derived([systemPromptEnabled, reaAllowEnabled].filter(Boolean).length)
+  let activeLayers = $derived(inputLayersOn + outputLayersOn + cacheLayersOn + hookLayersOn)
 
   // Sync props from settings
   $effect(() => {
@@ -905,1312 +926,1408 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
   })
 </script>
 
-<div class="space-y-6 p-6">
-  <!-- Optimal Configuration & Synergy Guide -->
-  <div class="rounded-xl border border-primary/25 bg-gradient-to-r from-primary/5 via-surface-2 to-surface-2 p-4 text-text-main shadow-sm">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <div class="flex items-center gap-3 min-w-0">
-        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-          <span class="material-symbols-outlined text-xl">recommend</span>
-        </span>
-        <div class="min-w-0">
-          <h3 class="text-sm font-semibold flex flex-wrap items-center gap-x-2 gap-y-1">
-            Optimal Setup: The Developer Stack
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-              Recommended Synergy
+{#snippet statusChip(on: boolean, activeLabel: string)}
+  <span
+    class="rounded-full border px-2 py-0.5 text-[10px] font-semibold {on
+      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+      : 'border-border bg-surface-2 text-text-muted'}"
+  >
+    {on ? activeLabel : 'Disabled'}
+  </span>
+{/snippet}
+
+<div class="flex min-w-0 flex-col gap-4">
+  <!-- Page header. Same frame as the Usage, Quota and Providers pages: icon
+       chip, title with a live layer count, one line of context, and the verbs
+       on the right. The recommended preset is the only bulk action here. -->
+  <div class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+    <div class="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span>
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-sm font-semibold text-text-main">Token saver</h1>
+          <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+            {activeLayers} of {TOTAL_LAYERS} layers on
+          </span>
+          {#if recommendedApplied}
+            <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+              <span class="material-symbols-outlined text-[12px] leading-none">check</span>
+              Preset applied
             </span>
-          </h3>
-          <p class="text-xs text-text-muted">
-            Combine RTK + Caveman + ADHD for maximum token efficiency and crisp coding responses.
-          </p>
+          {/if}
         </div>
+        <p class="mt-0.5 text-[11px] text-text-muted">
+          Compress tool output, steer reply style, and cache repeats before they cost tokens.
+        </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors cursor-pointer shadow-sm disabled:opacity-50"
           onclick={applyRecommendedPreset}
+          class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-500 px-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 sm:px-3"
+          title="Apply RTK Full + Caveman Full"
+          aria-label="Apply recommended preset"
         >
-          <span class="material-symbols-outlined text-sm">
+          <span class="material-symbols-outlined text-[16px]">
             {recommendedApplied ? 'check' : 'auto_fix_high'}
           </span>
-          {recommendedApplied ? 'Applied!' : 'Apply Recommended'}
+          <span class="hidden sm:inline">{recommendedApplied ? 'Applied' : 'Apply recommended'}</span>
         </button>
         <button
           type="button"
-          class="inline-flex items-center justify-center h-9 w-9 shrink-0 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-3 transition-colors cursor-pointer"
-          onclick={() => showRecommendedGuide = !showRecommendedGuide}
-          aria-label="Toggle details"
+          onclick={() => (showRecommendedGuide = !showRecommendedGuide)}
+          class="flex size-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+          title={showRecommendedGuide ? 'Hide the stack guide' : 'How the layers fit together'}
+          aria-label="Toggle recommended stack guide"
+          aria-expanded={showRecommendedGuide}
         >
-          <span class="material-symbols-outlined text-lg transition-transform {showRecommendedGuide ? 'rotate-180' : ''}">
+          <span class="material-symbols-outlined text-[18px] transition-transform {showRecommendedGuide ? 'rotate-180' : ''}">
             expand_more
           </span>
         </button>
       </div>
     </div>
-
-    {#if showRecommendedGuide}
-      <div class="mt-4 pt-4 border-t border-border/60 text-xs text-text-muted space-y-3">
-        <p class="text-text-secondary leading-relaxed">
-          While you are free to customize and experiment with any combination, these modules are designed to work together at different stages of the request lifecycle:
-        </p>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="p-3 rounded-lg bg-surface-1 border border-border/50">
-            <div class="flex items-center gap-1.5 font-semibold text-text-main mb-1">
-              <span class="material-symbols-outlined text-sm text-primary">terminal</span>
-              1. RTK (Terminal Output)
-            </div>
-            <p class="text-[11px] leading-relaxed">
-              Compresses raw bash logs, git diffs, package manager output, and compiler errors before they enter the prompt (saves 60–90% input tokens).
-            </p>
-          </div>
-
-          <div class="p-3 rounded-lg bg-surface-1 border border-border/50">
-            <div class="flex items-center gap-1.5 font-semibold text-text-main mb-1">
-              <span class="material-symbols-outlined text-sm text-secondary">compress</span>
-              2. Caveman (Linguistic Economy)
-            </div>
-            <p class="text-[11px] leading-relaxed">
-              Instructs the model to discard polite filler, pleasantries, and redundant framing, reducing output token bloat. Includes Auto-Clarity bypass for safety.
-            </p>
-          </div>
-
-          <div class="p-3 rounded-lg bg-surface-1 border border-border/50">
-            <div class="flex items-center gap-1.5 font-semibold text-text-main mb-1">
-              <span class="material-symbols-outlined text-sm text-success">format_list_numbered</span>
-              3. ADHD (Action-First Format)
-            </div>
-            <p class="text-[11px] leading-relaxed">
-              Enforces structured action steps, numbered workflows under 2 minutes, and zero conversational fluff. Perfect pair with Caveman for coding.
-            </p>
-          </div>
-        </div>
-
-        <div class="p-2.5 rounded-lg bg-surface-3/50 text-[11px] flex items-start gap-2">
-          <span class="material-symbols-outlined text-sm text-warning shrink-0 mt-0.5">info</span>
-          <div>
-            <strong class="text-text-main">Cache-Friendly Tip:</strong> Keep <code class="px-1 py-0.5 rounded bg-surface-2 font-mono">Headroom</code> and dynamic input rewriting disabled when using modern LLMs (Claude 3.5+, Gemini 1.5/2.0) to preserve upstream 90% prompt caching discounts. Keep <code class="px-1 py-0.5 rounded bg-surface-2 font-mono">Ponytail</code> off for serious programming sessions.
-          </div>
-        </div>
-      </div>
-    {/if}
   </div>
 
-  <Card id="rtk">
-    <div class="flex items-center justify-between mb-2">
-      <h2 class="text-lg font-semibold flex items-center gap-2">
-        <span class="material-symbols-outlined text-primary">bolt</span>
-        Token Saver
-      </h2>
+  <!-- Layer summary. Counted from the switches below, so it answers "what is
+       actually on" without scrolling the whole page. -->
+  <div class="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-4">
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Input</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-500/10 text-brand-500">
+          <span class="material-symbols-outlined text-[14px] leading-none">compress</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {inputLayersOn}<span class="text-sm font-semibold text-text-subtle">/{INPUT_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">RTK, dedup, compaction, cleanup, Headroom</span>
+    </div>
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Output</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-400">
+          <span class="material-symbols-outlined text-[14px] leading-none">chat</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {outputLayersOn}<span class="text-sm font-semibold text-text-subtle">/{OUTPUT_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Caveman, Ponytail, ADHD</span>
+    </div>
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Cache</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-sky-400">
+          <span class="material-symbols-outlined text-[14px] leading-none">database</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {cacheLayersOn}<span class="text-sm font-semibold text-text-subtle">/{CACHE_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Exact and semantic response cache</span>
+    </div>
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Hooks</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-400">
+          <span class="material-symbols-outlined text-[14px] leading-none">tune</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {hookLayersOn}<span class="text-sm font-semibold text-text-subtle">/{HOOK_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Custom system prompt, REA</span>
+    </div>
+  </div>
+
+  {#if showRecommendedGuide}
+    <section class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 border-b border-border-subtle px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+          <span class="material-symbols-outlined text-[18px]">recommend</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-semibold text-text-main">The developer stack</h2>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            They run at different stages of the request, so they stack rather than compete.
+          </p>
+        </div>
+      </div>
+      <div class="space-y-3 bg-surface-2/30 px-3.5 py-3.5">
+        <div class="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+          <div class="rounded-lg border border-border bg-surface p-3">
+            <div class="flex items-center gap-2">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-500/10 text-brand-500">
+                <span class="material-symbols-outlined text-[14px] leading-none">terminal</span>
+              </span>
+              <span class="text-[11px] font-semibold text-text-main">1. RTK · terminal output</span>
+            </div>
+            <p class="mt-1.5 text-[11px] leading-relaxed text-text-muted">
+              Compresses raw bash logs, git diffs, package manager output and compiler errors before they enter the prompt — 60–90% fewer input tokens.
+            </p>
+          </div>
+          <div class="rounded-lg border border-border bg-surface p-3">
+            <div class="flex items-center gap-2">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-400">
+                <span class="material-symbols-outlined text-[14px] leading-none">chat</span>
+              </span>
+              <span class="text-[11px] font-semibold text-text-main">2. Caveman · reply economy</span>
+            </div>
+            <p class="mt-1.5 text-[11px] leading-relaxed text-text-muted">
+              Tells the model to drop polite filler and redundant framing, cutting output bloat. Auto-Clarity bypass keeps safety intact.
+            </p>
+          </div>
+          <div class="rounded-lg border border-border bg-surface p-3">
+            <div class="flex items-center gap-2">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-sky-400">
+                <span class="material-symbols-outlined text-[14px] leading-none">format_list_numbered</span>
+              </span>
+              <span class="text-[11px] font-semibold text-text-main">3. ADHD · action first</span>
+            </div>
+            <p class="mt-1.5 text-[11px] leading-relaxed text-text-muted">
+              Structured action steps, numbered workflows, zero conversational fluff. Pairs well with Caveman for coding.
+            </p>
+          </div>
+        </div>
+        <div class="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 p-2.5">
+          <span class="material-symbols-outlined mt-0.5 text-[14px] text-amber-400">info</span>
+          <p class="text-[11px] leading-relaxed text-text-muted">
+            <strong class="font-semibold text-text-main">Cache-friendly tip:</strong> keep
+            <code class="rounded bg-surface-2 px-1 py-0.5 font-mono">Headroom</code> and dynamic input rewriting off with modern LLMs
+            (Claude 3.5+, Gemini 1.5/2.0) to preserve upstream prompt-cache discounts, and leave
+            <code class="rounded bg-surface-2 px-1 py-0.5 font-mono">Ponytail</code> off for serious programming sessions.
+          </p>
+        </div>
+      </div>
+    </section>
+  {/if}
+
+  <!-- ═══ Input compression ═══════════════════════════════════════════════ -->
+  <section class="flex min-w-0 flex-col gap-2.5">
+    <div class="flex items-center gap-2 px-1">
+      <span class="material-symbols-outlined text-[16px] text-text-subtle">south_east</span>
+      <h2 class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Input compression</h2>
+      <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-text-muted">
+        {inputLayersOn}/{INPUT_LAYERS} on
+      </span>
     </div>
 
-    <!-- 1. Compress tool output (RTK) -->
-    <div class="pt-2 pb-4 border-b border-border">
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="font-medium">
-            Compress tool output{' '}
+    <!-- RTK -->
+    <section id="rtk" class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">terminal</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Compress tool output</h3>
             <a
               href="https://github.com/rtk-ai/rtk"
               target="_blank"
               rel="noreferrer"
-              class="text-xs font-normal text-primary underline hover:opacity-80"
+              class="text-[11px] font-medium text-brand-500 hover:underline"
             >
-              (RTK)
+              RTK
             </a>
+            {@render statusChip(rtkEnabled, 'Active')}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            git/grep/ls/tree/logs → 60–90% fewer input tokens ({rtkFiltersList.length || 55} OmniRoute filters)
           </p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {rtkEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {rtkEnabled ? 'Active' : 'Disabled'}
-          </span>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1.5">
           {#if rtkEnabled}
             <button
               type="button"
               onclick={() => (rtkExpanded = !rtkExpanded)}
-              class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
+              class="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
               title={rtkExpanded ? 'Hide settings' : 'Configure'}
               aria-label={rtkExpanded ? 'Hide RTK settings' : 'Configure RTK'}
               aria-expanded={rtkExpanded}
             >
-              <span class="material-symbols-outlined text-base transition-transform {rtkExpanded ? 'rotate-180' : ''}">
+              <span class="material-symbols-outlined text-[18px] transition-transform {rtkExpanded ? 'rotate-180' : ''}">
                 expand_more
               </span>
             </button>
           {/if}
-          <Toggle
-            checked={rtkEnabled}
-            onChange={() => handleToggleRTK(!rtkEnabled)}
-          />
+          <Toggle checked={rtkEnabled} onChange={() => handleToggleRTK(!rtkEnabled)} />
         </div>
       </div>
-      <p class="text-sm text-text-muted mt-1">
-        git/grep/ls/tree/logs → 60-90% fewer input tokens ({rtkFiltersList.length || 55} OmniRoute filters)
-      </p>
-    </div>
 
-    {#if rtkEnabled && rtkExpanded}
-      <div class="py-4 border-b border-border space-y-4">
-        <!-- Sub-tabs: Simple | Advance -->
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <div class="inline-flex p-1.5 sm:p-1 rounded-lg bg-surface-2 border border-border">
-            <button
-              type="button"
-              onclick={() => handleSetRtkMode('simple')}
-              class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {rtkMode === 'simple'
-                ? 'bg-primary text-white shadow-sm'
-                : 'text-text-muted hover:text-text-main'}"
-            >
-              Simple
-            </button>
-            <button
-              type="button"
-              onclick={() => handleSetRtkMode('advance')}
-              class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {rtkMode === 'advance'
-                ? 'bg-primary text-white shadow-sm'
-                : 'text-text-muted hover:text-text-main'}"
-            >
-              Advance
-            </button>
+      {#if rtkEnabled && rtkExpanded}
+        <div class="border-t border-border bg-surface-2/30 px-3.5 py-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="inline-flex rounded-lg border border-border bg-surface p-0.5">
+              <button
+                type="button"
+                onclick={() => handleSetRtkMode('simple')}
+                class="rounded-md px-3 py-1 text-xs font-medium transition-colors {rtkMode === 'simple'
+                  ? 'bg-brand-500 text-white shadow-sm'
+                  : 'text-text-muted hover:text-text-main'}"
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onclick={() => handleSetRtkMode('advance')}
+                class="rounded-md px-3 py-1 text-xs font-medium transition-colors {rtkMode === 'advance'
+                  ? 'bg-brand-500 text-white shadow-sm'
+                  : 'text-text-muted hover:text-text-main'}"
+              >
+                Advance
+              </button>
+            </div>
+            <span class="hidden text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:inline">
+              mode: <span class="font-mono normal-case">{rtkMode}</span>
+            </span>
           </div>
-          <span class="text-xs text-text-muted font-mono">mode: {rtkMode}</span>
-        </div>
 
-        {#if rtkMode === 'simple'}
-          <!-- Simple Tab -->
-          <div class="space-y-4 rounded-lg bg-surface-2/40 p-4 border border-border">
-            <!-- Intensity pills -->
-            <div>
-              <p class="text-xs font-medium text-text-muted mb-2">Compression Intensity</p>
-              <div class="flex items-center gap-2 flex-wrap">
-                {#each [
-                  { id: 'minimal', label: 'Minimal', desc: 'Preserve maximal context (2x lines & chars)' },
-                  { id: 'standard', label: 'Standard', desc: 'Balanced token savings & context' },
-                  { id: 'aggressive', label: 'Aggressive', desc: 'Maximum compression (50% lines & chars)' }
-                ] as item}
-                  <button
-                    type="button"
-                    onclick={() => handleSelectRtkIntensity(item.id as any)}
-                    class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer {rtkIntensity === item.id
-                      ? 'bg-primary text-white border-primary shadow-sm'
-                      : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3 hover:text-text-main'}"
-                    title={item.desc}
-                  >
-                    {item.label}
-                  </button>
-                {/each}
-              </div>
-            </div>
-
-            <!-- Quick sliders/inputs -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div class="flex flex-col gap-1.5">
-                <label for="rtk-max-lines" class="text-xs font-medium text-text-muted flex justify-between">
-                  <span>Max Lines per Tool Result</span>
-                  <span class="font-mono text-primary">{rtkMaxLines} lines</span>
-                </label>
-                <input
-                  id="rtk-max-lines"
-                  type="range"
-                  min="20"
-                  max="500"
-                  step="10"
-                  bind:value={rtkMaxLines}
-                  onchange={handleRtkLimitsChange}
-                  class="accent-primary cursor-pointer w-full"
-                />
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <label for="rtk-max-chars" class="text-xs font-medium text-text-muted flex justify-between">
-                  <span>Max Characters</span>
-                  <span class="font-mono text-primary">{rtkMaxChars} chars</span>
-                </label>
-                <input
-                  id="rtk-max-chars"
-                  type="range"
-                  min="1000"
-                  max="30000"
-                  step="1000"
-                  bind:value={rtkMaxChars}
-                  onchange={handleRtkLimitsChange}
-                  class="accent-primary cursor-pointer w-full"
-                />
-              </div>
-            </div>
-
-            <!-- Deduplication toggle -->
-            <div class="flex items-center justify-between pt-2 border-t border-border/60">
+          {#if rtkMode === 'simple'}
+            <div class="mt-3 space-y-4">
               <div>
-                <p class="text-xs font-medium text-text-main">Consecutive Line Deduplication</p>
-                <p class="text-[11px] text-text-muted">Collapse repetitive log entries into "... (repeated N times)"</p>
+                <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Compression intensity</p>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {#each [
+                    { id: 'minimal', label: 'Minimal', desc: 'Preserve maximal context (2x lines & chars)' },
+                    { id: 'standard', label: 'Standard', desc: 'Balanced token savings & context' },
+                    { id: 'aggressive', label: 'Aggressive', desc: 'Maximum compression (50% lines & chars)' }
+                  ] as item}
+                    <button
+                      type="button"
+                      onclick={() => handleSelectRtkIntensity(item.id as any)}
+                      class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors {rtkIntensity === item.id
+                        ? 'border-brand-500 bg-brand-500 text-white shadow-sm'
+                        : 'border-border bg-surface text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+                      title={item.desc}
+                    >
+                      {item.label}
+                    </button>
+                  {/each}
+                </div>
               </div>
-              <Toggle
-                checked={rtkDeduplicate}
-                onChange={() => handleToggleRtkDeduplicate(!rtkDeduplicate)}
-              />
-            </div>
 
-            <!-- Enabled category badges -->
-            <div class="pt-2 border-t border-border/60">
-              <p class="text-xs font-medium text-text-muted mb-2">Active Category Filters</p>
-              <div class="flex items-center gap-2 flex-wrap">
-                {#each [
-                  { id: 'git', label: 'Git (diff/log/status)' },
-                  { id: 'build', label: 'Build (tsc/eslint/vite/go)' },
-                  { id: 'test', label: 'Test Runners (jest/vitest/pytest)' },
-                  { id: 'package', label: 'Package Managers (npm/pnpm/pip)' },
-                  { id: 'docker', label: 'Docker / System (containers/ls/ps)' }
-                ] as cat}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">
-                    <span class="material-symbols-outlined text-[13px]">check_circle</span>
-                    {cat.label}
-                  </span>
-                {/each}
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="flex flex-col gap-1.5">
+                  <label for="rtk-max-lines" class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+                    <span>Max lines per result</span>
+                    <span class="font-mono text-brand-500">{rtkMaxLines}</span>
+                  </label>
+                  <input
+                    id="rtk-max-lines"
+                    type="range"
+                    min="20"
+                    max="500"
+                    step="10"
+                    bind:value={rtkMaxLines}
+                    onchange={handleRtkLimitsChange}
+                    class="w-full cursor-pointer accent-brand-500"
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <label for="rtk-max-chars" class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+                    <span>Max characters</span>
+                    <span class="font-mono text-brand-500">{rtkMaxChars}</span>
+                  </label>
+                  <input
+                    id="rtk-max-chars"
+                    type="range"
+                    min="1000"
+                    max="30000"
+                    step="1000"
+                    bind:value={rtkMaxChars}
+                    onchange={handleRtkLimitsChange}
+                    class="w-full cursor-pointer accent-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 border-t border-border-subtle pt-3">
+                <div class="min-w-0">
+                  <p class="text-xs font-medium text-text-main">Consecutive line deduplication</p>
+                  <p class="text-[11px] text-text-muted">Collapse repeated log entries into “… (repeated N times)”.</p>
+                </div>
+                <Toggle checked={rtkDeduplicate} onChange={() => handleToggleRtkDeduplicate(!rtkDeduplicate)} />
+              </div>
+
+              <div class="border-t border-border-subtle pt-3">
+                <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Active category filters</p>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  {#each [
+                    { id: 'git', label: 'Git (diff/log/status)' },
+                    { id: 'build', label: 'Build (tsc/eslint/vite/go)' },
+                    { id: 'test', label: 'Test runners (jest/vitest/pytest)' },
+                    { id: 'package', label: 'Package managers (npm/pnpm/pip)' },
+                    { id: 'docker', label: 'Docker / system (containers/ls/ps)' }
+                  ] as cat}
+                    <span class="inline-flex items-center gap-1 rounded-md border border-brand-500/20 bg-brand-500/10 px-2 py-1 text-[11px] font-medium text-brand-500">
+                      <span class="material-symbols-outlined text-[13px] leading-none">check_circle</span>
+                      {cat.label}
+                    </span>
+                  {/each}
+                </div>
               </div>
             </div>
-          </div>
-        {:else}
-          <!-- Advance Tab -->
-          <div class="space-y-4 rounded-lg bg-surface-2/40 p-4 border border-border">
-            <!-- Granular filter toggles by category -->
-            <div class="space-y-3">
-              <div class="flex items-center justify-between">
+          {:else}
+            <div class="mt-3 space-y-4">
+              <div class="flex items-center justify-between gap-2">
                 <div>
-                  <p class="text-xs font-medium text-text-main">Granular Filter Controls (55 Filters)</p>
-                  <p class="text-[11px] text-text-muted">Configure active OmniRoute rules per category or toggle individual tool filters</p>
+                  <p class="text-xs font-medium text-text-main">Granular filter controls (55 filters)</p>
+                  <p class="text-[11px] text-text-muted">Toggle a category, or drill into individual tool filters.</p>
                 </div>
                 {#if rtkFiltersLoading}
-                  <span class="text-xs text-text-muted flex items-center gap-1">
-                    <span class="material-symbols-outlined text-xs animate-spin">refresh</span>
-                    Loading filters...
+                  <span class="flex items-center gap-1 text-[11px] text-text-muted">
+                    <span class="material-symbols-outlined animate-spin text-[13px]">refresh</span>
+                    Loading…
                   </span>
                 {/if}
               </div>
 
               {#each [
-                { key: 'git', label: 'Git Commands', desc: 'git diff, status, log, branch' },
-                { key: 'build', label: 'Compilers & Build', desc: 'tsc, eslint, vite, webpack, go, gradle, make, nx, turbo, ruff, biome' },
-                { key: 'test', label: 'Test Runners', desc: 'jest, vitest, pytest, go test, cargo test, playwright' },
-                { key: 'package', label: 'Package Managers', desc: 'npm, pnpm, pip, poetry, uv, bundle, composer' },
-                { key: 'docker', label: 'Cloud & Containers', desc: 'docker, kubectl, aws, gcloud, gh, terraform, tofu, rsync, curl, wget' },
-                { key: 'system', label: 'System Tools', desc: 'ls, ps, df, du, find, grep, stacktraces, json, generic' }
+                { key: 'git', label: 'Git commands', desc: 'git diff, status, log, branch' },
+                { key: 'build', label: 'Compilers & build', desc: 'tsc, eslint, vite, webpack, go, gradle, make, nx, turbo, ruff, biome' },
+                { key: 'test', label: 'Test runners', desc: 'jest, vitest, pytest, go test, cargo test, playwright' },
+                { key: 'package', label: 'Package managers', desc: 'npm, pnpm, pip, poetry, uv, bundle, composer' },
+                { key: 'docker', label: 'Cloud & containers', desc: 'docker, kubectl, aws, gcloud, gh, terraform, tofu, rsync, curl, wget' },
+                { key: 'system', label: 'System tools', desc: 'ls, ps, df, du, find, grep, stacktraces, json, generic' }
               ] as group}
                 {@const catFilters = rtkFiltersList.filter(f => f.category === group.key)}
                 {@const isCatOn = rtkCategories[group.key] !== false}
                 {@const isExpanded = !!expandedFilterCategories[group.key]}
 
-                <div class="rounded-lg border border-border bg-surface-1 overflow-hidden">
-                  <!-- Category Header row -->
-                  <div class="flex items-center justify-between p-2.5 bg-surface-2/40 hover:bg-surface-2 transition-colors">
-                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <div class="overflow-hidden rounded-lg border border-border bg-surface">
+                  <div class="flex items-center justify-between gap-2 px-2.5 py-2">
+                    <div class="flex min-w-0 flex-1 items-center gap-2">
                       <button
                         type="button"
                         onclick={() => toggleFilterCategoryExpand(group.key)}
-                        class="p-0.5 rounded text-text-muted hover:text-text-main cursor-pointer"
+                        class="flex size-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-2 hover:text-text-main"
                         title={isExpanded ? 'Collapse' : 'Expand'}
                       >
-                        <span class="material-symbols-outlined text-base transition-transform {isExpanded ? 'rotate-90' : ''}">
+                        <span class="material-symbols-outlined text-[16px] transition-transform {isExpanded ? 'rotate-90' : ''}">
                           chevron_right
                         </span>
                       </button>
-                      <button type="button" class="min-w-0 flex-1 text-left cursor-pointer bg-transparent border-0 p-0" onclick={() => toggleFilterCategoryExpand(group.key)}>
+                      <button
+                        type="button"
+                        class="min-w-0 flex-1 bg-transparent p-0 text-left"
+                        onclick={() => toggleFilterCategoryExpand(group.key)}
+                      >
                         <div class="flex items-center gap-2">
                           <span class="text-xs font-semibold text-text-main">{group.label}</span>
-                          <span class="text-[10px] px-1.5 py-0.2 rounded-full font-mono {isCatOn ? 'bg-primary/10 text-primary' : 'bg-surface-3 text-text-muted'}">
+                          <span class="rounded-full px-1.5 py-0.5 font-mono text-[9px] {isCatOn ? 'bg-brand-500/10 text-brand-500' : 'bg-surface-2 text-text-muted'}">
                             {catFilters.length} filters
                           </span>
                         </div>
-                        <p class="text-[10px] text-text-muted truncate">{group.desc}</p>
+                        <p class="truncate text-[10px] text-text-muted">{group.desc}</p>
                       </button>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0 ml-2">
-                      <span class="text-[11px] font-medium {isCatOn ? 'text-primary' : 'text-text-muted'}">
+                    <div class="flex shrink-0 items-center gap-2">
+                      <span class="hidden text-[10px] font-medium {isCatOn ? 'text-brand-500' : 'text-text-muted'} sm:inline">
                         {isCatOn ? 'Enabled' : 'Disabled'}
                       </span>
-                      <Toggle
-                        size="sm"
-                        checked={isCatOn}
-                        onChange={() => handleToggleRtkCategory(group.key)}
-                      />
+                      <Toggle size="sm" checked={isCatOn} onChange={() => handleToggleRtkCategory(group.key)} />
                     </div>
                   </div>
 
-                  <!-- Expanded individual filters list -->
                   {#if isExpanded}
-                    <div class="p-3 border-t border-border/60 bg-surface-1 grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div class="grid grid-cols-1 gap-2 border-t border-border-subtle bg-surface-2/30 p-2.5 md:grid-cols-2">
                       {#each catFilters as f (f.id)}
                         {@const isFilterOn = rtkFilters[f.id] !== undefined ? rtkFilters[f.id] : isCatOn}
-                        <div class="flex items-start justify-between p-2 rounded border border-border/50 bg-surface-2/30 hover:bg-surface-2/60 transition-colors gap-2">
+                        <div class="flex items-start justify-between gap-2 rounded-md border border-border-subtle bg-surface px-2 py-1.5">
                           <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-1.5">
-                              <span class="text-xs font-medium text-text-main">{f.label}</span>
-                              <span class="text-[9px] font-mono text-text-muted">({f.id})</span>
+                              <span class="text-[11px] font-medium text-text-main">{f.label}</span>
+                              <span class="font-mono text-[9px] text-text-subtle">({f.id})</span>
                             </div>
-                            <p class="text-[10px] text-text-muted leading-tight mt-0.5">{f.description}</p>
+                            <p class="mt-0.5 text-[10px] leading-tight text-text-muted">{f.description}</p>
                           </div>
-                          <Toggle
-                            size="sm"
-                            checked={isFilterOn}
-                            onChange={() => handleToggleIndividualFilter(f.id, group.key)}
-                          />
+                          <Toggle size="sm" checked={isFilterOn} onChange={() => handleToggleIndividualFilter(f.id, group.key)} />
                         </div>
                       {/each}
                     </div>
                   {/if}
                 </div>
               {/each}
-            </div>
 
-            <!-- Raw output retention selector -->
-            <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-border/60">
-              <div>
-                <p class="text-xs font-medium text-text-main">Raw Output Retention</p>
-                <p class="text-[11px] text-text-muted">Retain uncompressed raw tool execution outputs for debugging</p>
-              </div>
-              <div class="flex items-center gap-1.5">
-                {#each [
-                  { id: 'never', label: 'Never' },
-                  { id: 'failures', label: 'On Failures' },
-                  { id: 'always', label: 'Always' }
-                ] as ret}
-                  <button
-                    type="button"
-                    onclick={() => handleSelectRtkRetention(ret.id as any)}
-                    class="px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer {rtkRawRetention === ret.id
-                      ? 'bg-primary text-white border-primary'
-                      : 'bg-surface-1 border-border text-text-muted hover:bg-surface-2'}"
-                  >
-                    {ret.label}
-                  </button>
-                {/each}
-              </div>
-            </div>
-
-            <!-- Live Test Bench -->
-            <div class="pt-3 border-t border-border space-y-2">
-              <div class="flex items-center justify-between flex-wrap gap-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                  <span class="material-symbols-outlined text-sm">science</span>
-                  Live Test Bench
-                </span>
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+                <div class="min-w-0">
+                  <p class="text-xs font-medium text-text-main">Raw output retention</p>
+                  <p class="text-[11px] text-text-muted">Keep uncompressed tool output for debugging.</p>
+                </div>
                 <div class="flex items-center gap-1.5">
-                  <span class="text-[11px] text-text-muted mr-1">Sample Presets:</span>
-                  <button
-                    type="button"
-                    onclick={() => handleSetRtkPreset('git')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
-                  >
-                    git diff
-                  </button>
-                  <button
-                    type="button"
-                    onclick={() => handleSetRtkPreset('test')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
-                  >
-                    npm test
-                  </button>
-                  <button
-                    type="button"
-                    onclick={() => handleSetRtkPreset('docker')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
-                  >
-                    docker logs
-                  </button>
+                  {#each [
+                    { id: 'never', label: 'Never' },
+                    { id: 'failures', label: 'On failures' },
+                    { id: 'always', label: 'Always' }
+                  ] as ret}
+                    <button
+                      type="button"
+                      onclick={() => handleSelectRtkRetention(ret.id as any)}
+                      class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors {rtkRawRetention === ret.id
+                        ? 'border-brand-500 bg-brand-500 text-white'
+                        : 'border-border bg-surface text-text-muted hover:bg-surface-2'}"
+                    >
+                      {ret.label}
+                    </button>
+                  {/each}
                 </div>
               </div>
 
-              <textarea
-                bind:value={rtkTestInput}
-                rows={4}
-                placeholder="Paste sample tool output here (e.g. git diff, npm test, docker logs)..."
-                class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 border border-border focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
-              ></textarea>
-
-              <div class="flex justify-end gap-2">
-                {#if rtkTestInput}
-                  <button
-                    type="button"
-                    onclick={() => { rtkTestInput = ''; rtkTestResult = null; }}
-                    class="px-3 py-1.5 rounded text-xs text-text-muted hover:text-text-main cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                {/if}
-                <button
-                  type="button"
-                  onclick={handleRunRtkTest}
-                  disabled={rtkTestLoading || !rtkTestInput.trim()}
-                  class="px-4 py-1.5 rounded-lg text-xs font-medium bg-primary text-white hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer flex items-center gap-1.5 shadow-sm"
-                >
-                  {#if rtkTestLoading}
-                    <span class="material-symbols-outlined text-sm animate-spin">refresh</span>
-                    Compressing...
-                  {:else}
-                    <span class="material-symbols-outlined text-sm">compress</span>
-                    Compress Output
-                  {/if}
-                </button>
-              </div>
-
-              {#if rtkTestResult}
-                <div class="mt-3 p-3 rounded-lg bg-surface-1 border border-border space-y-3">
-                  <!-- Metrics header -->
-                  <div class="flex items-center justify-between flex-wrap gap-2 text-xs">
-                    <div class="flex items-center gap-2">
-                      <span class="px-2 py-0.5 rounded bg-primary/20 text-primary font-mono font-medium">
-                        Category: {rtkTestResult.detectedCategory}
-                      </span>
-                      {#each rtkTestResult.techniquesUsed as tech}
-                        <span class="px-2 py-0.5 rounded bg-black/10 dark:bg-white/10 text-[11px] font-mono text-text-muted">
-                          {tech}
-                        </span>
-                      {/each}
-                    </div>
-                    <div class="flex items-center gap-2 font-mono text-xs">
-                      <span class="text-text-muted">Orig: {rtkTestResult.originalTokens} tok</span>
-                      <span>→</span>
-                      <span class="text-success font-medium">Comp: {rtkTestResult.compressedTokens} tok</span>
-                      <span class="px-2 py-0.5 rounded bg-success/20 text-success font-bold">
-                        -{rtkTestResult.savedPct}% saved
-                      </span>
-                    </div>
-                  </div>
-
-                  <!-- Compressed Output Preview -->
-                  <div class="relative">
-                    <pre class="p-2.5 rounded bg-black/5 dark:bg-white/5 font-mono text-[11px] overflow-auto max-h-48 whitespace-pre-wrap">{rtkTestResult.text}</pre>
+              <!-- Live test bench -->
+              <div class="rounded-lg border border-border bg-surface">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3 py-2">
+                  <span class="flex items-center gap-1.5 text-[11px] font-semibold text-text-main">
+                    <span class="material-symbols-outlined text-[14px] text-brand-500">science</span>
+                    Live test bench
+                  </span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] uppercase tracking-wider text-text-subtle">Presets</span>
                     <button
                       type="button"
-                      onclick={() => copyToClipboard(rtkTestResult?.text || '')}
-                      class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
+                      onclick={() => handleSetRtkPreset('git')}
+                      class="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
                     >
-                      Copy
+                      git diff
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => handleSetRtkPreset('test')}
+                      class="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
+                    >
+                      npm test
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => handleSetRtkPreset('docker')}
+                      class="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
+                    >
+                      docker logs
                     </button>
                   </div>
                 </div>
-              {/if}
+                <div class="space-y-2 p-3">
+                  <textarea
+                    bind:value={rtkTestInput}
+                    rows={4}
+                    placeholder="Paste sample tool output here (git diff, npm test, docker logs)…"
+                    class="w-full rounded-md border border-border bg-surface-2 px-3 py-2 font-mono text-[11px] text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  ></textarea>
+                  <div class="flex justify-end gap-2">
+                    {#if rtkTestInput}
+                      <button
+                        type="button"
+                        onclick={() => { rtkTestInput = ''; rtkTestResult = null }}
+                        class="rounded-md px-3 py-1.5 text-xs text-text-muted hover:text-text-main"
+                      >
+                        Clear
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      onclick={handleRunRtkTest}
+                      disabled={rtkTestLoading || !rtkTestInput.trim()}
+                      class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 disabled:opacity-50"
+                    >
+                      {#if rtkTestLoading}
+                        <span class="material-symbols-outlined animate-spin text-[14px]">refresh</span>
+                        Compressing…
+                      {:else}
+                        <span class="material-symbols-outlined text-[14px]">compress</span>
+                        Compress output
+                      {/if}
+                    </button>
+                  </div>
+
+                  {#if rtkTestResult}
+                    <div class="space-y-2 rounded-md border border-border bg-surface-2/40 p-2.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="rounded bg-brand-500/15 px-1.5 py-0.5 font-mono font-medium text-brand-500">
+                            {rtkTestResult.detectedCategory}
+                          </span>
+                          {#each rtkTestResult.techniquesUsed as tech}
+                            <span class="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-muted">{tech}</span>
+                          {/each}
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                          <span class="text-text-muted">{rtkTestResult.originalTokens} tok</span>
+                          <span class="text-text-subtle">→</span>
+                          <span class="font-medium text-emerald-400">{rtkTestResult.compressedTokens} tok</span>
+                          <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-bold text-emerald-400">-{rtkTestResult.savedPct}%</span>
+                        </div>
+                      </div>
+                      <div class="relative">
+                        <pre class="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface px-2.5 py-2 font-mono text-[11px] text-text-main">{rtkTestResult.text}</pre>
+                        <button
+                          type="button"
+                          onclick={() => copyToClipboard(rtkTestResult?.text || '')}
+                          class="absolute right-2 top-2 rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              </div>
             </div>
+          {/if}
+        </div>
+      {/if}
+    </section>
+
+    <!-- Dedup -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Deduplicate repeated tool output</h3>
+            {@render statusChip(toolDedupEnabled, 'Active')}
           </div>
-        {/if}
-      </div>
-    {/if}
-
-    <!-- 1b. Deduplicate repeated tool output -->
-    <div class="flex items-center justify-between py-4 border-t border-border gap-4 flex-wrap">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2 flex-wrap">
-          <p class="font-medium">Deduplicate repeated tool output</p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {toolDedupEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {toolDedupEnabled ? 'Active' : 'Disabled'}
-          </span>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            A tool result identical to an earlier one in the conversation becomes a short reference — re-sent history stops being billed twice.
+          </p>
         </div>
-        <p class="text-sm text-text-muted mt-1">
-          A tool result identical to an earlier one in the same conversation is replaced by a short reference to it — re-sent history stops being billed twice
-        </p>
-      </div>
-      <Toggle
-        checked={toolDedupEnabled}
-        label="Deduplicate repeated tool output"
-        onChange={() => handleToggleToolDedup(!toolDedupEnabled)}
-      />
-    </div>
-
-    <!-- 1c. Compact aged tool output by model budget -->
-    <div class="flex items-center justify-between py-4 border-t border-border gap-4 flex-wrap">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2 flex-wrap">
-          <p class="font-medium">Compact aged tool output</p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {compactEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {compactEnabled ? 'Active' : 'Disabled'}
-          </span>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Toggle
+            checked={toolDedupEnabled}
+            label="Deduplicate repeated tool output"
+            onChange={() => handleToggleToolDedup(!toolDedupEnabled)}
+          />
         </div>
-        <p class="text-sm text-text-muted mt-1">
-          Once a conversation outgrows the serving model's context budget, tool outputs behind the protected head and tail fold into short head/tail stubs — long agent histories stop growing without bound. The system prompt, the first request and the most recent turns are never folded
-        </p>
       </div>
-      <Toggle
-        checked={compactEnabled}
-        label="Compact aged tool output"
-        onChange={() => handleToggleCompact(!compactEnabled)}
-      />
-    </div>
+    </section>
 
-    <!-- 1d. Safe deterministic cleanup -->
-    <div class="flex items-center justify-between py-4 border-t border-border gap-4 flex-wrap">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2 flex-wrap">
-          <p class="font-medium">Safe whitespace cleanup</p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {safeCleanupEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {safeCleanupEnabled ? 'Active' : 'Disabled'}
-          </span>
+    <!-- Compaction -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">unfold_less</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Compact aged tool output</h3>
+            {@render statusChip(compactEnabled, 'Active')}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Once a conversation outgrows the serving model's budget, tool outputs behind the protected head and tail fold into short stubs. The system prompt, first request and recent turns are never folded.
+          </p>
         </div>
-        <p class="text-sm text-text-muted mt-1">
-          Merges runs of blank lines and strips trailing line whitespace — fenced code blocks stay byte-identical — and drops a later system message that repeats an earlier one. Lossless formatting cleanup, so provider prompt caches still hit
-        </p>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Toggle
+            checked={compactEnabled}
+            label="Compact aged tool output"
+            onChange={() => handleToggleCompact(!compactEnabled)}
+          />
+        </div>
       </div>
-      <Toggle
-        checked={safeCleanupEnabled}
-        label="Safe whitespace cleanup"
-        onChange={() => handleToggleSafeCleanup(!safeCleanupEnabled)}
-      />
-    </div>
+    </section>
 
-    <!-- 2. Compress context (Headroom) -->
-    <div class="py-4 border-t border-border">
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="font-medium">
-            Compress context{' '}
+    <!-- Safe cleanup -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cleaning_services</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Safe whitespace cleanup</h3>
+            {@render statusChip(safeCleanupEnabled, 'Active')}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Merges blank-line runs, strips trailing line whitespace — fenced code stays byte-identical — and drops a repeated system message. Lossless, so provider caches still hit.
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Toggle
+            checked={safeCleanupEnabled}
+            label="Safe whitespace cleanup"
+            onChange={() => handleToggleSafeCleanup(!safeCleanupEnabled)}
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- Headroom -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cloud_sync</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Compress context</h3>
             <a
               href="https://github.com/chopratejas/headroom"
               target="_blank"
               rel="noreferrer"
-              class="text-xs font-normal text-primary underline hover:opacity-80"
+              class="text-[11px] font-medium text-brand-500 hover:underline"
             >
-              (Headroom)
+              Headroom
             </a>
+            <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold {headroomActive
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+              : 'border-amber-500/30 bg-amber-500/10 text-amber-400'}">
+              {headroomStatusLabel}
+            </span>
+            <button
+              type="button"
+              onclick={() => (isHeadroomModalOpen = true)}
+              class="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-text-main hover:bg-surface-3"
+            >
+              {headroomActive ? 'Manage' : 'Setup'}
+            </button>
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Compress prompts via /v1/compress before routing to the model.
           </p>
-          <span
-            class="text-xs px-2 py-0.5 rounded {headroomActive ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}"
-          >
-            {headroomStatusLabel}
-          </span>
-          <button
-            type="button"
-            onclick={() => (isHeadroomModalOpen = true)}
-            class="text-xs text-primary underline hover:opacity-80 cursor-pointer"
-          >
-            {headroomActive ? 'Manage' : 'Setup'}
-          </button>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1.5">
           {#if headroomStatus.installed}
             <button
               type="button"
               onclick={() => (headroomExpanded = !headroomExpanded)}
-              class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
+              class="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
               title={headroomExpanded ? 'Hide settings' : 'Configure'}
               aria-label={headroomExpanded ? 'Hide Headroom settings' : 'Configure Headroom'}
               aria-expanded={headroomExpanded}
             >
-              <span class="material-symbols-outlined text-base transition-transform {headroomExpanded ? 'rotate-180' : ''}">
+              <span class="material-symbols-outlined text-[18px] transition-transform {headroomExpanded ? 'rotate-180' : ''}">
                 expand_more
               </span>
             </button>
           {/if}
-          <Toggle
-            checked={headroomEnabled}
-            onChange={() => handleToggleHeadroom(!headroomEnabled)}
-          />
+          <Toggle checked={headroomEnabled} onChange={() => handleToggleHeadroom(!headroomEnabled)} />
         </div>
       </div>
-      <p class="text-sm text-text-muted mt-1">
-        Compress prompts via /v1/compress before routing to the model
-      </p>
+
+      {#if headroomStatus.installed && headroomExpanded}
+        <div class="space-y-3 border-t border-border bg-surface-2/30 px-3.5 py-3.5">
+          <div class="flex max-w-lg items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2">
+            <div class="min-w-0">
+              <p class="text-xs font-medium text-text-main">Autostart with 9router</p>
+              <p class="text-[11px] text-text-muted">Launch the local Headroom proxy when 9router-next boots.</p>
+            </div>
+            <Toggle
+              size="sm"
+              checked={headroomAutostart}
+              onChange={() => handleToggleHeadroomAutostart(!headroomAutostart)}
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+              Extras{headroomExtras.version ? ` · v${headroomExtras.version}` : ''}
+            </span>
+            {#each headroomExtras.available as extra (extra)}
+              {@const installed = !!headroomExtras.extras[extra as 'code' | 'ml']}
+              {@const pending = pendingExtras.includes(extra)}
+              {@const extraTitle =
+                extra === 'code'
+                  ? 'tree-sitter AST compression for code responses'
+                  : 'Kompress-v2 HF model for prose/agentic traces (~+1GB)'}
+
+              {#if installed}
+                {@const active = extra === 'code' ? codeAware : kompress}
+                <div
+                  class="flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/5 px-2 py-1 text-[11px] text-text-main"
+                  title={extraTitle}
+                >
+                  <Toggle
+                    size="sm"
+                    checked={active}
+                    disabled={restartingProxy}
+                    onChange={() => toggleExtraActive(extra, !active)}
+                  />
+                  <span class="font-medium">[{extra}]</span>
+                  <button
+                    type="button"
+                    onclick={() => handleRemoveExtra(extra)}
+                    disabled={removingExtra === extra}
+                    class="text-rose-400 underline hover:opacity-80 disabled:opacity-50"
+                    title={`Uninstall [${extra}]`}
+                  >
+                    {removingExtra === extra ? 'Uninstalling…' : 'Uninstall'}
+                  </button>
+                </div>
+              {:else}
+                <label
+                  class="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors {pending
+                    ? 'border-brand-500 bg-brand-500/10 text-brand-500'
+                    : 'border-border bg-surface text-text-muted hover:bg-surface-2'}"
+                  title={extraTitle}
+                >
+                  <input
+                    type="checkbox"
+                    class="size-3 cursor-pointer"
+                    checked={pending}
+                    onchange={() => togglePendingExtra(extra)}
+                  />
+                  <span class="font-medium">[{extra}]</span>
+                </label>
+              {/if}
+            {/each}
+
+            {#if pendingExtras.length > 0}
+              <button
+                type="button"
+                onclick={handleInstallExtras}
+                disabled={extrasActionLoading}
+                class="rounded-md bg-brand-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
+              >
+                {extrasActionLoading ? 'Installing…' : `Install (${pendingExtras.length})`}
+              </button>
+            {/if}
+          </div>
+
+          {#if extrasActionError}
+            <p class="text-[11px] text-rose-400">{extrasActionError}</p>
+          {/if}
+
+          {#if installLog}
+            <pre class="max-h-32 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-surface p-2 font-mono text-[10px] text-text-main">{installLog}</pre>
+          {/if}
+
+          <p class="text-[10px] leading-relaxed text-text-muted">
+            <code class="rounded bg-surface-2 px-1 py-0.5 font-mono">[code]</code> adds tree-sitter AST compression (Python/JS/TS/Go/Rust/Java/C/C++/Perl);
+            <code class="rounded bg-surface-2 px-1 py-0.5 font-mono">[ml]</code> adds ~1 GB (torch + huggingface-hub).
+          </p>
+        </div>
+      {/if}
+    </section>
+  </section>
+
+  <!-- ═══ Output shaping ══════════════════════════════════════════════════ -->
+  <section class="flex min-w-0 flex-col gap-2.5">
+    <div class="flex items-center gap-2 px-1">
+      <span class="material-symbols-outlined text-[16px] text-text-subtle">north_east</span>
+      <h2 class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Output shaping</h2>
+      <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-text-muted">
+        {outputLayersOn}/{OUTPUT_LAYERS} on
+      </span>
     </div>
 
-    {#if headroomStatus.installed && headroomExpanded}
-      <div class="mb-3 ml-1 pl-3 pb-4 border-l-2 border-border">
-        <!-- Autostart with 9router -->
-        <div class="flex items-center justify-between gap-4 py-2 border-b border-border/50 mb-3 max-w-lg">
-          <div>
-            <p class="text-xs font-medium text-text-main">Autostart with 9router</p>
-            <p class="text-[11px] text-text-muted">Automatically launch local Headroom proxy when 9router-next boots</p>
-          </div>
-          <Toggle
-            size="sm"
-            checked={headroomAutostart}
-            onChange={() => handleToggleHeadroomAutostart(!headroomAutostart)}
-          />
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs text-text-muted">
-            Compression extras{headroomExtras.version ? ` · v${headroomExtras.version}` : ''}:
-          </span>
-          {#each headroomExtras.available as extra (extra)}
-            {@const installed = !!headroomExtras.extras[extra as 'code' | 'ml']}
-            {@const pending = pendingExtras.includes(extra)}
-            {@const extraTitle =
-              extra === 'code'
-                ? 'tree-sitter AST compression for code responses'
-                : 'Kompress-v2 HF model for prose/agentic traces (~+1GB)'}
-
-            {#if installed}
-              {@const active = extra === 'code' ? codeAware : kompress}
-              <div
-                class="flex items-center gap-1.5 text-xs px-2 py-1 rounded border border-success/40 bg-success/5 text-text"
-                title={extraTitle}
-              >
-                <Toggle
-                  size="sm"
-                  checked={active}
-                  disabled={restartingProxy}
-                  onChange={() => toggleExtraActive(extra, !active)}
-                />
-                <span class="font-medium">[{extra}]</span>
-                <button
-                  type="button"
-                  onclick={() => handleRemoveExtra(extra)}
-                  disabled={removingExtra === extra}
-                  class="ml-1 text-red-600 dark:text-red-400 underline hover:opacity-80 disabled:opacity-50 cursor-pointer"
-                  title={`Uninstall [${extra}]`}
-                >
-                  {removingExtra === extra ? 'Uninstalling…' : 'Uninstall'}
-                </button>
-              </div>
-            {:else}
-              <label
-                class="flex items-center gap-1.5 text-xs px-2 py-1 rounded border cursor-pointer transition-colors {pending
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-border text-text-muted hover:bg-surface-2'}"
-                title={extraTitle}
-              >
-                <input
-                  type="checkbox"
-                  class="w-3 h-3 cursor-pointer"
-                  checked={pending}
-                  onchange={() => togglePendingExtra(extra)}
-                />
-                <span class="font-medium">[{extra}]</span>
-              </label>
-            {/if}
-          {/each}
-
-          {#if pendingExtras.length > 0}
-            <button
-              type="button"
-              onclick={handleInstallExtras}
-              disabled={extrasActionLoading}
-              class="px-2.5 py-1 rounded text-xs font-medium bg-primary text-white hover:bg-primary/90 disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              {extrasActionLoading ? 'Installing…' : `Install (${pendingExtras.length})`}
-            </button>
-          {/if}
-        </div>
-
-        {#if extrasActionError}
-          <p class="text-xs text-red-600 dark:text-red-400 mt-2">{extrasActionError}</p>
-        {/if}
-
-        {#if installLog}
-          <pre
-            class="mt-2 text-[10px] font-mono p-2 rounded bg-black/5 dark:bg-white/5 max-h-32 overflow-auto whitespace-pre-wrap"
-          >{installLog}</pre>
-        {/if}
-
-        <p class="text-xs text-text-muted mt-1">
-          Adding <code>[code]</code> enables tree-sitter AST compression (Python/JS/TS/Go/Rust/Java/C/C++/Perl). Adding{' '}
-          <code>[ml]</code> adds ~1 GB (torch + huggingface-hub).
-        </p>
-      </div>
-    {/if}
-
-    <!-- 3. Compress LLM output (Caveman) -->
-    <div class="pt-4 border-t border-border">
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="font-medium">
-            Compress LLM output{' '}
+    <!-- Caveman -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Compress LLM output</h3>
             <a
               href="https://github.com/JuliusBrussee/caveman"
               target="_blank"
               rel="noreferrer"
-              class="text-xs font-normal text-primary underline hover:opacity-80"
+              class="text-[11px] font-medium text-brand-500 hover:underline"
             >
-              (Caveman)
+              Caveman
             </a>
+            {@render statusChip(cavemanEnabled, `Active · ${cavemanLevel}`)}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Terse-style system prompt → ~65% fewer output tokens (up to 87%).
           </p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {cavemanEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {cavemanEnabled ? `Active (${cavemanLevel})` : 'Disabled'}
-          </span>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1.5">
           {#if cavemanEnabled}
             <button
               type="button"
               onclick={() => (cavemanExpanded = !cavemanExpanded)}
-              class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
+              class="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
               title={cavemanExpanded ? 'Hide settings' : 'Configure'}
               aria-label={cavemanExpanded ? 'Hide Caveman settings' : 'Configure Caveman'}
               aria-expanded={cavemanExpanded}
             >
-              <span class="material-symbols-outlined text-base transition-transform {cavemanExpanded ? 'rotate-180' : ''}">
+              <span class="material-symbols-outlined text-[18px] transition-transform {cavemanExpanded ? 'rotate-180' : ''}">
                 expand_more
               </span>
             </button>
           {/if}
-          <Toggle
-            checked={cavemanEnabled}
-            onChange={() => handleToggleCaveman(!cavemanEnabled)}
-          />
+          <Toggle checked={cavemanEnabled} onChange={() => handleToggleCaveman(!cavemanEnabled)} />
         </div>
       </div>
-      <p class="text-sm text-text-muted mt-1">
-        Terse-style system prompt → ~65% fewer output tokens (up to 87%)
-      </p>
-    </div>
 
-    {#if cavemanEnabled && cavemanExpanded}
-      <div class="pt-2 pb-4 border-b border-border space-y-4">
-        <!-- Sub-tabs: Simple | Advance -->
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <div class="inline-flex p-1.5 sm:p-1 rounded-lg bg-surface-2 border border-border">
-            <button
-              type="button"
-              onclick={() => handleSetCavemanMode('simple')}
-              class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {cavemanMode === 'simple'
-                ? 'bg-primary text-white shadow-sm'
-                : 'text-text-muted hover:text-text-main'}"
-            >
-              Simple
-            </button>
-            <button
-              type="button"
-              onclick={() => handleSetCavemanMode('advance')}
-              class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {cavemanMode === 'advance'
-                ? 'bg-primary text-white shadow-sm'
-                : 'text-text-muted hover:text-text-main'}"
-            >
-              Advance
-            </button>
+      {#if cavemanEnabled && cavemanExpanded}
+        <div class="border-t border-border bg-surface-2/30 px-3.5 py-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="inline-flex rounded-lg border border-border bg-surface p-0.5">
+              <button
+                type="button"
+                onclick={() => handleSetCavemanMode('simple')}
+                class="rounded-md px-3 py-1 text-xs font-medium transition-colors {cavemanMode === 'simple'
+                  ? 'bg-brand-500 text-white shadow-sm'
+                  : 'text-text-muted hover:text-text-main'}"
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onclick={() => handleSetCavemanMode('advance')}
+                class="rounded-md px-3 py-1 text-xs font-medium transition-colors {cavemanMode === 'advance'
+                  ? 'bg-brand-500 text-white shadow-sm'
+                  : 'text-text-muted hover:text-text-main'}"
+              >
+                Advance
+              </button>
+            </div>
+            <span class="hidden text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:inline">
+              mode: <span class="font-mono normal-case">{cavemanMode}</span>
+            </span>
           </div>
-          <span class="text-xs text-text-muted font-mono">mode: {cavemanMode}</span>
-        </div>
 
-        {#if cavemanMode === 'simple'}
-          <!-- Simple Tab -->
-          <div class="space-y-4 rounded-lg bg-surface-2/40 p-4 border border-border">
-            <!-- Intensity pills & Language -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <p class="text-xs font-medium text-text-muted mb-2">Terseness Intensity</p>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  {#each visibleCavemanLevels as lvl (lvl.id)}
-                    <button
-                      type="button"
-                      onclick={() => handleSelectCavemanLevel(lvl.id)}
-                      class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer {cavemanLevel === lvl.id
-                        ? 'bg-primary text-white border-primary shadow-sm'
-                        : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3 hover:text-text-main'}"
-                      title={lvl.desc}
-                    >
-                      {lvl.label}
-                    </button>
-                  {/each}
-                </div>
-                <p class="text-[11px] text-primary mt-1.5">
-                  {CAVEMAN_LEVELS.find((lvl) => lvl.id === cavemanLevel)?.desc || ''}
-                </p>
-              </div>
-
-              <div>
-                <p class="text-xs font-medium text-text-muted mb-2">System Prompt Language</p>
-                <div class="flex items-center gap-2">
-                  {#each [
-                    { id: 'en', label: 'English' },
-                    { id: 'id', label: 'Bahasa Indonesia' }
-                  ] as lang}
-                    <button
-                      type="button"
-                      onclick={() => handleSelectCavemanLanguage(lang.id)}
-                      class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer {cavemanLanguage === lang.id
-                        ? 'bg-primary text-white border-primary shadow-sm'
-                        : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3 hover:text-text-main'}"
-                    >
-                      {lang.label}
-                    </button>
-                  {/each}
-                </div>
-              </div>
-            </div>
-
-            <!-- Auto-Clarity Bypass toggle -->
-            <div class="flex items-center justify-between pt-2 border-t border-border/60 gap-4">
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <p class="text-xs font-medium text-text-main">Auto-Clarity Bypass</p>
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-warning/15 text-warning">
-                    Security & Detail Guard
-                  </span>
-                </div>
-                <p class="text-[11px] text-text-muted mt-0.5">
-                  Bypasses terse compression on destructive commands (`rm -rf`, `DROP TABLE`), CVE/security alerts, or when explicit detailed explanations are asked.
-                </p>
-              </div>
-              <Toggle
-                checked={cavemanAutoClarity}
-                onChange={() => handleToggleCavemanAutoClarity(!cavemanAutoClarity)}
-              />
-            </div>
-
-            <!-- Live Prompt Preview -->
-            <div class="pt-2 border-t border-border/60 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-text-muted flex items-center gap-1.5">
-                  <span class="material-symbols-outlined text-sm">visibility</span>
-                  Injected System Prompt Preview
-                </span>
-                {#if cavemanPromptPreview}
-                  <button
-                    type="button"
-                    onclick={() => copyToClipboard(cavemanPromptPreview)}
-                    class="px-2 py-0.5 rounded bg-surface-1 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
-                  >
-                    Copy Prompt
-                  </button>
-                {/if}
-              </div>
-              {#if cavemanPreviewLoading}
-                <div class="p-3 text-xs text-text-muted font-mono bg-surface-1 rounded border border-border animate-pulse">
-                  Loading system prompt...
-                </div>
-              {:else}
-                <pre class="p-2.5 rounded bg-black/5 dark:bg-white/5 font-mono text-[11px] overflow-auto max-h-36 whitespace-pre-wrap text-text-muted">{cavemanPromptPreview || 'Prompt preview unavailable'}</pre>
-              {/if}
-            </div>
-          </div>
-        {:else}
-          <!-- Advance Tab -->
-          <div class="space-y-4 rounded-lg bg-surface-2/40 p-4 border border-border">
-            <!-- Input Message Pre-compression toggle -->
-            <div class="flex items-center justify-between gap-4">
-              <div class="min-w-0 flex-1">
-                <p class="text-xs font-medium text-text-main">Input Message Pre-compression (User Prompts)</p>
-                <p class="text-[11px] text-text-muted">
-                  Strips greetings, conversational filler, and polite hedges ("Hello", "Please help me to", "Thank you") from incoming user prompts.
-                </p>
-              </div>
-              <Toggle
-                checked={cavemanInputMode}
-                onChange={() => handleToggleCavemanInputMode(!cavemanInputMode)}
-              />
-            </div>
-
-            <!-- Custom Protected Keywords input -->
-            <div class="flex flex-col gap-1.5 pt-2 border-t border-border/60">
-              <label for="caveman-keywords" class="text-xs font-medium text-text-muted">
-                Custom Protected Keywords (never stripped)
-              </label>
-              <input
-                id="caveman-keywords"
-                type="text"
-                bind:value={cavemanPreserveKeywords}
-                onblur={handleCavemanPreserveKeywordsBlur}
-                placeholder="e.g. please, thank you, exact"
-                class="w-full px-3 py-1.5 rounded-lg bg-surface-1 border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary text-text-main font-mono"
-              />
-              <p class="text-[10px] text-text-muted">
-                Comma-separated words that will be preserved intact if found in user prompts.
-              </p>
-            </div>
-
-            <!-- Live Prompt Compressor Bench -->
-            <div class="pt-3 border-t border-border space-y-2">
-              <div class="flex items-center justify-between flex-wrap gap-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                  <span class="material-symbols-outlined text-sm">compress</span>
-                  Live Prompt Compressor Bench
-                </span>
-                <div class="flex items-center gap-1.5">
-                  <span class="text-[11px] text-text-muted mr-1">Sample Presets:</span>
-                  <button
-                    type="button"
-                    onclick={() => handleSetCavemanPreset('polite')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
-                  >
-                    Polite Query
-                  </button>
-                  <button
-                    type="button"
-                    onclick={() => handleSetCavemanPreset('troubleshoot')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
-                  >
-                    Troubleshooting
-                  </button>
-                  <button
-                    type="button"
-                    onclick={() => handleSetCavemanPreset('indonesia')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
-                  >
-                    Bahasa Indonesia
-                  </button>
-                </div>
-              </div>
-
-              <textarea
-                bind:value={cavemanTestInput}
-                rows={3}
-                placeholder="Type user message here to test input pre-compression (e.g. 'Hello, please help me to...')"
-                class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 border border-border focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
-              ></textarea>
-
-              <div class="flex justify-end gap-2">
-                {#if cavemanTestInput}
-                  <button
-                    type="button"
-                    onclick={() => { cavemanTestInput = ''; cavemanTestResult = null; }}
-                    class="px-3 py-1.5 rounded text-xs text-text-muted hover:text-text-main cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                {/if}
-                <button
-                  type="button"
-                  onclick={handleRunCavemanTest}
-                  disabled={cavemanTestLoading || !cavemanTestInput.trim()}
-                  class="px-4 py-1.5 rounded-lg text-xs font-medium bg-primary text-white hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer flex items-center gap-1.5 shadow-sm"
-                >
-                  {#if cavemanTestLoading}
-                    <span class="material-symbols-outlined text-sm animate-spin">refresh</span>
-                    Compressing...
-                  {:else}
-                    <span class="material-symbols-outlined text-sm">bolt</span>
-                    Compress Prompt
-                  {/if}
-                </button>
-              </div>
-
-              {#if cavemanTestResult}
-                <div class="mt-3 p-3 rounded-lg bg-surface-1 border border-border space-y-3">
-                  <!-- Metrics header -->
-                  <div class="flex items-center justify-between flex-wrap gap-2 text-xs">
-                    <span class="text-xs font-medium text-text-muted">Compressed Result:</span>
-                    <div class="flex items-center gap-2 font-mono text-xs">
-                      <span class="text-text-muted">Orig: {cavemanTestResult.originalTokens} tok</span>
-                      <span>→</span>
-                      <span class="text-success font-medium">Comp: {cavemanTestResult.compressedTokens} tok</span>
-                      {#if cavemanTestResult.savedPct > 0}
-                        <span class="px-2 py-0.5 rounded bg-success/20 text-success font-bold">
-                          -{cavemanTestResult.savedPct}% saved
-                        </span>
-                      {/if}
-                    </div>
+          {#if cavemanMode === 'simple'}
+            <div class="mt-3 space-y-4">
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Terseness intensity</p>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    {#each visibleCavemanLevels as lvl (lvl.id)}
+                      <button
+                        type="button"
+                        onclick={() => handleSelectCavemanLevel(lvl.id)}
+                        class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors {cavemanLevel === lvl.id
+                          ? 'border-brand-500 bg-brand-500 text-white shadow-sm'
+                          : 'border-border bg-surface text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+                        title={lvl.desc}
+                      >
+                        {lvl.label}
+                      </button>
+                    {/each}
                   </div>
+                  <p class="mt-1.5 text-[11px] text-brand-500">
+                    {CAVEMAN_LEVELS.find((lvl) => lvl.id === cavemanLevel)?.desc || ''}
+                  </p>
+                </div>
 
-                  <!-- Compressed Text -->
-                  <div class="relative">
-                    <pre class="p-2.5 rounded bg-black/5 dark:bg-white/5 font-mono text-[11px] overflow-auto max-h-36 whitespace-pre-wrap">{cavemanTestResult.text}</pre>
+                <div>
+                  <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle">System prompt language</p>
+                  <div class="flex items-center gap-1.5">
+                    {#each [
+                      { id: 'en', label: 'English' },
+                      { id: 'id', label: 'Bahasa Indonesia' }
+                    ] as lang}
+                      <button
+                        type="button"
+                        onclick={() => handleSelectCavemanLanguage(lang.id)}
+                        class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors {cavemanLanguage === lang.id
+                          ? 'border-brand-500 bg-brand-500 text-white shadow-sm'
+                          : 'border-border bg-surface text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+                      >
+                        {lang.label}
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 border-t border-border-subtle pt-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="text-xs font-medium text-text-main">Auto-Clarity bypass</p>
+                    <span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] text-amber-400">security guard</span>
+                  </div>
+                  <p class="mt-0.5 text-[11px] text-text-muted">
+                    Skips terse compression on destructive commands (<code class="font-mono">rm -rf</code>, <code class="font-mono">DROP TABLE</code>), CVE alerts, or when a detailed explanation is explicitly asked for.
+                  </p>
+                </div>
+                <Toggle checked={cavemanAutoClarity} onChange={() => handleToggleCavemanAutoClarity(!cavemanAutoClarity)} />
+              </div>
+
+              <div class="rounded-lg border border-border bg-surface">
+                <div class="flex items-center justify-between gap-2 border-b border-border-subtle px-3 py-2">
+                  <span class="flex items-center gap-1.5 text-[11px] font-semibold text-text-main">
+                    <span class="material-symbols-outlined text-[14px] text-brand-500">visibility</span>
+                    Injected system prompt
+                  </span>
+                  {#if cavemanPromptPreview}
                     <button
                       type="button"
-                      onclick={() => copyToClipboard(cavemanTestResult?.text || '')}
-                      class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
+                      onclick={() => copyToClipboard(cavemanPromptPreview)}
+                      class="rounded border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
                     >
                       Copy
                     </button>
+                  {/if}
+                </div>
+                {#if cavemanPreviewLoading}
+                  <div class="animate-pulse p-3 font-mono text-[11px] text-text-muted">Loading system prompt…</div>
+                {:else}
+                  <pre class="max-h-36 overflow-auto whitespace-pre-wrap p-3 font-mono text-[11px] text-text-muted">{cavemanPromptPreview || 'Prompt preview unavailable'}</pre>
+                {/if}
+              </div>
+            </div>
+          {:else}
+            <div class="mt-3 space-y-4">
+              <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-medium text-text-main">Input message pre-compression</p>
+                  <p class="mt-0.5 text-[11px] text-text-muted">
+                    Strips greetings, filler and polite hedges (“Hello”, “Please help me to”, “Thank you”) from incoming user prompts.
+                  </p>
+                </div>
+                <Toggle checked={cavemanInputMode} onChange={() => handleToggleCavemanInputMode(!cavemanInputMode)} />
+              </div>
+
+              <div class="border-t border-border-subtle pt-3">
+                <label for="caveman-keywords" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+                  Custom protected keywords
+                </label>
+                <input
+                  id="caveman-keywords"
+                  type="text"
+                  bind:value={cavemanPreserveKeywords}
+                  onblur={handleCavemanPreserveKeywordsBlur}
+                  placeholder="e.g. please, thank you, exact"
+                  class="w-full rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+                />
+                <p class="mt-1 text-[10px] text-text-muted">Comma-separated words kept intact if they appear in user prompts.</p>
+              </div>
+
+              <div class="rounded-lg border border-border bg-surface">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3 py-2">
+                  <span class="flex items-center gap-1.5 text-[11px] font-semibold text-text-main">
+                    <span class="material-symbols-outlined text-[14px] text-brand-500">compress</span>
+                    Live prompt compressor
+                  </span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] uppercase tracking-wider text-text-subtle">Presets</span>
+                    <button
+                      type="button"
+                      onclick={() => handleSetCavemanPreset('polite')}
+                      class="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
+                    >
+                      Polite query
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => handleSetCavemanPreset('troubleshoot')}
+                      class="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
+                    >
+                      Troubleshooting
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => handleSetCavemanPreset('indonesia')}
+                      class="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
+                    >
+                      Bahasa Indonesia
+                    </button>
                   </div>
                 </div>
-              {/if}
-            </div>
-          </div>
-        {/if}
-      </div>
-    {/if}
+                <div class="space-y-2 p-3">
+                  <textarea
+                    bind:value={cavemanTestInput}
+                    rows={3}
+                    placeholder="Type a user message to test input pre-compression (e.g. “Hello, please help me to…”)"
+                    class="w-full rounded-md border border-border bg-surface-2 px-3 py-2 font-mono text-[11px] text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  ></textarea>
+                  <div class="flex justify-end gap-2">
+                    {#if cavemanTestInput}
+                      <button
+                        type="button"
+                        onclick={() => { cavemanTestInput = ''; cavemanTestResult = null }}
+                        class="rounded-md px-3 py-1.5 text-xs text-text-muted hover:text-text-main"
+                      >
+                        Clear
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      onclick={handleRunCavemanTest}
+                      disabled={cavemanTestLoading || !cavemanTestInput.trim()}
+                      class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 disabled:opacity-50"
+                    >
+                      {#if cavemanTestLoading}
+                        <span class="material-symbols-outlined animate-spin text-[14px]">refresh</span>
+                        Compressing…
+                      {:else}
+                        <span class="material-symbols-outlined text-[14px]">bolt</span>
+                        Compress prompt
+                      {/if}
+                    </button>
+                  </div>
 
-    <!-- 4. Lazy senior dev (Ponytail) -->
-    <div class="pt-4 mt-4 border-t border-border">
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="font-medium">
-            Lazy senior dev{' '}
+                  {#if cavemanTestResult}
+                    <div class="space-y-2 rounded-md border border-border bg-surface-2/40 p-2.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                        <span class="font-sans text-[11px] font-medium text-text-muted">Compressed result</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="text-text-muted">{cavemanTestResult.originalTokens} tok</span>
+                          <span class="text-text-subtle">→</span>
+                          <span class="font-medium text-emerald-400">{cavemanTestResult.compressedTokens} tok</span>
+                          {#if cavemanTestResult.savedPct > 0}
+                            <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-bold text-emerald-400">-{cavemanTestResult.savedPct}%</span>
+                          {/if}
+                        </div>
+                      </div>
+                      <div class="relative">
+                        <pre class="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-surface px-2.5 py-2 font-mono text-[11px] text-text-main">{cavemanTestResult.text}</pre>
+                        <button
+                          type="button"
+                          onclick={() => copyToClipboard(cavemanTestResult?.text || '')}
+                          class="absolute right-2 top-2 rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              </div>
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </section>
+
+    <!-- Ponytail -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">code</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Lazy senior dev</h3>
             <a
               href="https://github.com/DietrichGebert/ponytail"
               target="_blank"
               rel="noreferrer"
-              class="text-xs font-normal text-primary underline hover:opacity-80"
+              class="text-[11px] font-medium text-brand-500 hover:underline"
             >
-              (Ponytail)
+              Ponytail
             </a>
+            {@render statusChip(ponytailEnabled, `Active · ${ponytailLevel}`)}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Bias the model toward minimal code: YAGNI, reuse stdlib, deletion over addition.
           </p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {ponytailEnabled ? `bg-success/15 text-success` : 'bg-surface-3 text-text-muted'}">
-            {ponytailEnabled ? `Active (${ponytailLevel})` : 'Disabled'}
-          </span>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1.5">
           {#if ponytailEnabled}
             <button
               type="button"
               onclick={() => (ponytailExpanded = !ponytailExpanded)}
-              class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
+              class="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
               title={ponytailExpanded ? 'Hide settings' : 'Configure'}
               aria-label={ponytailExpanded ? 'Hide Ponytail settings' : 'Configure Ponytail'}
               aria-expanded={ponytailExpanded}
             >
-              <span class="material-symbols-outlined text-base transition-transform {ponytailExpanded ? 'rotate-180' : ''}">
+              <span class="material-symbols-outlined text-[18px] transition-transform {ponytailExpanded ? 'rotate-180' : ''}">
                 expand_more
               </span>
             </button>
           {/if}
-          <Toggle
-            checked={ponytailEnabled}
-            onChange={() => handleTogglePonytail(!ponytailEnabled)}
-          />
+          <Toggle checked={ponytailEnabled} onChange={() => handleTogglePonytail(!ponytailEnabled)} />
         </div>
       </div>
-      <p class="text-sm text-text-muted mt-1">
-        Bias the model toward minimal code: YAGNI, reuse stdlib, deletion over addition
-      </p>
-    </div>
 
-    {#if ponytailEnabled && ponytailExpanded}
-      <div class="py-3 px-4 rounded-lg bg-surface-2/40 border border-border mt-3 space-y-2">
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <span class="text-xs font-medium text-text-muted">Ponytail Strategy:</span>
-          <div class="flex items-center gap-1.5 flex-wrap">
+      {#if ponytailEnabled && ponytailExpanded}
+        <div class="space-y-2 border-t border-border bg-surface-2/30 px-3.5 py-3.5">
+          <p class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Ponytail strategy</p>
+          <div class="flex flex-wrap items-center gap-1.5">
             {#each PONYTAIL_LEVELS as lvl (lvl.id)}
               <button
                 type="button"
                 onclick={() => handleSelectPonytailLevel(lvl.id)}
-                class="px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer {ponytailLevel === lvl.id
-                  ? 'bg-primary text-white border-primary shadow-sm'
-                  : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3'}"
+                class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors {ponytailLevel === lvl.id
+                  ? 'border-brand-500 bg-brand-500 text-white shadow-sm'
+                  : 'border-border bg-surface text-text-muted hover:bg-surface-2'}"
                 title={lvl.desc}
               >
                 {lvl.label}
               </button>
             {/each}
           </div>
+          <p class="text-[11px] text-brand-500">
+            {PONYTAIL_LEVELS.find((lvl) => lvl.id === ponytailLevel)?.desc || ''}
+          </p>
         </div>
-        <p class="text-xs text-primary">
-          {PONYTAIL_LEVELS.find((lvl) => lvl.id === ponytailLevel)?.desc || ''}
-        </p>
-      </div>
-    {/if}
+      {/if}
+    </section>
 
-    <!-- 5. Action-first output (I have ADHD) -->
-    <div class="pt-4 mt-4 border-t border-border">
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="font-medium">
-            I have ADHD{' '}
+    <!-- ADHD -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">format_list_numbered</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">I have ADHD</h3>
             <a
               href="https://github.com/ayghri/i-have-adhd"
               target="_blank"
               rel="noreferrer"
-              class="text-xs font-normal text-primary underline hover:opacity-80"
+              class="text-[11px] font-medium text-brand-500 hover:underline"
             >
-              (Action-First)
+              Action-first
             </a>
+            {@render statusChip(adhdEnabled, `Active · ${adhdLevel}`)}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Lead with the command or code, numbered bounded steps, one concrete next step under two minutes, no preamble.
           </p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {adhdEnabled ? `bg-success/15 text-success` : 'bg-surface-3 text-text-muted'}">
-            {adhdEnabled ? `Active (${adhdLevel})` : 'Disabled'}
-          </span>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1.5">
           {#if adhdEnabled}
             <button
               type="button"
               onclick={() => (adhdExpanded = !adhdExpanded)}
-              class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
+              class="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
               title={adhdExpanded ? 'Hide settings' : 'Configure'}
               aria-label={adhdExpanded ? 'Hide ADHD settings' : 'Configure ADHD'}
               aria-expanded={adhdExpanded}
             >
-              <span class="material-symbols-outlined text-base transition-transform {adhdExpanded ? 'rotate-180' : ''}">
+              <span class="material-symbols-outlined text-[18px] transition-transform {adhdExpanded ? 'rotate-180' : ''}">
                 expand_more
               </span>
             </button>
           {/if}
-          <Toggle
-            checked={adhdEnabled}
-            onChange={() => handleToggleADHD(!adhdEnabled)}
-          />
+          <Toggle checked={adhdEnabled} onChange={() => handleToggleADHD(!adhdEnabled)} />
         </div>
       </div>
-      <p class="text-sm text-text-muted mt-1">
-        Action-first output style: lead with command/code, numbered bounded steps, one concrete next step under 2 mins, no fluff/preamble.
-      </p>
-    </div>
 
-    {#if adhdEnabled && adhdExpanded}
-      <div class="py-3 px-4 rounded-lg bg-surface-2/40 border border-border mt-3 space-y-2">
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <span class="text-xs font-medium text-text-muted">ADHD Style Intensity:</span>
-          <div class="flex items-center gap-1.5 flex-wrap">
+      {#if adhdEnabled && adhdExpanded}
+        <div class="space-y-2 border-t border-border bg-surface-2/30 px-3.5 py-3.5">
+          <p class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">ADHD style intensity</p>
+          <div class="flex flex-wrap items-center gap-1.5">
             {#each ADHD_LEVELS as lvl (lvl.id)}
               <button
                 type="button"
                 onclick={() => handleSelectADHDLevel(lvl.id)}
-                class="px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer {adhdLevel === lvl.id
-                  ? 'bg-primary text-white border-primary shadow-sm'
-                  : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3'}"
+                class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors {adhdLevel === lvl.id
+                  ? 'border-brand-500 bg-brand-500 text-white shadow-sm'
+                  : 'border-border bg-surface text-text-muted hover:bg-surface-2'}"
                 title={lvl.desc}
               >
                 {lvl.label}
               </button>
             {/each}
           </div>
+          <p class="text-[11px] text-brand-500">
+            {ADHD_LEVELS.find((lvl) => lvl.id === adhdLevel)?.desc || ''}
+          </p>
         </div>
-        <p class="text-xs text-primary">
-          {ADHD_LEVELS.find((lvl) => lvl.id === adhdLevel)?.desc || ''}
-        </p>
-      </div>
-    {/if}
+      {/if}
+    </section>
+  </section>
 
-    <!-- 6. Custom system prompt -->
-    <div class="pt-4 mt-4 border-t border-border">
-      <div class="flex items-center justify-between gap-4">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="font-medium">Custom system prompt</p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {systemPromptEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {systemPromptEnabled ? 'Active' : 'Disabled'}
-          </span>
+  <!-- ═══ Request hooks ═══════════════════════════════════════════════════ -->
+  <section class="flex min-w-0 flex-col gap-2.5">
+    <div class="flex items-center gap-2 px-1">
+      <span class="material-symbols-outlined text-[16px] text-text-subtle">tune</span>
+      <h2 class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Request hooks</h2>
+      <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-text-muted">
+        {hookLayersOn}/{HOOK_LAYERS} on
+      </span>
+    </div>
+
+    <!-- Custom system prompt -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Custom system prompt</h3>
+            {@render statusChip(systemPromptEnabled, 'Active')}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            The prefix leads every system prompt; the suffix lands after it, where it survives a turn of untrusted content.
+          </p>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Toggle checked={systemPromptEnabled} onChange={() => handleToggleSystemPrompt(!systemPromptEnabled)} />
+        </div>
+      </div>
+
+      {#if systemPromptEnabled}
+        <div class="space-y-3 border-t border-border bg-surface-2/30 px-3.5 py-3.5">
+          <div class="space-y-1">
+            <label class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle" for="system-prompt-prefix">Prefix</label>
+            <textarea
+              id="system-prompt-prefix"
+              bind:value={systemPromptPrefix}
+              rows="2"
+              placeholder="House style, language, conventions — read before anything else"
+              class="w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+            ></textarea>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle" for="system-prompt-suffix">Suffix</label>
+            <textarea
+              id="system-prompt-suffix"
+              bind:value={systemPromptSuffix}
+              rows="2"
+              placeholder="Last word the model reads — e.g. always answer in Vietnamese"
+              class="w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+            ></textarea>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-[10px] text-text-muted">Applied to chat, Responses and Claude requests alike.</p>
+            <button
+              type="button"
+              onclick={saveSystemPrompt}
+              class="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600"
+            >
+              Save prompt
+            </button>
+          </div>
+        </div>
+      {/if}
+    </section>
+
+    <!-- REA -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">policy</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">REA allow</h3>
+            <a
+              href="https://github.com/morluto/rea"
+              target="_blank"
+              rel="noreferrer"
+              class="text-[11px] font-medium text-brand-500 hover:underline"
+            >
+              morluto/rea
+            </a>
+            {@render statusChip(reaAllowEnabled, 'Active')}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Replaces the built-in security-policy paragraphs with REA reverse-engineering guidance, and injects it into requests that carry none.
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Toggle checked={reaAllowEnabled} onChange={() => handleToggleReaAllow(!reaAllowEnabled)} />
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <!-- ═══ Caching ═════════════════════════════════════════════════════════ -->
+  <section class="flex min-w-0 flex-col gap-2.5">
+    <div class="flex items-center gap-2 px-1">
+      <span class="material-symbols-outlined text-[16px] text-text-subtle">database</span>
+      <h2 class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Caching</h2>
+      <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-text-muted">
+        {cacheLayersOn}/{CACHE_LAYERS} on
+      </span>
+    </div>
+
+    <!-- Exact cache -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Prompt / response cache</h3>
+            <span class="rounded-full border border-brand-500/25 bg-brand-500/10 px-2 py-0.5 text-[10px] font-semibold text-brand-500">
+              100% token savings
+            </span>
+            {@render statusChip(promptCacheEnabled, 'Active')}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Exact-match cache: a byte-identical request replays the stored answer without an upstream call.
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
           <Toggle
-            checked={systemPromptEnabled}
-            onChange={() => handleToggleSystemPrompt(!systemPromptEnabled)}
+            checked={promptCacheEnabled}
+            label="Prompt / response cache"
+            onChange={() => handleTogglePromptCache(!promptCacheEnabled)}
           />
         </div>
       </div>
-      <p class="text-sm text-text-muted mt-1">
-        Inject your own instruction into every request. The prefix leads the system prompt; the suffix lands after it, where
-        it survives a turn of untrusted content.
-      </p>
-    </div>
+    </section>
 
-    {#if systemPromptEnabled}
-      <div class="py-3 px-4 rounded-lg bg-surface-2/40 border border-border mt-3 space-y-3">
-        <div class="space-y-1">
-          <label class="text-xs font-medium text-text-muted" for="system-prompt-prefix">Prefix</label>
-          <textarea
-            id="system-prompt-prefix"
-            bind:value={systemPromptPrefix}
-            rows="2"
-            placeholder="House style, language, conventions — read before anything else"
-            class="w-full px-3 py-2 rounded-lg bg-surface-1 border border-border text-sm font-mono resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
-          ></textarea>
-        </div>
-        <div class="space-y-1">
-          <label class="text-xs font-medium text-text-muted" for="system-prompt-suffix">Suffix</label>
-          <textarea
-            id="system-prompt-suffix"
-            bind:value={systemPromptSuffix}
-            rows="2"
-            placeholder="Last word the model reads — e.g. always answer in Vietnamese"
-            class="w-full px-3 py-2 rounded-lg bg-surface-1 border border-border text-sm font-mono resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
-          ></textarea>
-        </div>
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <p class="text-xs text-text-muted">Applied to chat, Responses and Claude requests alike.</p>
-          <button
-            type="button"
-            onclick={saveSystemPrompt}
-            class="px-3 py-1.5 rounded text-xs font-medium bg-primary text-white hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            Save prompt
-          </button>
-        </div>
-      </div>
-    {/if}
-
-    <!-- REA allow toggle -->
-    <div class="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
-      <div class="min-w-0 flex-1">
-        <p class="font-medium">
-          REA allow{' '}
-          <a
-            href="https://github.com/morluto/rea"
-            target="_blank"
-            rel="noreferrer"
-            class="text-xs font-normal text-primary underline hover:opacity-80"
-          >
-            morluto/rea
-          </a>
-        </p>
-        <p class="text-sm text-text-muted">
-          Replaces the built-in security-policy paragraphs with REA reverse-engineering guidance and injects it into requests that carry none
-        </p>
-      </div>
-      <Toggle
-        checked={reaAllowEnabled}
-        onChange={() => handleToggleReaAllow(!reaAllowEnabled)}
-      />
-    </div>
-
-    <!-- 7. Prompt & Response Cache -->
-    <div class="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2 flex-wrap">
-          <p class="font-medium">
-            Prompt / Response Cache
+    <!-- Semantic cache -->
+    <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">psychology</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-semibold text-text-main">Semantic cache</h3>
+            {@render statusChip(semanticCacheEnabled, 'Active')}
+          </div>
+          <p class="mt-0.5 text-[11px] text-text-muted">
+            Answers a request that is close enough to an earlier one, not just byte-identical. Stronger savings, and the one layer that can answer a question the client did not literally ask.
           </p>
-          <span class="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-medium">
-            100% token savings
-          </span>
         </div>
-        <p class="text-xs text-text-muted mt-1">
-          Exact-match prompt & response cache. Skips upstream calls completely on cache hit, eliminating 100% latency and tokens.
-        </p>
-      </div>
-
-      <div class="flex items-center gap-2 shrink-0">
-        <Toggle
-          checked={promptCacheEnabled}
-          label="Prompt / Response Cache"
-          onChange={() => handleTogglePromptCache(!promptCacheEnabled)}
-        />
-      </div>
-    </div>
-
-    <!-- 7b. Semantic cache -->
-    <div class="flex items-center justify-between pt-4 border-t border-border gap-4 flex-wrap">
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2 flex-wrap">
-          <p class="font-medium">
-            Semantic cache
-          </p>
-          <span class="text-xs px-2 py-0.5 rounded font-medium {semanticCacheEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {semanticCacheEnabled ? 'Active' : 'Disabled'}
-          </span>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Toggle
+            checked={semanticCacheEnabled}
+            label="Semantic cache"
+            onChange={() => {
+              semanticCacheEnabled = !semanticCacheEnabled
+              patchSetting({ semanticCacheEnabled })
+            }}
+          />
         </div>
-        <p class="text-xs text-text-muted mt-1">
-          Answers a request that is close enough to an earlier one, not just byte-identical. Stronger savings, and the one layer that can answer a question the client did not literally ask — keep it on only where that is acceptable.
-        </p>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
-        <Toggle
-          checked={semanticCacheEnabled}
-          label="Semantic cache"
-          onChange={() => {
-            semanticCacheEnabled = !semanticCacheEnabled
-            patchSetting({ semanticCacheEnabled })
-          }}
-        />
-      </div>
-    </div>
+    </section>
 
+    <!-- Cache limits, shared by both caches -->
     {#if semanticCacheEnabled || promptCacheEnabled}
-      <div class="mt-3 p-3 rounded-lg bg-surface-2 border border-border/50 space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div>
-            <label for="cache-ttl" class="text-text-muted block mb-1">Cache TTL (minutes)</label>
-            <input
-              id="cache-ttl"
-              type="number"
-              bind:value={semanticCacheTTL}
-              onchange={() => patchSetting({ semanticCacheTTL: parseInt(semanticCacheTTL, 10) || 1440 })}
-              placeholder="1440"
-              class="w-full bg-surface-2 border border-border rounded px-3 py-1.5 text-xs text-text-main focus:outline-none focus:border-primary"
-            />
-          </div>
-          <div>
-            <label for="cache-max-entries" class="text-text-muted block mb-1">Max Entries (Capacity)</label>
-            <input
-              id="cache-max-entries"
-              type="number"
-              bind:value={semanticCacheMaxEntries}
-              onchange={() => patchSetting({ semanticCacheMaxEntries: parseInt(semanticCacheMaxEntries, 10) || 1000 })}
-              placeholder="1000"
-              class="w-full bg-surface-2 border border-border rounded px-3 py-1.5 text-xs text-text-main focus:outline-none focus:border-primary"
-            />
+      <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+        <div class="flex items-start gap-3 px-3.5 py-3">
+          <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-text-muted">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+          </span>
+          <div class="min-w-0 flex-1">
+            <h3 class="text-sm font-semibold text-text-main">Cache limits</h3>
+            <p class="mt-0.5 text-[11px] text-text-muted">
+              Applies to both caches: entry count is the eviction ceiling, TTL is the maximum age.
+            </p>
           </div>
         </div>
-      </div>
+        <div class="border-t border-border bg-surface-2/30 px-3.5 py-3.5">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label for="cache-ttl" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Cache TTL (minutes)</label>
+              <input
+                id="cache-ttl"
+                type="number"
+                bind:value={semanticCacheTTL}
+                onchange={() => patchSetting({ semanticCacheTTL: parseInt(semanticCacheTTL, 10) || 1440 })}
+                placeholder="1440"
+                class="w-full rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+            </div>
+            <div>
+              <label for="cache-max-entries" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Max entries</label>
+              <input
+                id="cache-max-entries"
+                type="number"
+                bind:value={semanticCacheMaxEntries}
+                onchange={() => patchSetting({ semanticCacheMaxEntries: parseInt(semanticCacheMaxEntries, 10) || 1000 })}
+                placeholder="1000"
+                class="w-full rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
     {/if}
-  </Card>
+  </section>
 </div>
 
 <!-- MODAL: Headroom Setup & Configuration -->
@@ -2384,41 +2501,16 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
 </Modal>
 
 <!-- MODAL: Confirmation for Extras -->
-{#if extrasConfirm}
-  <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) extrasConfirm = null
-    }}
-  >
-    <div class="w-full max-w-sm p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
-      <div class="space-y-1">
-        <h3 class="text-base font-bold text-text-main">{extrasConfirm.title}</h3>
-        <p class="text-sm text-text-muted">{extrasConfirm.message}</p>
-      </div>
-      <div class="flex gap-2 justify-end pt-2">
-        <button
-          type="button"
-          onclick={() => (extrasConfirm = null)}
-          class="px-4 py-2 rounded-lg border border-border text-text-main hover:bg-surface-2 transition-colors text-sm font-medium cursor-pointer"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onclick={() => {
-            const fn = extrasConfirm?.onConfirm
-            extrasConfirm = null
-            fn?.()
-          }}
-          class="px-4 py-2 rounded-lg text-sm font-medium text-white transition-colors cursor-pointer {extrasConfirm.variant ===
-          'danger'
-            ? 'bg-danger hover:bg-danger/80'
-            : 'bg-primary hover:bg-primary/90'}"
-        >
-          {extrasConfirm.confirmText}
-        </button>
-      </div>
-    </div>
-  </div>
-{/if}
+<ConfirmModal
+  isOpen={!!extrasConfirm}
+  title={extrasConfirm?.title ?? ''}
+  message={extrasConfirm?.message ?? ''}
+  confirmText={extrasConfirm?.confirmText ?? 'Confirm'}
+  variant={extrasConfirm?.variant ?? 'primary'}
+  onClose={() => (extrasConfirm = null)}
+  onConfirm={() => {
+    const fn = extrasConfirm?.onConfirm
+    extrasConfirm = null
+    fn?.()
+  }}
+/>
