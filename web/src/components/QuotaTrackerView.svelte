@@ -30,6 +30,8 @@
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import { maxPanelWidth, placePanel, placementStyle } from '../lib/ui/menuPosition'
   import { portal } from '../lib/ui/portal'
+  import Modal from '../lib/ui/Modal.svelte'
+  import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
   import { getIconPath } from './connections/types'
   import EditConnectionModal, { type ConnectionUpdate } from './connections/EditConnectionModal.svelte'
   import QuotaTable from './quota/QuotaTable.svelte'
@@ -111,6 +113,7 @@
   let countdown = $state(60)
   let connectionsLoading = $state(true)
   let deletingId = $state<string | null>(null)
+  let deleteTarget = $state<ProviderConnection | null>(null)
   let togglingId = $state<string | null>(null)
   let bulkToggling = $state(false)
 
@@ -798,8 +801,15 @@
   }
 
   // ─── Connection actions ────────────────────────────────────────────────────
-  async function handleDeleteConnection(id: string): Promise<void> {
-    if (!window.confirm('Delete this connection?')) return
+  function requestDeleteConnection(conn: ProviderConnection): void {
+    deleteTarget = conn
+  }
+
+  async function confirmDeleteConnection(): Promise<void> {
+    const conn = deleteTarget
+    deleteTarget = null
+    if (!conn) return
+    const id = conn.id
     deletingId = id
     try {
       await api.deleteConnection(id)
@@ -1702,7 +1712,7 @@
                 <!-- Delete connection -->
                 <button
                   type="button"
-                  onclick={() => handleDeleteConnection(conn.id)}
+                  onclick={() => requestDeleteConnection(conn)}
                   disabled={rowBusy}
                   aria-label="Delete connection"
                   title="Delete connection"
@@ -1918,26 +1928,13 @@
 {/if}
 
 {#if resetCreditConn}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-      onclick={closeResetCredits}
-      role="presentation"
-    ></div>
-    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6">
-      <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Redeem a {resetCreditConn?.provider === 'claude' ? 'Claude' : 'Codex'} reset credit</h2>
-        <button
-          type="button"
-          onclick={closeResetCredits}
-          disabled={resetCreditConsuming}
-          class="text-text-muted hover:text-text-main transition-colors disabled:opacity-50 cursor-pointer"
-          aria-label="Close"
-        >
-          <span class="material-symbols-outlined">close</span>
-        </button>
-      </div>
-
+  <Modal
+    isOpen
+    title="Redeem a {resetCreditConn.provider === 'claude' ? 'Claude' : 'Codex'} reset credit"
+    icon="restart_alt"
+    size="md"
+    onClose={closeResetCredits}
+  >
       {#if resetCreditConfirming && resetCreditPending}
         <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
           <div class="flex items-start gap-3">
@@ -2020,60 +2017,46 @@
       {/if}
       {/if}
 
-      <div class="flex justify-end gap-2 mt-5">
-        {#if resetCreditConfirming && resetCreditPending}
-          <button
-            type="button"
-            onclick={backToResetCreditList}
-            disabled={resetCreditConsuming}
-            class="px-3 py-2 rounded-lg border border-border text-xs font-semibold text-text-main hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            Back
-          </button>
-          <button
-            type="button"
-            onclick={confirmResetCredit}
-            disabled={resetCreditConsuming}
-            class="px-3 py-2 rounded-lg bg-primary text-xs font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {resetCreditConsuming ? 'Redeeming…' : 'Redeem credit'}
-          </button>
-        {:else}
-          <button
-            type="button"
-            onclick={closeResetCredits}
-            disabled={resetCreditConsuming}
-            class="px-3 py-2 rounded-lg border border-border text-xs font-semibold text-text-main hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            Close
-          </button>
-        {/if}
-      </div>
-    </div>
-  </div>
+    {#snippet footer()}
+      {#if resetCreditConfirming && resetCreditPending}
+        <button
+          type="button"
+          onclick={backToResetCreditList}
+          disabled={resetCreditConsuming}
+          class="px-3 py-2 rounded-lg border border-border-subtle bg-surface-2 text-xs font-semibold text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer"
+        >
+          Back
+        </button>
+        <button
+          type="button"
+          onclick={confirmResetCredit}
+          disabled={resetCreditConsuming}
+          class="px-3 py-2 rounded-lg bg-primary text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+        >
+          {resetCreditConsuming ? 'Redeeming…' : 'Redeem credit'}
+        </button>
+      {:else}
+        <button
+          type="button"
+          onclick={closeResetCredits}
+          disabled={resetCreditConsuming}
+          class="px-3 py-2 rounded-lg border border-border-subtle bg-surface-2 text-xs font-semibold text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer"
+        >
+          Close
+        </button>
+      {/if}
+    {/snippet}
+  </Modal>
 {/if}
 
 {#if glmResetCardConn}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-      onclick={closeGlmResetCards}
-      role="presentation"
-    ></div>
-    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6">
-      <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Redeem a GLM reset card</h2>
-        <button
-          type="button"
-          onclick={closeGlmResetCards}
-          disabled={glmResetCardConsuming}
-          class="text-text-muted hover:text-text-main transition-colors disabled:opacity-50 cursor-pointer"
-          aria-label="Close"
-        >
-          <span class="material-symbols-outlined">close</span>
-        </button>
-      </div>
-
+  <Modal
+    isOpen
+    title="Redeem a GLM reset card"
+    icon="restart_alt"
+    size="md"
+    onClose={closeGlmResetCards}
+  >
       {#if glmResetCardConfirming && glmResetCardPending}
         <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
           <div class="flex items-start gap-3">
@@ -2151,35 +2134,45 @@
       {/if}
       {/if}
 
-      <div class="flex justify-end gap-2 mt-5">
-        {#if glmResetCardConfirming && glmResetCardPending}
-          <button
-            type="button"
-            onclick={backToGlmResetCardList}
-            disabled={glmResetCardConsuming}
-            class="px-3 py-2 rounded-lg border border-border text-xs font-semibold text-text-main hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            Back
-          </button>
-          <button
-            type="button"
-            onclick={confirmGlmResetCard}
-            disabled={glmResetCardConsuming}
-            class="px-3 py-2 rounded-lg bg-primary text-xs font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {glmResetCardConsuming ? 'Redeeming…' : 'Redeem card'}
-          </button>
-        {:else}
-          <button
-            type="button"
-            onclick={closeGlmResetCards}
-            disabled={glmResetCardConsuming}
-            class="px-3 py-2 rounded-lg border border-border text-xs font-semibold text-text-main hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            Close
-          </button>
-        {/if}
-      </div>
-    </div>
-  </div>
+    {#snippet footer()}
+      {#if glmResetCardConfirming && glmResetCardPending}
+        <button
+          type="button"
+          onclick={backToGlmResetCardList}
+          disabled={glmResetCardConsuming}
+          class="px-3 py-2 rounded-lg border border-border-subtle bg-surface-2 text-xs font-semibold text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer"
+        >
+          Back
+        </button>
+        <button
+          type="button"
+          onclick={confirmGlmResetCard}
+          disabled={glmResetCardConsuming}
+          class="px-3 py-2 rounded-lg bg-primary text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+        >
+          {glmResetCardConsuming ? 'Redeeming…' : 'Redeem card'}
+        </button>
+      {:else}
+        <button
+          type="button"
+          onclick={closeGlmResetCards}
+          disabled={glmResetCardConsuming}
+          class="px-3 py-2 rounded-lg border border-border-subtle bg-surface-2 text-xs font-semibold text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer"
+        >
+          Close
+        </button>
+      {/if}
+    {/snippet}
+  </Modal>
 {/if}
+
+<ConfirmModal
+  isOpen={!!deleteTarget}
+  title="Delete connection"
+  message={deleteTarget
+    ? `Delete ${deleteTarget.name || providerLabel(deleteTarget.provider)} (${providerLabel(deleteTarget.provider)})? Its stored credentials are removed too. This cannot be undone.`
+    : 'Delete this connection?'}
+  confirmText="Delete connection"
+  onClose={() => (deleteTarget = null)}
+  onConfirm={confirmDeleteConnection}
+/>

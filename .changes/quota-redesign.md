@@ -23,6 +23,11 @@
   `mockQuotas` (optionally `mockPlan`) short-circuits `GET /api/usage/{id}` with
   that payload. Connections without the field are untouched, so the hook is
   inert on a real install.
+- **Dialogs go through the shared `Modal`** so the reset-credit chooser and the
+  GLM reset-card chooser match the rest of the dashboard (framed header, icon,
+  scrollable body, footer actions) instead of carrying a hand-rolled overlay,
+  and deleting an account now asks through `ConfirmModal` rather than the
+  browser's native `confirm()`.
 
 Verified with `cd web && bun run build`, `bun test src scripts` (1135 pass),
 `bun run ratchet:svelte` (0 unresolved identifiers, 0 errors),
