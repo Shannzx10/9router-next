@@ -991,59 +991,6 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
     </div>
   </div>
 
-  <!-- Layer summary. Counted from the switches below, so it answers "what is
-       actually on" without scrolling the whole page. -->
-  <div class="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-4">
-    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
-      <div class="flex items-center justify-between gap-2">
-        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Input</span>
-        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-500/10 text-brand-500">
-          <span class="material-symbols-outlined text-[14px] leading-none">compress</span>
-        </span>
-      </div>
-      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
-        {inputLayersOn}<span class="text-sm font-semibold text-text-subtle">/{INPUT_LAYERS}</span>
-      </span>
-      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">RTK, dedup, compaction, cleanup, Headroom</span>
-    </div>
-    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
-      <div class="flex items-center justify-between gap-2">
-        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Output</span>
-        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-400">
-          <span class="material-symbols-outlined text-[14px] leading-none">chat</span>
-        </span>
-      </div>
-      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
-        {outputLayersOn}<span class="text-sm font-semibold text-text-subtle">/{OUTPUT_LAYERS}</span>
-      </span>
-      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Caveman, Ponytail, ADHD</span>
-    </div>
-    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
-      <div class="flex items-center justify-between gap-2">
-        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Cache</span>
-        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-sky-400">
-          <span class="material-symbols-outlined text-[14px] leading-none">database</span>
-        </span>
-      </div>
-      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
-        {cacheLayersOn}<span class="text-sm font-semibold text-text-subtle">/{CACHE_LAYERS}</span>
-      </span>
-      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Exact and semantic response cache</span>
-    </div>
-    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
-      <div class="flex items-center justify-between gap-2">
-        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Hooks</span>
-        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-400">
-          <span class="material-symbols-outlined text-[14px] leading-none">tune</span>
-        </span>
-      </div>
-      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
-        {hookLayersOn}<span class="text-sm font-semibold text-text-subtle">/{HOOK_LAYERS}</span>
-      </span>
-      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Custom system prompt, REA</span>
-    </div>
-  </div>
-
   {#if showRecommendedGuide}
     <section class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
       <div class="flex items-start gap-3 border-b border-border-subtle px-3.5 py-3">
@@ -1105,6 +1052,59 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
       </div>
     </section>
   {/if}
+
+  <!-- Layer summary. Counted from the switches below, so it answers "what is
+       actually on" without scrolling the whole page. -->
+  <div class="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-4">
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Input</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-500/10 text-brand-500">
+          <span class="material-symbols-outlined text-[14px] leading-none">compress</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {inputLayersOn}<span class="text-sm font-semibold text-text-subtle">/{INPUT_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">RTK, dedup, compaction, cleanup, Headroom</span>
+    </div>
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Output</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-400">
+          <span class="material-symbols-outlined text-[14px] leading-none">chat</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {outputLayersOn}<span class="text-sm font-semibold text-text-subtle">/{OUTPUT_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Caveman, Ponytail, ADHD</span>
+    </div>
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Cache</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-sky-400">
+          <span class="material-symbols-outlined text-[14px] leading-none">database</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {cacheLayersOn}<span class="text-sm font-semibold text-text-subtle">/{CACHE_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Exact and semantic response cache</span>
+    </div>
+    <div class="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3.5 shadow-[var(--shadow-soft)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Hooks</span>
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-400">
+          <span class="material-symbols-outlined text-[14px] leading-none">tune</span>
+        </span>
+      </div>
+      <span class="mt-2 text-[22px] font-bold leading-tight text-text-main">
+        {hookLayersOn}<span class="text-sm font-semibold text-text-subtle">/{HOOK_LAYERS}</span>
+      </span>
+      <span class="mt-0.5 leading-snug text-[10px] text-text-muted">Custom system prompt, REA</span>
+    </div>
+  </div>
 
   <!-- ═══ Input compression ═══════════════════════════════════════════════ -->
   <section class="flex min-w-0 flex-col gap-2.5">

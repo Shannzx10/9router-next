@@ -14,8 +14,9 @@
   blocks.
 - **Cache tuning is its own panel** shown when either cache is on, instead of
   being nested under the semantic-cache card.
-- **The recommended-stack guide** is a collapsible panel with three stage cards
-  and the cache-friendly tip, rather than the old gradient banner.
+- **The recommended-stack guide** is a collapsible panel that opens directly
+  under the header it is toggled from, with three stage cards and the
+  cache-friendly tip, rather than the old gradient banner.
 - **Extras confirmation now uses the shared `ConfirmModal`**, matching the rest
   of the dashboard instead of a hand-rolled overlay.
 - Verified with `bun run build`, `bun test src scripts` (1135 pass),
