@@ -87,7 +87,7 @@
             {#if title}
               <h2 class="flex items-center gap-2 text-lg font-semibold text-text-main">
                 {#if icon}
-                  <span class="material-symbols-outlined text-[20px] text-brand-500">{icon}</span>
+                  <span class="material-symbols-outlined text-[20px] text-brand-500" aria-hidden="true">{icon}</span>
                 {/if}
                 {title}
               </h2>

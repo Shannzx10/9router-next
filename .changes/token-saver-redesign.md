@@ -18,7 +18,12 @@
   under the header it is toggled from, with three stage cards and the
   cache-friendly tip, rather than the old gradient banner.
 - **Extras confirmation now uses the shared `ConfirmModal`**, matching the rest
-  of the dashboard instead of a hand-rolled overlay.
+  of the dashboard instead of a hand-rolled overlay. The Headroom setup dialog
+  keeps the shared `Modal` shell but gains sectioned body boxes, labelled
+  URL/timeout fields and a footer action bar.
+- **Feedback lives next to the action**: copy buttons and Save prompt confirm in
+  place, and both test benches surface a failed request inline instead of
+  logging it to the console only.
 - Verified with `bun run build`, `bun test src scripts` (1135 pass),
   `bun run ratchet:svelte` (0 errors), and a Chromium pass at 1440 px and
   390 px with no horizontal overflow, duplicate ids or console errors.

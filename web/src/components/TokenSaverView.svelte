@@ -212,6 +212,10 @@
   })
 
   let copiedInstallCmd = $state(false)
+  let copiedLabel = $state('')
+  let systemPromptSaved = $state(false)
+  let rtkTestError = $state('')
+  let cavemanTestError = $state('')
 
   const WENYAN_LOCALES = ['zh', 'zh-CN', 'zh-TW']
   const CAVEMAN_LEVELS = [
@@ -483,6 +487,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
   async function handleRunRtkTest() {
     if (!rtkTestInput.trim()) return
     rtkTestLoading = true
+    rtkTestError = ''
     try {
       const res = await api.testRtk({
         text: rtkTestInput,
@@ -498,6 +503,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
       })
       rtkTestResult = res
     } catch (e: any) {
+      rtkTestError = e?.message || 'The compression test failed. Is the gateway reachable?'
       console.error('Failed to run RTK test', e)
     } finally {
       rtkTestLoading = false
@@ -558,6 +564,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
 
   async function handleRunCavemanTest() {
     if (!cavemanTestInput.trim()) return
+    cavemanTestError = ''
     cavemanTestLoading = true
     try {
       const res = await api.testCaveman({
@@ -568,6 +575,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
       })
       cavemanTestResult = res
     } catch (e: any) {
+      cavemanTestError = e?.message || 'The prompt test failed. Is the gateway reachable?'
       console.error('Failed to run Caveman test', e)
     } finally {
       cavemanTestLoading = false
@@ -852,17 +860,29 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
     patchSetting({ reaAllowEnabled: value })
   }
 
-  function saveSystemPrompt() {
-    patchSetting({
+  async function saveSystemPrompt() {
+    await patchSetting({
       systemPromptPrefix,
       systemPromptSuffix,
     })
+    systemPromptSaved = true
+    setTimeout(() => (systemPromptSaved = false), 2000)
   }
 
   function copyInstallCommand() {
     copyToClipboard('pip install "headroom-ai[proxy]"')
     copiedInstallCmd = true
     setTimeout(() => (copiedInstallCmd = false), 2000)
+  }
+
+  // Copy buttons are one tap from a phone with nothing else confirming the
+  // action, so each one flips its own label for a moment.
+  function copyWithFeedback(text: string, key: string) {
+    copyToClipboard(text)
+    copiedLabel = key
+    setTimeout(() => {
+      if (copiedLabel === key) copiedLabel = ''
+    }, 1600)
   }
 
   onMount(async () => {
@@ -1442,6 +1462,13 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                     </button>
                   </div>
 
+                  {#if rtkTestError}
+                    <p class="flex items-start gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-400">
+                      <span class="material-symbols-outlined text-[14px]">error</span>
+                      {rtkTestError}
+                    </p>
+                  {/if}
+
                   {#if rtkTestResult}
                     <div class="space-y-2 rounded-md border border-border bg-surface-2/40 p-2.5">
                       <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1464,10 +1491,10 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                         <pre class="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface px-2.5 py-2 font-mono text-[11px] text-text-main">{rtkTestResult.text}</pre>
                         <button
                           type="button"
-                          onclick={() => copyToClipboard(rtkTestResult?.text || '')}
+                          onclick={() => copyWithFeedback(rtkTestResult?.text || '', 'rtk')}
                           class="absolute right-2 top-2 rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
                         >
-                          Copy
+                          {copiedLabel === 'rtk' ? 'Copied' : 'Copy'}
                         </button>
                       </div>
                     </div>
@@ -1851,10 +1878,10 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                   {#if cavemanPromptPreview}
                     <button
                       type="button"
-                      onclick={() => copyToClipboard(cavemanPromptPreview)}
+                      onclick={() => copyWithFeedback(cavemanPromptPreview, 'caveman-preview')}
                       class="rounded border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
                     >
-                      Copy
+                      {copiedLabel === 'caveman-preview' ? 'Copied' : 'Copy'}
                     </button>
                   {/if}
                 </div>
@@ -1956,6 +1983,13 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                     </button>
                   </div>
 
+                  {#if cavemanTestError}
+                    <p class="flex items-start gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-400">
+                      <span class="material-symbols-outlined text-[14px]">error</span>
+                      {cavemanTestError}
+                    </p>
+                  {/if}
+
                   {#if cavemanTestResult}
                     <div class="space-y-2 rounded-md border border-border bg-surface-2/40 p-2.5">
                       <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
@@ -1973,10 +2007,10 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                         <pre class="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-surface px-2.5 py-2 font-mono text-[11px] text-text-main">{cavemanTestResult.text}</pre>
                         <button
                           type="button"
-                          onclick={() => copyToClipboard(cavemanTestResult?.text || '')}
+                          onclick={() => copyWithFeedback(cavemanTestResult?.text || '', 'caveman')}
                           class="absolute right-2 top-2 rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-text-muted hover:text-text-main"
                         >
-                          Copy
+                          {copiedLabel === 'caveman' ? 'Copied' : 'Copy'}
                         </button>
                       </div>
                     </div>
@@ -2179,9 +2213,14 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <button
               type="button"
               onclick={saveSystemPrompt}
-              class="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600"
             >
-              Save prompt
+              {#if systemPromptSaved}
+                <span class="material-symbols-outlined text-[14px]">check</span>
+                Saved
+              {:else}
+                Save prompt
+              {/if}
             </button>
           </div>
         </div>
@@ -2331,171 +2370,169 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
 </div>
 
 <!-- MODAL: Headroom Setup & Configuration -->
+{#snippet headroomFooter()}
+  <Button onclick={() => refreshHeadroomStatus()} variant="ghost" fullWidth>Recheck</Button>
+  <Button onclick={() => (isHeadroomModalOpen = false)} fullWidth>Done</Button>
+{/snippet}
+
 <Modal
   isOpen={isHeadroomModalOpen}
   title={headroomRunning ? 'Headroom' : 'Setup Headroom'}
+  icon="cloud_sync"
   onClose={() => (isHeadroomModalOpen = false)}
+  footer={headroomFooter}
 >
-  <div class="flex flex-col gap-4">
-    <div class="flex items-center justify-between text-sm">
-      <span>Status</span>
-      <span class={headroomActive ? 'text-success font-medium' : 'text-warning font-medium'}>
-        {headroomStatusLabel}
-      </span>
+  <div class="flex flex-col gap-3">
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-sm font-medium text-text-main">Status</span>
+        <span
+          class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {headroomActive
+            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+            : 'border-amber-500/30 bg-amber-500/10 text-amber-400'}"
+        >
+          {headroomStatusLabel}
+        </span>
+      </div>
+      <p class="mt-1 text-[11px] text-text-muted">
+        {headroomEngine === 'external'
+          ? 'The external proxy must be reachable before compression runs.'
+          : 'The built-in engine compresses inside this process — nothing to install.'}
+      </p>
+      {#if headroomEngine === 'external' && headroomRunning}
+        <a
+          href="/api/headroom/proxy/dashboard"
+          target="_blank"
+          rel="noreferrer"
+          class="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-surface text-xs font-medium text-text-main hover:bg-surface-2"
+        >
+          <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+          Open Headroom dashboard
+        </a>
+      {/if}
     </div>
 
-    {#if headroomEngine === 'external' && headroomRunning}
-      <a
-        href="/api/headroom/proxy/dashboard"
-        target="_blank"
-        rel="noreferrer"
-        class="w-full rounded border border-border px-4 py-2 text-center text-sm hover:bg-surface-2 transition-colors text-text-main block font-medium"
-      >
-        Open Headroom Dashboard
-      </a>
-    {/if}
-
-    <div class="flex flex-col gap-1">
-      <p class="text-sm font-medium">Compression engine</p>
-      <div class="flex gap-2" role="group" aria-label="Compression engine">
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Compression engine</p>
+      <div class="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Compression engine">
         <button
           type="button"
           onclick={() => handleHeadroomEngineChange('builtin')}
           aria-pressed={headroomEngine === 'builtin'}
-          class="flex-1 px-3 py-2 rounded-lg border text-sm text-left transition-colors cursor-pointer {headroomEngine === 'builtin'
-            ? 'border-primary bg-primary/10 text-text-main'
-            : 'border-border bg-surface-2 text-text-muted hover:bg-surface-3'}"
+          class="rounded-lg border px-3 py-2 text-left text-sm transition-colors {headroomEngine === 'builtin'
+            ? 'border-brand-500 bg-brand-500/10 text-text-main'
+            : 'border-border bg-surface text-text-muted hover:bg-surface-2'}"
         >
-          <span class="font-medium block">Built-in</span>
-          <span class="text-xs text-text-muted">In-process, no install</span>
+          <span class="block font-medium">Built-in</span>
+          <span class="text-[11px] text-text-muted">In-process, no install</span>
         </button>
         <button
           type="button"
           onclick={() => handleHeadroomEngineChange('external')}
           aria-pressed={headroomEngine === 'external'}
-          class="flex-1 px-3 py-2 rounded-lg border text-sm text-left transition-colors cursor-pointer {headroomEngine === 'external'
-            ? 'border-primary bg-primary/10 text-text-main'
-            : 'border-border bg-surface-2 text-text-muted hover:bg-surface-3'}"
+          class="rounded-lg border px-3 py-2 text-left text-sm transition-colors {headroomEngine === 'external'
+            ? 'border-brand-500 bg-brand-500/10 text-text-main'
+            : 'border-border bg-surface text-text-muted hover:bg-surface-2'}"
         >
-          <span class="font-medium block">External proxy</span>
-          <span class="text-xs text-text-muted">Needs headroom-ai + URL</span>
+          <span class="block font-medium">External proxy</span>
+          <span class="text-[11px] text-text-muted">Needs headroom-ai + URL</span>
         </button>
       </div>
-      <p class="text-xs text-text-muted">
-        Built-in compresses in this process — nothing to install, no extra round trip. The
-        external proxy adds semantic compression but must be running at the URL below.
-      </p>
-    </div>
-    <div class="flex flex-col gap-1">
-      <p class="text-sm font-medium">Proxy URL</p>
-      <input
-        type="text"
-        bind:value={headroomUrl}
-        onblur={handleHeadroomUrlBlur}
-        placeholder="http://localhost:8787"
-        class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border font-mono text-sm focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
-      />
-      <p class="text-xs text-text-muted">
-        Use a local proxy for Start/Stop, or an external Docker sidecar like http://headroom:8787.
+      <p class="mt-2 text-[11px] text-text-muted">
+        Built-in is one less hop. The external proxy adds semantic compression, but must be
+        running at the URL below.
       </p>
     </div>
 
-    <div class="flex flex-col gap-1">
-      <p class="text-sm font-medium">Timeout (ms)</p>
-      <input
-        type="number"
-        bind:value={headroomTimeoutMs}
-        onblur={handleHeadroomTimeoutBlur}
-        placeholder="3000"
-        class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border font-mono text-sm focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
-      />
-      <p class="text-xs text-text-muted">
-        Request timeout in milliseconds. Defaults to 3000 ms.
-      </p>
-    </div>
-
-    <div class="flex items-center justify-between py-2 border-t border-border">
+    <div class="space-y-3 rounded-lg border border-border bg-surface-2/40 p-3">
       <div>
-        <p class="text-sm font-medium text-text-main">Autostart with 9router</p>
-        <p class="text-xs text-text-muted">
-          {!headroomStatus?.installed
-            ? 'Requires Headroom to be installed first'
-            : 'Launch local Headroom proxy on 9router-next startup'}
+        <label for="headroom-url" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Proxy URL</label>
+        <input
+          id="headroom-url"
+          type="text"
+          bind:value={headroomUrl}
+          onblur={handleHeadroomUrlBlur}
+          placeholder="http://localhost:8787"
+          class="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+        />
+        <p class="mt-1 text-[10px] text-text-muted">
+          A local proxy enables Start/Stop; an external sidecar looks like http://headroom:8787.
         </p>
       </div>
-      <Toggle
-        checked={headroomAutostart}
-        disabled={!headroomStatus?.installed}
-        title={!headroomStatus?.installed ? 'Install Headroom first to enable autostart' : ''}
-        onChange={() => handleToggleHeadroomAutostart(!headroomAutostart)}
-      />
+      <div>
+        <label for="headroom-timeout" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Timeout (ms)</label>
+        <input
+          id="headroom-timeout"
+          type="number"
+          bind:value={headroomTimeoutMs}
+          onblur={handleHeadroomTimeoutBlur}
+          placeholder="3000"
+          class="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500"
+        />
+        <p class="mt-1 text-[10px] text-text-muted">Request timeout in milliseconds. Defaults to 3000 ms.</p>
+      </div>
     </div>
 
-    {#if headroomManaged}
-      <Button
-        onclick={handleHeadroomStop}
-        variant="ghost"
-        fullWidth
-        disabled={headroomActionLoading}
-      >
-        {headroomActionLoading ? 'Stopping…' : 'Stop Headroom'}
-      </Button>
-    {:else if headroomRunning}
-      <p class="text-sm text-success">
-        Headroom proxy is reachable. You can enable the token saver.
-      </p>
-    {:else if headroomCanStart}
-      <Button
-        onclick={handleHeadroomStart}
-        fullWidth
-        disabled={headroomActionLoading}
-      >
-        {headroomActionLoading ? 'Starting…' : 'Start Headroom'}
-      </Button>
-    {:else if !headroomLocalUrl}
-      <p class="text-sm text-warning">
-        Start Headroom separately at the configured URL, then recheck.
-      </p>
-    {:else if !headroomStatus.python}
-      <p class="text-sm text-warning">
-        Python ≥ 3.10 required for local managed mode. Install Python first, or use an external proxy URL.
-      </p>
-    {:else}
-      <div class="flex flex-col gap-1">
-        <p class="text-sm font-medium">Install then click Start:</p>
-        <div class="flex items-center gap-2">
-          <pre
-            class="flex-1 rounded bg-black/5 dark:bg-white/5 p-2 text-xs font-mono overflow-x-auto text-text-main"
-          >{'pip install "headroom-ai[proxy]"'}</pre>
-          <Button
-            size="sm"
-            variant="ghost"
-            onclick={copyInstallCommand}
-          >
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-sm font-medium text-text-main">Autostart with 9router</p>
+          <p class="text-[11px] text-text-muted">
+            {!headroomStatus?.installed
+              ? 'Requires Headroom to be installed first'
+              : 'Launch the local Headroom proxy on 9router-next startup'}
+          </p>
+        </div>
+        <Toggle
+          checked={headroomAutostart}
+          disabled={!headroomStatus?.installed}
+          title={!headroomStatus?.installed ? 'Install Headroom first to enable autostart' : ''}
+          onChange={() => handleToggleHeadroomAutostart(!headroomAutostart)}
+        />
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-border bg-surface-2/40 p-3">
+      {#if headroomManaged}
+        <Button onclick={handleHeadroomStop} variant="ghost" fullWidth disabled={headroomActionLoading}>
+          {headroomActionLoading ? 'Stopping…' : 'Stop Headroom'}
+        </Button>
+      {:else if headroomRunning}
+        <p class="flex items-center gap-1.5 text-xs text-success">
+          <span class="material-symbols-outlined text-[14px]">check_circle</span>
+          Headroom proxy is reachable. You can enable the token saver.
+        </p>
+      {:else if headroomCanStart}
+        <Button onclick={handleHeadroomStart} fullWidth disabled={headroomActionLoading}>
+          {headroomActionLoading ? 'Starting…' : 'Start Headroom'}
+        </Button>
+      {:else if !headroomLocalUrl}
+        <p class="flex items-start gap-1.5 text-xs text-warning">
+          <span class="material-symbols-outlined text-[14px]">info</span>
+          Start Headroom separately at the configured URL, then recheck.
+        </p>
+      {:else if !headroomStatus.python}
+        <p class="flex items-start gap-1.5 text-xs text-warning">
+          <span class="material-symbols-outlined text-[14px]">info</span>
+          Python ≥ 3.10 is required for local managed mode. Install Python first, or use an
+          external proxy URL.
+        </p>
+      {:else}
+        <p class="text-sm font-medium text-text-main">Install, then click Start</p>
+        <div class="mt-2 flex items-center gap-2">
+          <pre class="flex-1 overflow-x-auto rounded-lg border border-border bg-surface p-2 font-mono text-[11px] text-text-main">{'pip install "headroom-ai[proxy]"'}</pre>
+          <Button size="sm" variant="ghost" onclick={copyInstallCommand}>
             {copiedInstallCmd ? 'Copied' : 'Copy'}
           </Button>
         </div>
-      </div>
-    {/if}
+      {/if}
 
-    {#if headroomActionError}
-      <p class="text-sm text-warning">{headroomActionError}</p>
-    {/if}
-
-    <div class="flex gap-2 pt-2">
-      <Button
-        onclick={() => refreshHeadroomStatus()}
-        variant="ghost"
-        fullWidth
-      >
-        Recheck
-      </Button>
-      <Button
-        onclick={() => (isHeadroomModalOpen = false)}
-        fullWidth
-      >
-        Done
-      </Button>
+      {#if headroomActionError}
+        <p class="mt-2 flex items-start gap-1.5 text-xs text-warning">
+          <span class="material-symbols-outlined text-[14px]">error</span>
+          {headroomActionError}
+        </p>
+      {/if}
     </div>
   </div>
 </Modal>
