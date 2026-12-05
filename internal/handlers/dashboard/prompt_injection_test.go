@@ -97,6 +97,31 @@ func TestPromptInjectionVariantRoundTrip(t *testing.T) {
 	}
 }
 
+// A variant's display label travels as `label`: `name` is its identity (the
+// model id clients request). Sending the label as `name` would rename the
+// variant, which is what the dashboard used to do.
+func TestPromptInjectionVariantLabelKeepsIdentity(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	r := setupTestRouter(repo)
+
+	code, resp := injectDo(t, r, http.MethodPut, "/api/prompt-injection/variants", map[string]any{
+		"name": "my-variant", "label": "Friendly label", "model": "tokenharbor/deepseek-v4-flash:free",
+		"mode": "single", "content": "Be terse.", "position": "append", "enabled": true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("PUT variant = %d, want 200 (%v)", code, resp)
+	}
+	variants := injectMapField(t, injectGetDoc(t, r), "variants")
+	v, ok := variants["my-variant"].(map[string]any)
+	if !ok {
+		t.Fatalf("variants = %v, want my-variant still the key", variants)
+	}
+	if v["name"] != "Friendly label" {
+		t.Fatalf("variant label = %v, want \"Friendly label\"", v["name"])
+	}
+}
+
 // Saving one variant must not rewrite a sibling's stored bytes: the
 // production variant's entry survives a neighbour save verbatim.
 func TestPromptInjectionSavePreservesSiblingBytes(t *testing.T) {

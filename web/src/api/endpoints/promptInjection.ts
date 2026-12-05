@@ -27,11 +27,23 @@ const promptInjectionEndpoints = {
     model: string,
     entry: PromptInjectionEntryInput,
     sampling?: PromptInjectionSampling
-  ) =>
-    request<{ variant: PromptInjectionVariant }>('/api/prompt-injection/variants', {
+  ) => {
+    // `name` at the top level is the variant's identity (the model id a
+    // client asks for); the optional display label must travel as `label` or
+    // it would overwrite that identity. The handler reads `label` back into
+    // entry.name.
+    const { name: label, ...fields } = entry
+    return request<{ variant: PromptInjectionVariant }>('/api/prompt-injection/variants', {
       method: 'PUT',
-      body: JSON.stringify({ name, model, ...entry, ...(sampling ? { sampling } : {}) }),
-    }),
+      body: JSON.stringify({
+        name,
+        model,
+        ...fields,
+        ...(label ? { label } : {}),
+        ...(sampling ? { sampling } : {}),
+      }),
+    })
+  },
   deletePromptInjectionVariant: (name: string) =>
     request<{ deleted: boolean }>(`/api/prompt-injection/variants?name=${encodeURIComponent(name)}`, {
       method: 'DELETE',

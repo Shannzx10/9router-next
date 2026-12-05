@@ -8,15 +8,21 @@
     type PromptTemplate,
   } from '../api/client'
   import { notifications } from '../lib/notifications'
-  import Badge from '../lib/ui/Badge.svelte'
   import Button from '../lib/ui/Button.svelte'
-  import Card from '../lib/ui/Card.svelte'
   import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
   import LoadingBlock from '../lib/ui/LoadingBlock.svelte'
   import Modal from '../lib/ui/Modal.svelte'
-  import Toggle from '../lib/ui/Toggle.svelte'
   import EntryFields from './prompt-injection/EntryFields.svelte'
+  import GlobalSection from './prompt-injection/GlobalSection.svelte'
+  import KeySection from './prompt-injection/KeySection.svelte'
+  import ListEmpty from './prompt-injection/ListEmpty.svelte'
+  import ModelSection from './prompt-injection/ModelSection.svelte'
+  import PageHeader from './prompt-injection/PageHeader.svelte'
   import Picker from './prompt-injection/Picker.svelte'
+  import SummaryTiles from './prompt-injection/SummaryTiles.svelte'
+  import TemplatesSection from './prompt-injection/TemplatesSection.svelte'
+  import { type KindFilter } from './prompt-injection/ui'
+  import VariantsSection from './prompt-injection/VariantsSection.svelte'
   import {
     draftFromEntry,
     draftFromTemplate,
@@ -70,6 +76,106 @@
         )
       : []
   )
+
+  // --- filtering ------------------------------------------------------------
+  let kindFilter = $state<KindFilter>('all')
+  let query = $state('')
+  let needle = $derived(query.trim().toLowerCase())
+  const matches = (haystack: string) => !needle || haystack.toLowerCase().includes(needle)
+
+  let visibleVariants = $derived(
+    variantRows.filter(([name, variant]) =>
+      matches([name, variant.name ?? '', variant.model, variant.mode, variant.position, entryPreview(variant)].join(' '))
+    )
+  )
+  let visiblePrompts = $derived(
+    promptRows.filter(([model, entry]) =>
+      matches([model, entry.name ?? '', entry.mode, entryPreview(entry)].join(' '))
+    )
+  )
+  let visibleByKey = $derived(
+    byKeyRows.filter(([keyId, entry]) => matches([keyId, keyLabel(keyId), entry.mode, entryPreview(entry)].join(' ')))
+  )
+  let visibleKeyModels = $derived(
+    keyModelRows.filter((row) =>
+      matches([row.keyId, keyLabel(row.keyId), row.model, row.entry.mode, entryPreview(row.entry)].join(' '))
+    )
+  )
+  let visibleTemplates = $derived(
+    doc
+      ? doc.templates.filter((template) =>
+          matches([template.name, template.mode, template.position, entryPreview(template)].join(' '))
+        )
+      : []
+  )
+  let globalMatches = $derived(
+    !doc?.global
+      ? false
+      : matches(
+          [doc.global.name ?? '', 'global', doc.global.mode, entryPreview(doc.global)].join(' ')
+        )
+  )
+
+  // Totals drive the header chip and the tab counts; `shownCount` is what the
+  // current filter actually renders, so the chip can say "3 of 9".
+  let allEntries = $derived(
+    doc
+      ? [
+          ...(doc.global ? [doc.global] : []),
+          ...variantRows.map(([, variant]) => variant),
+          ...promptRows.map(([, entry]) => entry),
+          ...byKeyRows.map(([, entry]) => entry),
+          ...keyModelRows.map((row) => row.entry),
+        ]
+      : []
+  )
+  let totalTargets = $derived(allEntries.length)
+  let enabledCount = $derived(allEntries.filter((entry) => entry.enabled).length)
+
+  let kindTabs = $derived<Array<{ id: KindFilter; label: string; count: number }>>([
+    { id: 'all', label: 'All targets', count: totalTargets },
+    { id: 'variant', label: 'Variants', count: variantRows.length },
+    { id: 'global', label: 'Global', count: doc?.global ? 1 : 0 },
+    { id: 'model', label: 'Per model', count: promptRows.length },
+    { id: 'key', label: 'Per key', count: byKeyRows.length + keyModelRows.length },
+    { id: 'template', label: 'Templates', count: doc?.templates.length ?? 0 },
+  ])
+
+  // Targets plus templates is what the "All" view renders; a search that
+  // matches only a template must not report "0 of 6" next to a visible row.
+  let totalRows = $derived(totalTargets + (doc?.templates.length ?? 0))
+  let shownCount = $derived(
+    (kindFilter === 'all' || kindFilter === 'variant' ? visibleVariants.length : 0) +
+      (kindFilter === 'all' || kindFilter === 'global' ? (globalMatches ? 1 : 0) : 0) +
+      (kindFilter === 'all' || kindFilter === 'model' ? visiblePrompts.length : 0) +
+      (kindFilter === 'all' || kindFilter === 'key' ? visibleByKey.length + visibleKeyModels.length : 0) +
+      (kindFilter === 'all' || kindFilter === 'template' ? visibleTemplates.length : 0)
+  )
+  let filtered = $derived(kindFilter !== 'all' || needle.length > 0)
+  let headerCount = $derived(
+    kindFilter === 'template'
+      ? `${visibleTemplates.length} template${visibleTemplates.length === 1 ? '' : 's'}`
+      : filtered
+        ? `${shownCount} of ${kindFilter === 'all' ? totalRows : totalTargets}`
+        : `${totalTargets} injection${totalTargets === 1 ? '' : 's'}`
+  )
+  let showVariants = $derived(
+    (kindFilter === 'all' || kindFilter === 'variant') && (!needle || visibleVariants.length > 0)
+  )
+  let showGlobal = $derived(
+    (kindFilter === 'all' || kindFilter === 'global') && (!needle || globalMatches)
+  )
+  let showPrompts = $derived(
+    (kindFilter === 'all' || kindFilter === 'model') && (!needle || visiblePrompts.length > 0)
+  )
+  let showKeys = $derived(
+    (kindFilter === 'all' || kindFilter === 'key') &&
+      (!needle || visibleByKey.length + visibleKeyModels.length > 0)
+  )
+  let showTemplates = $derived(
+    (kindFilter === 'all' || kindFilter === 'template') && (!needle || visibleTemplates.length > 0)
+  )
+  let anySectionShown = $derived(showVariants || showGlobal || showPrompts || showKeys || showTemplates)
 
   function keyLabel(keyId: string): string {
     const found = doc?.keys.find((k) => k.id === keyId)
@@ -292,319 +398,231 @@
     }
   }
 
+  // --- list row actions (each section passes its own coordinate) ------------
+  function toggleVariant(name: string, variant: PromptInjectionVariant, enabled: boolean) {
+    void flipEnabled(`v:${name}`, () =>
+      api.savePromptInjectionVariant(
+        name,
+        variant.model,
+        { ...entryToInput(variant), enabled },
+        variant.sampling
+      )
+    )
+  }
+
+  function toggleGlobal(enabled: boolean) {
+    const entry = doc?.global
+    if (!entry) return
+    void flipEnabled('global', () =>
+      api.savePromptInjectionGlobal({ ...entryToInput(entry), enabled })
+    )
+  }
+
+  function toggleModel(model: string, entry: PromptInjectionEntry, enabled: boolean) {
+    void flipEnabled(`m:${model}`, () =>
+      api.savePromptInjectionModel(model, { ...entryToInput(entry), enabled })
+    )
+  }
+
+  function toggleKey(keyId: string, entry: PromptInjectionEntry, enabled: boolean) {
+    void flipEnabled(`k:${keyId}`, () =>
+      api.savePromptInjectionKey(keyId, { ...entryToInput(entry), enabled })
+    )
+  }
+
+  function toggleKeyModel(
+    keyId: string,
+    model: string,
+    entry: PromptInjectionEntry,
+    enabled: boolean
+  ) {
+    void flipEnabled(`km:${keyId}|${model}`, () =>
+      api.savePromptInjectionKeyModel(keyId, model, { ...entryToInput(entry), enabled })
+    )
+  }
+
   const inputCls =
-    'w-full rounded-[10px] border border-border bg-surface-2 px-3 py-2 text-sm text-text-main placeholder:text-text-subtle focus:border-brand-500/60 focus:outline-none'
-  const labelCls = 'mb-1.5 block text-xs font-medium text-text-muted'
+    'h-9 w-full rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-text-main placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500'
+  const labelCls = 'mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle'
 </script>
 
-<div class="space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <p class="max-w-2xl text-sm text-text-muted">
-      Prompts attached to requests by target. A request stacks its matches in order:
-      <span class="text-text-main">global → key → variant → model → key + model</span>.
-      Changes take effect within a few seconds — no restart needed.
-    </p>
-    <Button variant="secondary" size="sm" icon="refresh" onclick={load} loading={loading}>Refresh</Button>
-  </div>
+<div class="flex min-w-0 flex-col gap-4">
+
+  {#if loadError && doc}
+    <div class="flex items-start gap-2 rounded-[10px] border border-error/40 bg-error/10 px-3.5 py-2.5 text-[11px] text-error" role="alert">
+      <span class="material-symbols-outlined text-[15px] leading-none" aria-hidden="true">error</span>
+      <span class="min-w-0 break-words">Refresh failed: {loadError}</span>
+    </div>
+  {/if}
+
+  <PageHeader
+    {headerCount}
+    {totalTargets}
+    {enabledCount}
+    tabs={kindTabs}
+    active={kindFilter}
+    {query}
+    {loading}
+    onFilter={(id) => (kindFilter = id)}
+    onQuery={(value) => (query = value)}
+    onRefresh={load}
+    onNewVariant={() => openEditor('variant')}
+  />
+
+  <SummaryTiles
+    total={totalTargets}
+    enabled={enabledCount}
+    variants={variantRows.length}
+    globalEntry={doc?.global ?? null}
+    templates={doc?.templates.length ?? 0}
+  />
 
   {#if loading && !doc}
-    <LoadingBlock label="Loading prompt injections…" />
+    <section class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+      <LoadingBlock label="Loading prompt injections…" />
+    </section>
   {:else if loadError && !doc}
-    <Card>
-      <div class="flex flex-col items-center gap-3 py-6 text-center">
-        <p class="text-sm text-text-muted">Failed to load: {loadError}</p>
-        <Button variant="secondary" size="sm" onclick={load}>Try again</Button>
+    <div class="rounded-[14px] border border-error/30 bg-error/5 px-4 py-8 text-center">
+      <span class="material-symbols-outlined text-[28px] text-error" aria-hidden="true">cloud_off</span>
+      <p class="mt-1 text-xs font-medium text-text-main">Prompt injections could not be read</p>
+      <p class="mt-1 break-words text-[11px] text-text-muted">{loadError}</p>
+      <div class="mt-3 flex justify-center">
+        <Button variant="secondary" size="sm" onclick={load} loading={loading}>Try again</Button>
       </div>
-    </Card>
+    </div>
   {:else if doc}
-    <!-- Variants -->
-    <Card title="Variants" subtitle="Custom-named models: picking the variant serves its backing model with this prompt; the raw model stays untouched.">
-      {#snippet action()}
-        <Button size="sm" icon="add" onclick={() => openEditor('variant')}>New variant</Button>
-      {/snippet}
-      {#if variantRows.length === 0}
-        <p class="py-2 text-sm text-text-muted">No variants yet.</p>
-      {:else}
-        <div class="divide-y divide-border-subtle">
-          {#each variantRows as [name, variant] (name)}
-            <div class="flex flex-wrap items-center gap-3 py-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text-main">{variant.name || name}</span>
-                  {#if variant.name && variant.name !== name}
-                    <span class="text-xs text-text-subtle">as {name}</span>
-                  {/if}
-                  <Badge tone="primary" size="sm">{variant.mode}</Badge>
-                  <Badge tone="neutral" size="sm">{variant.position}</Badge>
-                  {#if variant.sampling}<Badge tone="info" size="sm">sampling locked</Badge>{/if}
-                  {#if !variant.enabled}<Badge tone="warning" size="sm">disabled</Badge>{/if}
-                </div>
-                <p class="mt-0.5 truncate text-xs text-text-muted">
-                  → {variant.model} · {entryPreview(variant)}
-                </p>
-              </div>
-              <Toggle
-                checked={variant.enabled}
-                label="Enabled"
-                size="sm"
-                disabled={toggling !== null}
-                onChange={(v) =>
-                  flipEnabled(name, () =>
-                    api.savePromptInjectionVariant(
-                      name,
-                      variant.model,
-                      { ...entryToInput(variant), enabled: v },
-                      variant.sampling
-                    )
-                  )}
-              />
-              <Button variant="ghost" size="sm" onclick={() => openEditVariant(name, variant)}>Edit</Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() =>
-                  askDelete(`Delete variant "${name}"? Requests for it will stop being served.`, () =>
-                    api.deletePromptInjectionVariant(name).then(() => undefined)
-                  )}
-              >
-                Delete
-              </Button>
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </Card>
+    {#if !anySectionShown}
+      <section class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+        <ListEmpty
+          icon="search_off"
+          title="No injection matches the filter"
+          hint="Try another name, target coordinate or prompt text."
+        >
+          {#snippet action()}
+            <button
+              type="button"
+              onclick={() => {
+                query = ''
+                kindFilter = 'all'
+              }}
+              class="mt-1 inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[11px] font-medium text-text-main transition-colors hover:border-brand-500/30 hover:text-brand-500"
+            >
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">filter_alt_off</span>
+              Clear filters
+            </button>
+          {/snippet}
+        </ListEmpty>
+      </section>
+    {/if}
 
-    <!-- Global -->
-    <Card title="Global" subtitle="One injection applied to every request, before any narrower target.">
-      {#snippet action()}
-        {#if doc?.global}
-          <Button size="sm" variant="secondary" onclick={openEditGlobal}>Edit</Button>
-        {:else}
-          <Button size="sm" icon="add" onclick={() => openEditor('global')}>Add global</Button>
-        {/if}
-      {/snippet}
-      {#if doc.global}
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              {#if doc.global.name}<span class="font-medium text-text-main">{doc.global.name}</span>{/if}
-              <Badge tone="primary" size="sm">{doc.global.mode}</Badge>
-              <Badge tone="neutral" size="sm">{doc.global.position}</Badge>
-              {#if !doc.global.enabled}<Badge tone="warning" size="sm">disabled</Badge>{/if}
-            </div>
-            <p class="mt-0.5 truncate text-xs text-text-muted">{entryPreview(doc.global)}</p>
-          </div>
-          <Toggle
-            checked={doc.global.enabled}
-            label="Enabled"
-            size="sm"
-            disabled={toggling !== null}
-            onChange={(v) =>
-              flipEnabled('global', () =>
-                api.savePromptInjectionGlobal({ ...entryToInput(doc!.global!), enabled: v })
-              )}
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            onclick={() =>
-              askDelete('Remove the global injection?', () =>
-                api.deletePromptInjectionGlobal().then(() => undefined)
-              )}
-          >
-            Delete
-          </Button>
-        </div>
-      {:else}
-        <p class="py-2 text-sm text-text-muted">No global injection.</p>
-      {/if}
-    </Card>
+    {#if showVariants}
+      <VariantsSection
+        rows={visibleVariants}
+        searching={needle.length > 0}
+        busy={toggling !== null}
+        onAdd={() => openEditor('variant')}
+        onToggle={toggleVariant}
+        onEdit={openEditVariant}
+        onDelete={(name) =>
+          askDelete(`Delete variant "${name}"? Requests for it will stop being served.`, () =>
+            api.deletePromptInjectionVariant(name).then(() => undefined)
+          )}
+      />
+    {/if}
 
-    <!-- Per model -->
-    <Card title="Per model" subtitle="One injection for every request served by a model, whoever asks.">
-      {#snippet action()}
-        <Button size="sm" icon="add" onclick={() => openEditor('model')}>Add</Button>
-      {/snippet}
-      {#if promptRows.length === 0}
-        <p class="py-2 text-sm text-text-muted">No per-model injections.</p>
-      {:else}
-        <div class="divide-y divide-border-subtle">
-          {#each promptRows as [model, entry] (model)}
-            <div class="flex flex-wrap items-center gap-3 py-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text-main">{entry.name || model}</span>
-                  <Badge tone="primary" size="sm">{entry.mode}</Badge>
-                  {#if !entry.enabled}<Badge tone="warning" size="sm">disabled</Badge>{/if}
-                </div>
-                <p class="mt-0.5 truncate text-xs text-text-muted">{model} · {entryPreview(entry)}</p>
-              </div>
-              <Toggle
-                checked={entry.enabled}
-                label="Enabled"
-                size="sm"
-                disabled={toggling !== null}
-                onChange={(v) =>
-                  flipEnabled(model, () =>
-                    api.savePromptInjectionModel(model, { ...entryToInput(entry), enabled: v })
-                  )}
-              />
-              <Button variant="ghost" size="sm" onclick={() => openEditModel(model, entry)}>Edit</Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() =>
-                  askDelete(`Remove the injection for model "${model}"?`, () =>
-                    api.deletePromptInjectionModel(model).then(() => undefined)
-                  )}
-              >
-                Delete
-              </Button>
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </Card>
+    {#if showGlobal}
+      <GlobalSection
+        entry={doc.global ?? null}
+        busy={toggling !== null}
+        onAdd={() => openEditor('global')}
+        onToggle={toggleGlobal}
+        onEdit={openEditGlobal}
+        onDelete={() =>
+          askDelete('Remove the global injection?', () =>
+            api.deletePromptInjectionGlobal().then(() => undefined)
+          )}
+      />
+    {/if}
 
-    <!-- Per key -->
-    <Card title="Per API key" subtitle="Injections that only fire for one client key — plain, or narrowed to one model.">
-      {#snippet action()}
-        <div class="flex gap-2">
-          <Button size="sm" variant="secondary" onclick={() => openEditor('keymodel')}>Key + model</Button>
-          <Button size="sm" icon="add" onclick={() => openEditor('key')}>Add</Button>
-        </div>
-      {/snippet}
-      {#if byKeyRows.length === 0 && keyModelRows.length === 0}
-        <p class="py-2 text-sm text-text-muted">No per-key injections.</p>
-      {:else}
-        <div class="divide-y divide-border-subtle">
-          {#each byKeyRows as [keyId, entry] (keyId)}
-            <div class="flex flex-wrap items-center gap-3 py-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text-main">{keyLabel(keyId)}</span>
-                  <Badge tone="neutral" size="sm">all models</Badge>
-                  <Badge tone="primary" size="sm">{entry.mode}</Badge>
-                  {#if !entry.enabled}<Badge tone="warning" size="sm">disabled</Badge>{/if}
-                </div>
-                <p class="mt-0.5 truncate text-xs text-text-muted">{entryPreview(entry)}</p>
-              </div>
-              <Toggle
-                checked={entry.enabled}
-                label="Enabled"
-                size="sm"
-                disabled={toggling !== null}
-                onChange={(v) =>
-                  flipEnabled(keyId, () =>
-                    api.savePromptInjectionKey(keyId, { ...entryToInput(entry), enabled: v })
-                  )}
-              />
-              <Button variant="ghost" size="sm" onclick={() => openEditKey(keyId, entry)}>Edit</Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() =>
-                  askDelete(`Remove the injection for key "${keyLabel(keyId)}"?`, () =>
-                    api.deletePromptInjectionKey(keyId).then(() => undefined)
-                  )}
-              >
-                Delete
-              </Button>
-            </div>
-          {/each}
-          {#each keyModelRows as row (row.keyId + '|' + row.model)}
-            <div class="flex flex-wrap items-center gap-3 py-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text-main">{keyLabel(row.keyId)}</span>
-                  <Badge tone="neutral" size="sm">{row.model}</Badge>
-                  <Badge tone="primary" size="sm">{row.entry.mode}</Badge>
-                  {#if !row.entry.enabled}<Badge tone="warning" size="sm">disabled</Badge>{/if}
-                </div>
-                <p class="mt-0.5 truncate text-xs text-text-muted">{entryPreview(row.entry)}</p>
-              </div>
-              <Toggle
-                checked={row.entry.enabled}
-                label="Enabled"
-                size="sm"
-                disabled={toggling !== null}
-                onChange={(v) =>
-                  flipEnabled(row.keyId + '|' + row.model, () =>
-                    api.savePromptInjectionKeyModel(row.keyId, row.model, {
-                      ...entryToInput(row.entry),
-                      enabled: v,
-                    })
-                  )}
-              />
-              <Button variant="ghost" size="sm" onclick={() => openEditKeyModel(row.keyId, row.model, row.entry)}>
-                Edit
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() =>
-                  askDelete(`Remove the injection for key "${keyLabel(row.keyId)}" on model "${row.model}"?`, () =>
-                    api.deletePromptInjectionKey(row.keyId, row.model).then(() => undefined)
-                  )}
-              >
-                Delete
-              </Button>
-            </div>
-          {/each}
-        </div>
+    <div class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
+      {#if showPrompts}
+        <ModelSection
+          rows={visiblePrompts}
+          searching={needle.length > 0}
+          busy={toggling !== null}
+          onAdd={() => openEditor('model')}
+          onToggle={toggleModel}
+          onEdit={openEditModel}
+          onDelete={(model) =>
+            askDelete(`Remove the injection for model "${model}"?`, () =>
+              api.deletePromptInjectionModel(model).then(() => undefined)
+            )}
+        />
       {/if}
-    </Card>
 
-    <!-- Templates -->
-    <Card title="Templates" subtitle="A reusable prompt library. Applying a template copies it into an injection — templates never fire on their own.">
-      {#snippet action()}
-        <Button size="sm" icon="add" onclick={() => openEditor('template')}>New template</Button>
-      {/snippet}
-      {#if doc.templates.length === 0}
-        <p class="py-2 text-sm text-text-muted">No templates yet.</p>
-      {:else}
-        <div class="divide-y divide-border-subtle">
-          {#each doc.templates as template (template.id)}
-            <div class="flex flex-wrap items-center gap-3 py-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text-main">{template.name}</span>
-                  <Badge tone="primary" size="sm">{template.mode}</Badge>
-                  <Badge tone="neutral" size="sm">{template.position}</Badge>
-                </div>
-                <p class="mt-0.5 truncate text-xs text-text-muted">{entryPreview(template)}</p>
-              </div>
-              <Button variant="secondary" size="sm" onclick={() => applyTemplateToVariant(template)}>
-                Use as variant
-              </Button>
-              <Button variant="ghost" size="sm" onclick={() => openEditTemplate(template)}>Edit</Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() =>
-                  askDelete(`Delete template "${template.name}"? Injections copied from it are not affected.`, () =>
-                    api.deletePromptInjectionTemplate(template.id).then(() => undefined)
-                  )}
-              >
-                Delete
-              </Button>
-            </div>
-          {/each}
-        </div>
+      {#if showKeys}
+        <KeySection
+          byKey={visibleByKey}
+          byKeyModel={visibleKeyModels}
+          labelFor={keyLabel}
+          searching={needle.length > 0}
+          busy={toggling !== null}
+          onAddKey={() => openEditor('key')}
+          onAddKeyModel={() => openEditor('keymodel')}
+          onToggleKey={toggleKey}
+          onToggleKeyModel={toggleKeyModel}
+          onEditKey={openEditKey}
+          onEditKeyModel={openEditKeyModel}
+          onDeleteKey={(keyId) =>
+            askDelete(`Remove the injection for key "${keyLabel(keyId)}"?`, () =>
+              api.deletePromptInjectionKey(keyId).then(() => undefined)
+            )}
+          onDeleteKeyModel={(keyId, model) =>
+            askDelete(
+              `Remove the injection for key "${keyLabel(keyId)}" on model "${model}"?`,
+              () => api.deletePromptInjectionKey(keyId, model).then(() => undefined)
+            )}
+        />
       {/if}
-    </Card>
+    </div>
+
+    {#if showTemplates}
+      <TemplatesSection
+        templates={visibleTemplates}
+        searching={needle.length > 0}
+        onAdd={() => openEditor('template')}
+        onUse={applyTemplateToVariant}
+        onEdit={openEditTemplate}
+        onDelete={(template) =>
+          askDelete(
+            `Delete template "${template.name}"? Injections copied from it are not affected.`,
+            () => api.deletePromptInjectionTemplate(template.id).then(() => undefined)
+          )}
+      />
+    {/if}
   {/if}
 </div>
 
-<!-- Editor -->
-<Modal isOpen={editorOpen} onClose={() => (editorOpen = false)} title={editorTitle} size="lg">
-  <div class="space-y-4">
+<Modal
+  isOpen={editorOpen}
+  onClose={() => (editorOpen = false)}
+  title={editorTitle}
+  icon="text_snippet"
+  size="lg"
+>
+  <div class="space-y-3.5">
     {#if editorKind === 'variant'}
       <div>
-        <span class={labelCls}>Variant name</span>
-        <input type="text" bind:value={fName} maxlength="80" placeholder="e.g. deepseek-uncensored" class={inputCls} />
-        <p class="mt-1 text-xs text-text-subtle">No “/” — clients request this exact name as the model.</p>
+        <label for="pi-variant-name" class={labelCls}>Variant name</label>
+        <input
+          id="pi-variant-name"
+          type="text"
+          bind:value={fName}
+          maxlength="80"
+          placeholder="e.g. deepseek-uncensored"
+          class="{inputCls} font-mono"
+        />
+        <p class="mt-1 text-[10px] text-text-subtle">No “/” — clients request this exact name as the model.</p>
       </div>
       <Picker
         label="Backing — a provider/model or a combo name"
@@ -613,11 +631,11 @@
         placeholder="provider/model or combo"
       />
       <div>
-        <span class={labelCls}>Locked sampling (optional — overrides the client)</span>
-        <div class="grid grid-cols-3 gap-2">
-          <input type="text" inputmode="decimal" bind:value={fSampling.temperature} placeholder="temperature 0–2" class={inputCls} />
-          <input type="text" inputmode="decimal" bind:value={fSampling.topP} placeholder="top_p 0–1" class={inputCls} />
-          <input type="text" inputmode="numeric" bind:value={fSampling.maxTokens} placeholder="max_tokens" class={inputCls} />
+        <span class={labelCls}>Locked sampling <span class="normal-case tracking-normal text-text-subtle">(optional — overrides the client)</span></span>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <input type="text" inputmode="decimal" bind:value={fSampling.temperature} placeholder="temperature 0–2" class="{inputCls} font-mono" />
+          <input type="text" inputmode="decimal" bind:value={fSampling.topP} placeholder="top_p 0–1" class="{inputCls} font-mono" />
+          <input type="text" inputmode="numeric" bind:value={fSampling.maxTokens} placeholder="max_tokens" class="{inputCls} font-mono" />
         </div>
       </div>
     {:else if editorKind === 'model' || editorKind === 'keymodel'}
@@ -631,7 +649,7 @@
               {/each}
             </select>
           {:else}
-            <input type="text" bind:value={fKeyId} placeholder="API key id" class={inputCls} />
+            <input type="text" bind:value={fKeyId} placeholder="API key id" class="{inputCls} font-mono" />
           {/if}
         </div>
       {/if}
@@ -646,31 +664,45 @@
             {/each}
           </select>
         {:else}
-          <input type="text" bind:value={fKeyId} placeholder="API key id" class={inputCls} />
+          <input type="text" bind:value={fKeyId} placeholder="API key id" class="{inputCls} font-mono" />
         {/if}
       </div>
     {:else if editorKind === 'template'}
       <div>
-        <span class={labelCls}>Template name</span>
-        <input type="text" bind:value={fName} maxlength="80" placeholder="e.g. Terse answers" class={inputCls} />
+        <label for="pi-template-name" class={labelCls}>Template name</label>
+        <input
+          id="pi-template-name"
+          type="text"
+          bind:value={fName}
+          maxlength="80"
+          placeholder="e.g. Terse answers"
+          class={inputCls}
+        />
       </div>
     {/if}
 
     <EntryFields bind:draft templates={doc?.templates ?? []} showName={editorKind !== 'template'} />
 
     {#if editorKind !== 'template'}
-      <div class="border-t border-border-subtle pt-3">
-        <span class={labelCls}>Save this prompt as a template</span>
+      <div class="rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
+        <label for="pi-template-save" class={labelCls}>Save this prompt as a template</label>
         <div class="flex gap-2">
-          <input type="text" bind:value={tplName} maxlength="80" placeholder="Template name" class={inputCls} />
-          <Button variant="secondary" onclick={saveAsTemplate} loading={savingTpl}>Save</Button>
+          <input
+            id="pi-template-save"
+            type="text"
+            bind:value={tplName}
+            maxlength="80"
+            placeholder="Template name"
+            class={inputCls}
+          />
+          <Button variant="secondary" size="sm" onclick={saveAsTemplate} loading={savingTpl}>Save</Button>
         </div>
       </div>
     {/if}
   </div>
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (editorOpen = false)} disabled={saving}>Cancel</Button>
-    <Button onclick={saveEditor} loading={saving}>Save</Button>
+    <Button onclick={saveEditor} loading={saving}>{editorIsNew ? 'Create' : 'Save changes'}</Button>
   {/snippet}
 </Modal>
 
