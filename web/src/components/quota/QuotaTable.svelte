@@ -109,7 +109,7 @@
     }
   }
 
-  const cellPad = $derived(compact ? 'py-1 px-1.5' : 'py-2 px-3')
+  const cellPad = $derived(compact ? 'px-1.5 py-1.5' : 'px-3 py-2.5')
   const nameText = $derived(compact ? 'text-[11px]' : 'text-sm')
   const resetPrimary = $derived(compact ? 'text-[11px]' : 'text-sm')
   const resetSecondary = $derived(compact ? 'text-[10px] leading-tight' : 'text-xs')
@@ -155,18 +155,22 @@
         {@const countdownLabel = recurring ? `in ${countdown}` : `expires in ${countdown}`}
 
         <div
-          class="flex flex-col sm:flex-row items-start sm:items-center gap-2 border-b border-border-subtle/60 hover:bg-surface-2/60 transition-colors {cellPad}"
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-md transition-colors hover:bg-surface-2/60 sm:flex sm:flex-row sm:gap-2 {cellPad} {quota.index > 0
+            ? 'border-t border-border-subtle/50'
+            : ''}"
         >
-          <!-- Name -->
-          <div class="flex w-full sm:w-36 min-w-0 items-center gap-1.5">
-            <span class="text-[10px] shrink-0">{colors.emoji}</span>
+          <!-- Name. Shares the first line with the hide button on mobile, so the
+               action sits beside the row it hides instead of trailing below it. -->
+          <div class="flex w-full min-w-0 items-center gap-1.5 sm:w-36">
+            <span class="size-1.5 shrink-0 rounded-full {colors.bg}" aria-hidden="true"></span>
             <span class="{nameText} font-medium text-text-main truncate">
               {quota.name}
             </span>
           </div>
 
-          <!-- Progress + used/total -->
-          <div class="min-w-0 w-full sm:flex-1 {compact ? 'space-y-1' : 'space-y-1.5'}">
+          <!-- Progress + used/total. Spans both columns on mobile so the bar
+               reaches the card edge instead of stopping short of the action. -->
+          <div class="col-span-2 min-w-0 w-full sm:col-span-1 sm:flex-1 {compact ? 'space-y-1' : 'space-y-1.5'}">
             {#if !isUnlimited && !isCreditBalance && !isUnknown}
               <div
                 class="{compact ? 'h-1' : 'h-1.5'} rounded-full overflow-hidden border {colors.bgLight} {quota.remainingPct ===
@@ -213,7 +217,7 @@
           </div>
 
           <!-- Reset time -->
-          <div class="min-w-0 w-full sm:w-auto shrink">
+          <div class="col-span-2 min-w-0 w-full sm:col-span-1 sm:w-auto shrink">
             {#if countdown !== '-' || resetDisplay}
               {#if compact}
                 <div
@@ -249,7 +253,7 @@
             <button
               type="button"
               onclick={() => onHideQuota?.(quota)}
-              class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
+              class="tap-target col-start-2 row-start-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main sm:h-6 sm:w-6"
               title="Hide this quota row"
               aria-label="Hide quota {quota.name}"
             >

@@ -926,6 +926,27 @@
     void updateQuotaVisibility(next, previous)
   }
 
+  // Restore every hidden row for one account in a single settings write. Doing
+  // it per row would send one PATCH per chip and leave the card flickering
+  // between intermediate states.
+  function handleShowAllQuotas(provider: string, rows: { modelKey?: string; name?: string }[]): void {
+    if (!provider || rows.length === 0) return
+    const previous = quotaVisibility
+    const providerVisibility = previous[provider] || {}
+    const hidden = new Set(providerVisibility.hidden || [])
+    for (const quotaRow of rows) {
+      const key = getQuotaVisibilityKey(quotaRow)
+      if (!key) continue
+      hidden.delete(key)
+      antigravityFamilyUnhide(hidden, key)
+    }
+    const next: QuotaVisibility = {
+      ...previous,
+      [provider]: { ...providerVisibility, hidden: [...hidden] },
+    }
+    void updateQuotaVisibility(next, previous)
+  }
+
   // ─── Derived ───────────────────────────────────────────────────────────────
   let sortedConnections = $derived.by<ProviderConnection[]>(() =>
     sortVisibleConnections(
@@ -1168,20 +1189,93 @@
   }
 </script>
 
-<div class="space-y-6">
-  <!-- Header Controls -->
-  <!-- Header Controls: what the operator filters by stays visible, and every
-       verb moves into one menu. Email masking, expiring-first ordering, both
-       bulk toggles, auto-refresh and refresh were six more controls in this
-       row, which is what made it wrap onto a second line (issue #224). -->
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-    <div class="flex flex-wrap items-center gap-1.5">
+<div class="space-y-4">
+  <!-- Page header. Same frame as the Usage and Providers pages: icon chip,
+       title with a count, one line of context, and every verb in the menu on the
+       right. The filters keep their own row underneath, because they narrow the
+       list rather than act on it. -->
+  <div class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+    <div class="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">data_usage</span>
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-sm font-semibold text-text-main">Quota tracker</h1>
+          <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+            {totals.eligibleConnections} account{totals.eligibleConnections === 1 ? '' : 's'}
+          </span>
+          {#if autoRefresh && !connectionsLoading}
+            <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+              <span class="size-1.5 rounded-full bg-emerald-400"></span>
+              {countdown}s
+            </span>
+          {/if}
+        </div>
+        <p class="mt-0.5 text-[11px] text-text-muted">Remaining quota for every connected provider account.</p>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onclick={() => refreshAll(true)}
+          disabled={refreshingAll || connectionsLoading}
+          class="flex size-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main disabled:opacity-40"
+          title="Refresh all quotas"
+          aria-label="Refresh all quotas"
+        >
+          <span class="material-symbols-outlined text-[18px] {refreshingAll ? 'animate-spin' : ''}">refresh</span>
+        </button>
+        <Menu label="Quota tracker actions" triggerIcon="tune" minWidth="17rem">
+          <MenuItem
+            label={$emailPrivacy ? 'Show full emails' : 'Mask emails'}
+            icon={$emailPrivacy ? 'visibility' : 'visibility_off'}
+            onSelect={() => emailPrivacy.toggle()}
+          />
+          <MenuItem
+            label="Expiring first"
+            icon="hourglass_top"
+            checkbox
+            pressed={expiringFirst}
+            onSelect={() => (expiringFirst = !expiringFirst)}
+          />
+
+          <div class="my-1 border-t border-border-subtle" role="separator"></div>
+
+          <MenuItem
+            label="Disable depleted accounts"
+            icon="block"
+            disabled={bulkToggling}
+            onSelect={handleDisableDepleted}
+          />
+          <MenuItem
+            label="Enable accounts with quota"
+            icon="check_circle"
+            disabled={bulkToggling}
+            onSelect={handleEnableAvailable}
+          />
+
+          <div class="my-1 border-t border-border-subtle" role="separator"></div>
+
+          <MenuItem
+            label="Auto-refresh"
+            icon="sync"
+            checkbox
+            pressed={autoRefresh}
+            note={autoRefresh ? `${countdown}s` : ''}
+            onSelect={() => (autoRefresh = !autoRefresh)}
+          />
+
+        </Menu>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 border-t border-border-subtle px-4 py-2.5 sm:px-5">
       <!-- Provider filter dropdown -->
       <div class="relative" bind:this={providerDropdownRoot}>
         <button
           type="button"
           onclick={() => (providerMenuOpen = !providerMenuOpen)}
-          class="flex h-11 sm:h-8 items-center justify-between gap-1 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main transition-colors hover:bg-surface-3"
+          class="flex h-8 items-center justify-between gap-1.5 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main transition-colors hover:bg-surface-3"
           aria-haspopup="menu"
           aria-expanded={providerMenuOpen}
           title="Filter quota providers"
@@ -1199,7 +1293,7 @@
                 }}
               />
             {/if}
-            <span class="hidden truncate lg:inline">{selectedProviderLabel}</span>
+            <span class="truncate">{selectedProviderLabel}</span>
           </span>
           <span class="material-symbols-outlined text-[14px] text-text-muted">expand_more</span>
         </button>
@@ -1262,7 +1356,7 @@
       <select
         bind:value={accountFilter}
         onchange={handleAccountFilterChange}
-        class="h-11 sm:h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
+        class="h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
         aria-label="Filter accounts by status"
       >
         {#each ACCOUNT_FILTER_OPTIONS as option (option.value)}
@@ -1274,7 +1368,7 @@
       {#if providerFilter === 'codex'}
         <select
           bind:value={quotaSortMode}
-          class="h-11 sm:h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
+          class="h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
           aria-label="Sort Codex quotas by remaining"
         >
           {#each QUOTA_SORT_OPTIONS as option (option.value)}
@@ -1283,52 +1377,9 @@
         </select>
       {/if}
 
-      <Menu label="Quota tracker actions" triggerIcon="tune" minWidth="17rem">
-        <MenuItem
-          label={$emailPrivacy ? 'Show full emails' : 'Mask emails'}
-          icon={$emailPrivacy ? 'visibility' : 'visibility_off'}
-          onSelect={() => emailPrivacy.toggle()}
-        />
-        <MenuItem
-          label="Expiring first"
-          icon="hourglass_top"
-          checkbox
-          pressed={expiringFirst}
-          onSelect={() => (expiringFirst = !expiringFirst)}
-        />
-
-        <div class="my-1 border-t border-border-subtle" role="separator"></div>
-
-        <MenuItem
-          label="Disable depleted accounts"
-          icon="block"
-          disabled={bulkToggling}
-          onSelect={handleDisableDepleted}
-        />
-        <MenuItem
-          label="Enable accounts with quota"
-          icon="check_circle"
-          disabled={bulkToggling}
-          onSelect={handleEnableAvailable}
-        />
-
-        <div class="my-1 border-t border-border-subtle" role="separator"></div>
-
-        <MenuItem
-          label="Auto-refresh"
-          icon="sync"
-          checkbox
-          pressed={autoRefresh}
-          note={autoRefresh ? `${countdown}s` : ''}
-          onSelect={() => (autoRefresh = !autoRefresh)}
-        />
-        <MenuItem
-          label="Refresh all"
-          icon="refresh"
-          disabled={refreshingAll}
-          onSelect={() => refreshAll(true)}
-        />
-      </Menu>
+      <span class="ml-auto hidden text-[11px] text-text-muted sm:inline">
+        {connectionsPageSummary}
+      </span>
     </div>
   </div>
 
@@ -1344,60 +1395,58 @@
 
   <!-- Empty states -->
   {#if !connectionsLoading && !hasEligibleConnections}
-    <div
-      class="rounded-xl border border-border-subtle bg-surface p-12 text-center shadow-[var(--shadow-soft)]"
-    >
-      <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
-        {emptyState.icon}
+    <div class="flex flex-col items-center justify-center rounded-[14px] border border-dashed border-border bg-surface/40 px-6 py-14 text-center">
+      <span class="flex size-11 items-center justify-center rounded-xl bg-surface-2 text-text-muted/60">
+        <span class="material-symbols-outlined text-[24px]">{emptyState.icon}</span>
       </span>
-      <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
-      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
+      <h3 class="mt-3 text-sm font-semibold text-text-main">{emptyState.title}</h3>
+      <p class="mx-auto mt-1 max-w-md text-xs text-text-muted">{emptyState.description}</p>
     </div>
   {:else if !connectionsLoading && !hasVisibleConnections}
-    <div
-      class="rounded-xl border border-border-subtle bg-surface p-12 text-center shadow-[var(--shadow-soft)]"
-    >
-      <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
-        {emptyState.icon}
+    <div class="flex flex-col items-center justify-center rounded-[14px] border border-dashed border-border bg-surface/40 px-6 py-14 text-center">
+      <span class="flex size-11 items-center justify-center rounded-xl bg-surface-2 text-text-muted/60">
+        <span class="material-symbols-outlined text-[24px]">{emptyState.icon}</span>
       </span>
-      <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
-      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
+      <h3 class="mt-3 text-sm font-semibold text-text-main">{emptyState.title}</h3>
+      <p class="mx-auto mt-1 max-w-md text-xs text-text-muted">{emptyState.description}</p>
     </div>
   {:else}
-    <!-- Provider groups: collapsible sections, two columns per section -->
-    <div class="space-y-5">
+    <!-- Provider groups. One framed panel per provider: a header row that folds
+         the section, then the account cards on a recessed background. The count
+         lives in the header, so the section states its own size. -->
+    <div class="space-y-3">
       {#each groupedConnections as group (group.provider)}
-        <section>
+        <section class="overflow-hidden rounded-[14px] border border-border bg-surface shadow-[var(--shadow-soft)]">
           <button
             type="button"
             onclick={() => toggleProviderGroup(group.provider)}
             aria-expanded={!groupCollapsed[group.provider]}
-            class="mb-3 flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left transition-colors hover:text-primary"
+            class="flex w-full items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-surface-2/60"
           >
+            <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-surface-2">
+              <img src={getIconPath(group.provider)} alt="" class="size-4 object-contain" />
+            </span>
+            <span class="text-sm font-semibold text-text-main">{providerLabel(group.provider)}</span>
+            <span class="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+              {group.connections.length}
+            </span>
             <span
-              class="material-symbols-outlined text-lg text-text-muted transition-transform {groupCollapsed[
+              class="material-symbols-outlined ml-auto text-[18px] text-text-muted transition-transform {groupCollapsed[
                 group.provider
               ]
                 ? ''
-                : 'rotate-90'}"
+                : 'rotate-180'}"
             >
-              chevron_right
-            </span>
-            <img src={getIconPath(group.provider)} alt="" class="h-5 w-5 rounded" />
-            <span class="text-sm font-semibold text-text-main">{providerLabel(group.provider)}</span>
-            <span
-              class="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-text-muted"
-            >
-              {group.connections.length}
+              expand_more
             </span>
           </button>
           {#if !groupCollapsed[group.provider]}
             {#if group.provider === 'claude'}
-              <div class="mb-3">
+              <div class="border-t border-border-subtle px-3 py-3">
                 <ClaudeCacheTtl />
               </div>
             {/if}
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-3 border-t border-border-subtle bg-surface-2/30 p-3 md:grid-cols-2">
               {#each group.connections as conn (conn.id)}
         {@const isActive = isActiveConn(conn)}
         {@const quota = quotaData[conn.id]}
@@ -1409,35 +1458,33 @@
         {@const hiddenQuotaRows = getHiddenQuotaRows(conn.provider, rawQuotas, quotaVisibility)}
 
         <div
-          class="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-soft)] {isActive
+          class="flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-surface {isActive
             ? ''
             : 'opacity-60'}"
         >
           <!-- Card header -->
-          <div class="border-b border-border-subtle px-3 py-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex min-w-0 items-center gap-2">
-                <div
-                  class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md"
-                >
+          <div class="border-b border-border-subtle px-3.5 py-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2.5">
+                <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2">
                   <img
                     src={getIconPath(conn.provider)}
                     alt={conn.provider}
-                    class="size-8 object-contain"
+                    class="size-5 object-contain"
                     onerror={(e) => {
                       ;(e.currentTarget as HTMLImageElement).style.display = 'none'
                     }}
                   />
-                </div>
+                </span>
                 <div class="min-w-0">
-                  <h3 class="truncate text-sm font-semibold text-text-main">
-                    {providerLabel(conn.provider)}
+                  <!-- The section above already names the provider, so the card
+                       names the account. Repeating the provider here made two
+                       identical headings stack on top of each other. -->
+                  <h3 class="truncate text-xs font-semibold text-text-main">
+                    {getConnectionLabel(conn) ? formatEmailLabel(getConnectionLabel(conn)!, $emailPrivacy) : providerLabel(conn.provider)}
                   </h3>
-                  {#if getConnectionLabel(conn)}
-                    <p class="truncate text-xs text-text-muted">{formatEmailLabel(getConnectionLabel(conn), $emailPrivacy)}</p>
-                  {/if}
-                  {#if getConnectionSecondaryLabel(conn)}
-                    <p class="truncate text-[11px] text-text-muted/80">{formatEmailLabel(getConnectionSecondaryLabel(conn), $emailPrivacy)}</p>
+                  {#if getConnectionLabel(conn) && getConnectionSecondaryLabel(conn)}
+                    <p class="truncate text-[11px] text-text-muted">{formatEmailLabel(getConnectionSecondaryLabel(conn)!, $emailPrivacy)}</p>
                   {/if}
                   {#if conn.provider === 'codex' || conn.provider === 'claude' || conn.provider === 'antigravity' || conn.provider === 'agy-acp'}
                     {@const badge = planBadgeOf(conn.id)}
@@ -1716,25 +1763,46 @@
               {/if}
             {/if}
             {#if hiddenQuotaRows.length > 0}
+              <!-- Restore strip: one wrapping line. The label and "Show all"
+                   stay where they fit and the chips flow after them, so a
+                   phone never gets the old horizontal scroller overlaying the
+                   last quota row, nor a two-line block per card. -->
               <div
-                class="mt-2 flex min-w-0 items-center gap-1 border-t border-border-subtle/60 pt-2 text-[10px] text-text-muted"
+                class="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-border-subtle/60 px-1.5 pb-0.5 pt-2"
               >
-                <span class="material-symbols-outlined shrink-0 text-[14px]">visibility_off</span>
-                <span class="shrink-0">Hidden:</span>
-                <div
-                  class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap pb-2"
-                >
-                  {#each hiddenQuotaRows as quotaRow (getQuotaVisibilityKey(quotaRow))}
-                    <button
-                      type="button"
-                      onclick={() => handleShowQuota(conn.provider, quotaRow)}
-                      class="shrink-0 rounded-md border border-border-subtle px-1.5 py-0.5 transition-colors hover:bg-surface-3 hover:text-text-main"
-                      title="Show this quota row"
+                <span class="inline-flex shrink-0 items-center gap-1 text-text-subtle">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">
+                    visibility_off
+                  </span>
+                  <span class="text-[10px] font-medium uppercase tracking-wider">
+                    Hidden · {hiddenQuotaRows.length}
+                  </span>
+                </span>
+                {#each hiddenQuotaRows as quotaRow (getQuotaVisibilityKey(quotaRow))}
+                  <button
+                    type="button"
+                    onclick={() => handleShowQuota(conn.provider, quotaRow)}
+                    class="group inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border-subtle bg-surface-2/50 py-1 pl-1.5 pr-1 text-[11px] text-text-muted transition-colors hover:border-border hover:bg-surface-3 hover:text-text-main"
+                    title="Show this quota row"
+                    aria-label="Show hidden quota {quotaRow.name}"
+                  >
+                    <span class="truncate">{quotaRow.name}</span>
+                    <span
+                      class="material-symbols-outlined text-[14px] text-text-subtle transition-colors group-hover:text-primary"
                     >
-                      {quotaRow.name}
-                    </button>
-                  {/each}
-                </div>
+                      visibility
+                    </span>
+                  </button>
+                {/each}
+                {#if hiddenQuotaRows.length > 1}
+                  <button
+                    type="button"
+                    onclick={() => handleShowAllQuotas(conn.provider, hiddenQuotaRows)}
+                    class="ml-auto shrink-0 rounded-md px-1.5 py-1 text-[10px] font-medium text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
+                  >
+                    Show all
+                  </button>
+                {/if}
               </div>
             {/if}
           </div>
@@ -1747,7 +1815,7 @@
     </div>
 
     <!-- Pagination footer -->
-    <div class="rounded-xl border border-border-subtle bg-surface-2/60 px-3 py-2">
+    <div class="rounded-[10px] border border-border bg-surface px-3.5 py-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-text-muted">{connectionsPageSummary}</span>
         <div class="flex flex-wrap items-center gap-2">

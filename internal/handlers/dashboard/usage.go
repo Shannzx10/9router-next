@@ -112,6 +112,22 @@ func (h *DashboardHandler) HandleGetConnectionUsage(w http.ResponseWriter, r *ht
 		_ = json.Unmarshal([]byte(conn.Data), &data)
 	}
 
+	// A connection may pin a canned quota payload in its own data blob
+	// (`mockQuotas`) so the dashboard can be exercised on a box without live
+	// provider credentials. Only a connection that carries the field is
+	// affected; every other account keeps the live fetch path untouched.
+	if mock, ok := data["mockQuotas"].(map[string]any); ok && len(mock) > 0 {
+		plan, _ := data["mockPlan"].(string)
+		if plan == "" {
+			plan = conn.Provider
+		}
+		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
+			"plan":   plan,
+			"quotas": mock,
+		})
+		return
+	}
+
 	// Live provider quota fetchers (ports of open-sse/services/usage/*.js).
 	// Antigravity keeps its existing dedicated path below.
 	if !acquireQuotaSlot(w, r) {
