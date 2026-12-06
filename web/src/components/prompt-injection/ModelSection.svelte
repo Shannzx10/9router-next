@@ -15,6 +15,10 @@
     onToggle,
     onEdit,
     onDelete,
+    bulkBusy,
+    onEnableAll,
+    onDisableAll,
+    onDeleteAll,
   }: {
     rows: Array<[string, PromptInjectionEntry]>
     searching: boolean
@@ -23,6 +27,10 @@
     onToggle: (model: string, entry: PromptInjectionEntry, enabled: boolean) => void
     onEdit: (model: string, entry: PromptInjectionEntry) => void
     onDelete: (model: string) => void
+    bulkBusy: boolean
+    onEnableAll: () => void
+    onDisableAll: () => void
+    onDeleteAll: () => void
   } = $props()
 </script>
 
@@ -31,6 +39,15 @@
   title="Per model"
   count={rows.length}
   subtitle="One injection for every request served by a model, whoever asks."
+  bulk={{
+    noun: 'model injections',
+    busy: bulkBusy,
+    allEnabled: rows.length > 0 && rows.every(([, entry]) => entry.enabled),
+    anyEnabled: rows.some(([, entry]) => entry.enabled),
+    onEnableAll,
+    onDisableAll,
+    onDeleteAll,
+  }}
 >
   {#snippet actions()}
     <button type="button" class={actionBtn} onclick={onAdd}>
@@ -57,6 +74,7 @@
           ...(entry.templateName ? [tag(`from ${entry.templateName}`, 'info')] : []),
         ]}
         enabled={entry.enabled}
+        updatedAt={entry.updatedAt}
         {busy}
         onToggle={(v) => onToggle(model, entry, v)}
         onEdit={() => onEdit(model, entry)}

@@ -15,6 +15,8 @@
     onUse,
     onEdit,
     onDelete,
+    bulkBusy,
+    onDeleteAll,
   }: {
     templates: PromptTemplate[]
     searching: boolean
@@ -22,6 +24,8 @@
     onUse: (template: PromptTemplate) => void
     onEdit: (template: PromptTemplate) => void
     onDelete: (template: PromptTemplate) => void
+    bulkBusy: boolean
+    onDeleteAll: () => void
   } = $props()
 </script>
 
@@ -30,6 +34,7 @@
   title="Templates"
   count={templates.length}
   subtitle="A reusable prompt library. Applying a template copies it into an injection — templates never fire on their own."
+  bulk={{ noun: 'templates', busy: bulkBusy, onDeleteAll }}
 >
   {#snippet actions()}
     <button type="button" class={actionBtn} onclick={onAdd}>
@@ -51,6 +56,7 @@
         title={template.name}
         subtitle={entryPreview(template)}
         tags={[tag(template.mode, 'brand'), tag(template.position, 'neutral')]}
+        updatedAt={template.updatedAt}
         onUse={() => onUse(template)}
         onEdit={() => onEdit(template)}
         onDelete={() => onDelete(template)}

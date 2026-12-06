@@ -19,6 +19,7 @@
   import ModelSection from './prompt-injection/ModelSection.svelte'
   import PageHeader from './prompt-injection/PageHeader.svelte'
   import Picker from './prompt-injection/Picker.svelte'
+  import StackPreview from './prompt-injection/StackPreview.svelte'
   import SummaryTiles from './prompt-injection/SummaryTiles.svelte'
   import TemplatesSection from './prompt-injection/TemplatesSection.svelte'
   import { type KindFilter } from './prompt-injection/ui'
@@ -199,30 +200,48 @@
     }
   }
 
-  // --- delete confirmation ---------------------------------------------------
+  // --- confirmations (delete, bulk delete, import) ---------------------------
   let confirmOpen = $state(false)
   let confirmMessage = $state('')
   let confirmAction = $state<(() => Promise<void>) | null>(null)
+  let confirmTitle = $state('Delete')
+  let confirmText = $state('Delete')
+  let confirmDone = $state('Deleted')
+  let confirmVariant = $state<'danger' | 'primary'>('danger')
   let deleting = $state(false)
 
-  function askDelete(message: string, action: () => Promise<void>) {
+  function askConfirm(
+    message: string,
+    action: () => Promise<void>,
+    title = 'Delete',
+    text = 'Delete',
+    done = 'Deleted',
+    variant: 'danger' | 'primary' = 'danger'
+  ) {
     confirmMessage = message
     confirmAction = action
+    confirmTitle = title
+    confirmText = text
+    confirmDone = done
+    confirmVariant = variant
     confirmOpen = true
   }
 
-  async function runConfirmedDelete() {
+  const askDelete = (message: string, action: () => Promise<void>) => askConfirm(message, action)
+
+  async function runConfirmedAction() {
     if (!confirmAction) return
     deleting = true
     try {
       await confirmAction()
-      notifications.success('Deleted')
+      notifications.success(confirmDone)
       confirmOpen = false
-      await load()
     } catch (e) {
       notifications.error(e instanceof Error ? e.message : String(e))
     } finally {
+      // Reload even on failure: a bulk action may have half-completed.
       deleting = false
+      await load()
     }
   }
 
@@ -233,6 +252,7 @@
   let editorKind = $state<EditorKind>('variant')
   let editorIsNew = $state(true)
   let saving = $state(false)
+  let attemptedSave = $state(false)
   let fName = $state('')
   let fOriginalName = $state('')
   let fTemplateId = $state('')
@@ -255,6 +275,47 @@
     `${editorIsNew ? 'New' : 'Edit'} ${editorTitles[editorKind].toLowerCase()}`
   )
 
+  // --- inline validation (the same rules the Go handlers enforce) ------------
+  // Errors surface once the first save is attempted; before that a pristine
+  // form would shout at the user for not having typed yet.
+  let nameProblem = $derived.by(() => {
+    if (editorKind === 'variant') {
+      const name = fName.trim()
+      if (!name) return 'Give the variant a name.'
+      if (name.includes('/')) return 'The variant name cannot contain “/”.'
+      return ''
+    }
+    if (editorKind === 'template') return fName.trim() ? '' : 'Give the template a name.'
+    return ''
+  })
+  let modelProblem = $derived(
+    editorKind === 'variant' || editorKind === 'model' || editorKind === 'keymodel'
+      ? fModel.trim()
+        ? ''
+        : editorKind === 'variant'
+          ? 'Choose a backing model or combo.'
+          : 'Choose a model.'
+      : ''
+  )
+  let keyProblem = $derived(
+    editorKind === 'key' || editorKind === 'keymodel'
+      ? fKeyId.trim()
+        ? ''
+        : 'Choose an API key.'
+      : ''
+  )
+  let entryProblem = $derived.by(() => {
+    if (draft.mode === 'chat') {
+      return draft.turns.some((t) => t.content.trim())
+        ? ''
+        : 'Scripted chat needs at least one non-empty turn.'
+    }
+    return draft.content.trim() ? '' : 'Write the prompt this injection attaches.'
+  })
+  let editorProblem = $derived(nameProblem || modelProblem || keyProblem || entryProblem)
+
+  const fieldError = (problem: string) => (attemptedSave ? problem : '')
+
   function openEditor(kind: EditorKind) {
     editorKind = kind
     editorIsNew = true
@@ -266,6 +327,7 @@
     fSampling = { temperature: '', topP: '', maxTokens: '' }
     draft = emptyDraft()
     tplName = ''
+    attemptedSave = false
     editorOpen = true
   }
 
@@ -340,6 +402,9 @@
 
   async function saveEditor() {
     if (!doc) return
+    attemptedSave = true
+    // The inline errors above the fields are the message; no toast echo.
+    if (editorProblem) return
     saving = true
     try {
       if (editorKind === 'variant') {
@@ -441,6 +506,272 @@
     )
   }
 
+  // --- bulk actions over the rows a section currently lists ------------------
+  // Each job is one existing save/delete endpoint, so the server-side
+  // validation of the single-coordinate path applies to every bulk write too.
+  // Failures are collected, not aborted — a blocked row must not stop the rest.
+  let bulkBusy = $state(false)
+
+  async function runBatch(work: Array<() => Promise<unknown>>) {
+    const failures: string[] = []
+    for (const job of work) {
+      try {
+        await job()
+      } catch (e) {
+        failures.push(e instanceof Error ? e.message : String(e))
+      }
+    }
+    return { done: work.length - failures.length, failures }
+  }
+
+  async function runBulk(
+    jobs: Array<() => Promise<unknown>>,
+    done: string,
+    failure: string
+  ): Promise<void> {
+    if (bulkBusy || jobs.length === 0) return
+    bulkBusy = true
+    try {
+      const result = await runBatch(jobs)
+      if (result.failures.length) {
+        throw new Error(`${failure}: ${result.failures.length} of ${jobs.length} failed — ${result.failures[0]}`)
+      }
+      notifications.success(done)
+    } finally {
+      bulkBusy = false
+      await load()
+    }
+  }
+
+  const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+  function bulkEnableVariants(enabled: boolean) {
+    const jobs = visibleVariants
+      .filter(([, v]) => v.enabled !== enabled)
+      .map(([name, v]) => () =>
+        api.savePromptInjectionVariant(name, v.model, { ...entryToInput(v), enabled }, v.sampling)
+      )
+    void runBulk(jobs, `${enabled ? 'Enabled' : 'Disabled'} ${plural(jobs.length, 'variant')}`, 'Bulk update')
+  }
+
+  function bulkDeleteVariants() {
+    const rows = [...visibleVariants]
+    askDelete(
+      `Delete ${plural(rows.length, 'listed variant')}? Requests for these names will stop being served.`,
+      () =>
+        runBatch(rows.map(([name]) => () => api.deletePromptInjectionVariant(name))).then(
+          (r) => {
+            if (r.failures.length) throw new Error(`${r.failures.length} of ${rows.length} could not be deleted — ${r.failures[0]}`)
+          }
+        )
+    )
+  }
+
+  function bulkEnableModels(enabled: boolean) {
+    const jobs = visiblePrompts
+      .filter(([, entry]) => entry.enabled !== enabled)
+      .map(([model, entry]) => () =>
+        api.savePromptInjectionModel(model, { ...entryToInput(entry), enabled })
+      )
+    void runBulk(jobs, `${enabled ? 'Enabled' : 'Disabled'} ${plural(jobs.length, 'model injection')}`, 'Bulk update')
+  }
+
+  function bulkDeleteModels() {
+    const rows = [...visiblePrompts]
+    askDelete(
+      `Remove ${plural(rows.length, 'listed per-model injection')}? Every caller of these models loses the prompt.`,
+      () =>
+        runBatch(rows.map(([model]) => () => api.deletePromptInjectionModel(model))).then((r) => {
+          if (r.failures.length) throw new Error(`${r.failures.length} of ${rows.length} could not be deleted — ${r.failures[0]}`)
+        })
+    )
+  }
+
+  function bulkEnableKeys(enabled: boolean) {
+    const keyJobs = visibleByKey
+      .filter(([, entry]) => entry.enabled !== enabled)
+      .map(([keyId, entry]) => () =>
+        api.savePromptInjectionKey(keyId, { ...entryToInput(entry), enabled })
+      )
+    const keyModelJobs = visibleKeyModels
+      .filter((row) => row.entry.enabled !== enabled)
+      .map((row) => () =>
+        api.savePromptInjectionKeyModel(row.keyId, row.model, { ...entryToInput(row.entry), enabled })
+      )
+    const jobs = [...keyJobs, ...keyModelJobs]
+    void runBulk(jobs, `${enabled ? 'Enabled' : 'Disabled'} ${plural(jobs.length, 'key injection')}`, 'Bulk update')
+  }
+
+  function bulkDeleteKeys() {
+    const keyRows = [...visibleByKey]
+    const keyModelRows = [...visibleKeyModels]
+    const total = keyRows.length + keyModelRows.length
+    askDelete(
+      `Remove ${plural(total, 'listed key injection')}? Those requests lose the prompt.`,
+      () =>
+        runBatch([
+          ...keyRows.map(([keyId]) => () => api.deletePromptInjectionKey(keyId)),
+          ...keyModelRows.map((row) => () => api.deletePromptInjectionKey(row.keyId, row.model)),
+        ]).then((r) => {
+          if (r.failures.length) throw new Error(`${r.failures.length} of ${total} could not be deleted — ${r.failures[0]}`)
+        })
+    )
+  }
+
+  function bulkDeleteTemplates() {
+    const rows = [...visibleTemplates]
+    askDelete(
+      `Delete ${plural(rows.length, 'listed template')}? Injections already copied from them are not affected.`,
+      () =>
+        runBatch(rows.map((t) => () => api.deletePromptInjectionTemplate(t.id))).then((r) => {
+          if (r.failures.length) throw new Error(`${r.failures.length} of ${rows.length} could not be deleted — ${r.failures[0]}`)
+        })
+    )
+  }
+
+  // --- export / import ---------------------------------------------------------
+  // The file is the GET document's writable half in the same shape the save
+  // endpoints accept, so an import is a sequence of ordinary coordinate saves.
+  type ImportBundle = {
+    kind?: string
+    version?: number
+    global?: PromptInjectionEntry | null
+    models?: Record<string, PromptInjectionEntry>
+    byKey?: Record<string, PromptInjectionEntry>
+    byKeyModel?: Record<string, Record<string, PromptInjectionEntry>>
+    variants?: Record<string, PromptInjectionVariant>
+    templates?: PromptTemplate[]
+  }
+
+  function exportData() {
+    if (!doc) return
+    const bundle: ImportBundle & { kind: string; version: number; exportedAt: string } = {
+      kind: '9router-next.prompt-injection',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      global: doc.global,
+      models: doc.prompts,
+      byKey: doc.byKey,
+      byKeyModel: doc.byKeyModel,
+      variants: doc.variants,
+      templates: doc.templates,
+    }
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `prompt-injection-${new Date().toISOString().slice(0, 10)}.json`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  let importFileEl = $state<HTMLInputElement | null>(null)
+
+  function pickImportFile() {
+    importFileEl?.click()
+  }
+
+  async function onImportFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    let bundle: ImportBundle
+    try {
+      bundle = JSON.parse(await file.text()) as ImportBundle
+    } catch {
+      notifications.error('That file is not valid JSON')
+      return
+    }
+    if (!bundle || typeof bundle !== 'object' || bundle.kind !== '9router-next.prompt-injection') {
+      notifications.error('That file is not a prompt-injection export')
+      return
+    }
+    const globalEntry = bundle.global
+    const models = Object.entries(bundle.models && typeof bundle.models === 'object' ? bundle.models : {})
+    const byKey = Object.entries(bundle.byKey && typeof bundle.byKey === 'object' ? bundle.byKey : {})
+    const byKeyModel = Object.entries(
+      bundle.byKeyModel && typeof bundle.byKeyModel === 'object' ? bundle.byKeyModel : {}
+    ).flatMap(([keyId, scoped]) =>
+      Object.entries(scoped ?? {}).map(([model, entry]) => ({ keyId, model, entry: entry as PromptInjectionEntry }))
+    )
+    const variants = Object.entries(
+      bundle.variants && typeof bundle.variants === 'object' ? bundle.variants : {}
+    )
+    const templates = (Array.isArray(bundle.templates) ? bundle.templates : []).filter(
+      (t) => t && t.name?.trim()
+    )
+    const total =
+      (globalEntry ? 1 : 0) + models.length + byKey.length + byKeyModel.length + variants.length + templates.length
+    if (total === 0) {
+      notifications.error('That export carries no injections or templates')
+      return
+    }
+    const parts = [
+      globalEntry ? '1 global' : '',
+      variants.length ? `${plural(variants.length, 'variant')}` : '',
+      models.length ? `${plural(models.length, 'model injection')}` : '',
+      byKey.length + byKeyModel.length ? `${plural(byKey.length + byKeyModel.length, 'key injection')}` : '',
+      templates.length ? `${plural(templates.length, 'template')}` : '',
+    ].filter(Boolean)
+    askConfirm(
+      `Import ${parts.join(', ')}? Matching targets on this gateway are overwritten.`,
+      async () => {
+        if (bulkBusy) return
+        bulkBusy = true
+        try {
+          const jobs: Array<() => Promise<unknown>> = []
+          if (globalEntry) {
+            jobs.push(() => api.savePromptInjectionGlobal(entryToInput(globalEntry)))
+          }
+          for (const [name, v] of variants) {
+            jobs.push(() =>
+              api.savePromptInjectionVariant(
+                name,
+                v.model,
+                { ...entryToInput(v), name: v.name ?? null },
+                v.sampling
+              )
+            )
+          }
+          for (const [model, entry] of models) {
+            jobs.push(() => api.savePromptInjectionModel(model, entryToInput(entry)))
+          }
+          for (const [keyId, entry] of byKey) {
+            jobs.push(() => api.savePromptInjectionKey(keyId, entryToInput(entry)))
+          }
+          for (const row of byKeyModel) {
+            jobs.push(() => api.savePromptInjectionKeyModel(row.keyId, row.model, entryToInput(row.entry)))
+          }
+          for (const template of templates) {
+            jobs.push(() =>
+              api.savePromptInjectionTemplate({
+                ...(template.id ? { id: template.id } : {}),
+                ...draftToInput(draftFromEntry(template), false),
+                name: template.name,
+              })
+            )
+          }
+          const result = await runBatch(jobs)
+          if (result.failures.length) {
+            throw new Error(
+              `${result.failures.length} of ${jobs.length} could not be imported — ${result.failures[0]}`
+            )
+          }
+        } finally {
+          bulkBusy = false
+        }
+      },
+      'Import',
+      'Import',
+      'Imported',
+      'primary'
+    )
+  }
+
+  // --- request stack preview ---------------------------------------------------
+  let previewOpen = $state(false)
+
   const inputCls =
     'h-9 w-full rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-text-main placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500'
   const labelCls = 'mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle'
@@ -467,6 +798,9 @@
     onQuery={(value) => (query = value)}
     onRefresh={load}
     onNewVariant={() => openEditor('variant')}
+    onPreview={() => (previewOpen = true)}
+    onExport={exportData}
+    onImport={pickImportFile}
   />
 
   <SummaryTiles
@@ -523,6 +857,10 @@
         onAdd={() => openEditor('variant')}
         onToggle={toggleVariant}
         onEdit={openEditVariant}
+        bulkBusy={bulkBusy}
+        onEnableAll={() => bulkEnableVariants(true)}
+        onDisableAll={() => bulkEnableVariants(false)}
+        onDeleteAll={bulkDeleteVariants}
         onDelete={(name) =>
           askDelete(`Delete variant "${name}"? Requests for it will stop being served.`, () =>
             api.deletePromptInjectionVariant(name).then(() => undefined)
@@ -553,6 +891,10 @@
           onAdd={() => openEditor('model')}
           onToggle={toggleModel}
           onEdit={openEditModel}
+          bulkBusy={bulkBusy}
+          onEnableAll={() => bulkEnableModels(true)}
+          onDisableAll={() => bulkEnableModels(false)}
+          onDeleteAll={bulkDeleteModels}
           onDelete={(model) =>
             askDelete(`Remove the injection for model "${model}"?`, () =>
               api.deletePromptInjectionModel(model).then(() => undefined)
@@ -573,6 +915,10 @@
           onToggleKeyModel={toggleKeyModel}
           onEditKey={openEditKey}
           onEditKeyModel={openEditKeyModel}
+          bulkBusy={bulkBusy}
+          onEnableAll={() => bulkEnableKeys(true)}
+          onDisableAll={() => bulkEnableKeys(false)}
+          onDeleteAll={bulkDeleteKeys}
           onDeleteKey={(keyId) =>
             askDelete(`Remove the injection for key "${keyLabel(keyId)}"?`, () =>
               api.deletePromptInjectionKey(keyId).then(() => undefined)
@@ -593,6 +939,8 @@
         onAdd={() => openEditor('template')}
         onUse={applyTemplateToVariant}
         onEdit={openEditTemplate}
+        bulkBusy={bulkBusy}
+        onDeleteAll={bulkDeleteTemplates}
         onDelete={(template) =>
           askDelete(
             `Delete template "${template.name}"? Injections copied from it are not affected.`,
@@ -620,15 +968,21 @@
           bind:value={fName}
           maxlength="80"
           placeholder="e.g. deepseek-uncensored"
-          class="{inputCls} font-mono"
+          aria-invalid={attemptedSave && !!nameProblem}
+          class="{inputCls} font-mono {attemptedSave && nameProblem ? 'border-error focus:border-error focus:ring-error' : ''}"
         />
-        <p class="mt-1 text-[10px] text-text-subtle">No “/” — clients request this exact name as the model.</p>
+        {#if attemptedSave && nameProblem}
+          <p class="mt-1 text-[10px] text-error">{nameProblem}</p>
+        {:else}
+          <p class="mt-1 text-[10px] text-text-subtle">No “/” — clients request this exact name as the model.</p>
+        {/if}
       </div>
       <Picker
         label="Backing — a provider/model or a combo name"
         bind:value={fModel}
         options={[...(doc?.combos ?? []), ...(doc?.models ?? [])]}
         placeholder="provider/model or combo"
+        error={fieldError(modelProblem)}
       />
       <div>
         <span class={labelCls}>Locked sampling <span class="normal-case tracking-normal text-text-subtle">(optional — overrides the client)</span></span>
@@ -643,28 +997,34 @@
         <div>
           <span class={labelCls}>API key</span>
           {#if (doc?.keys.length ?? 0) > 0}
-            <select bind:value={fKeyId} class={inputCls}>
+            <select bind:value={fKeyId} class="{inputCls} {attemptedSave && keyProblem ? 'border-error' : ''}">
               {#each doc?.keys ?? [] as key (key.id)}
                 <option value={key.id}>{key.name || key.id}</option>
               {/each}
             </select>
           {:else}
-            <input type="text" bind:value={fKeyId} placeholder="API key id" class="{inputCls} font-mono" />
+            <input type="text" bind:value={fKeyId} placeholder="API key id" class="{inputCls} font-mono {attemptedSave && keyProblem ? 'border-error' : ''}" />
+          {/if}
+          {#if attemptedSave && keyProblem}
+            <p class="mt-1 text-[10px] text-error">{keyProblem}</p>
           {/if}
         </div>
       {/if}
-      <Picker label="Model" bind:value={fModel} options={doc?.models ?? []} placeholder="provider/model" />
+      <Picker label="Model" bind:value={fModel} options={doc?.models ?? []} placeholder="provider/model" error={fieldError(modelProblem)} />
     {:else if editorKind === 'key'}
       <div>
         <span class={labelCls}>API key</span>
         {#if (doc?.keys.length ?? 0) > 0}
-          <select bind:value={fKeyId} class={inputCls}>
+          <select bind:value={fKeyId} class="{inputCls} {attemptedSave && keyProblem ? 'border-error' : ''}">
             {#each doc?.keys ?? [] as key (key.id)}
               <option value={key.id}>{key.name || key.id}</option>
             {/each}
           </select>
         {:else}
-          <input type="text" bind:value={fKeyId} placeholder="API key id" class="{inputCls} font-mono" />
+          <input type="text" bind:value={fKeyId} placeholder="API key id" class="{inputCls} font-mono {attemptedSave && keyProblem ? 'border-error' : ''}" />
+        {/if}
+        {#if attemptedSave && keyProblem}
+          <p class="mt-1 text-[10px] text-error">{keyProblem}</p>
         {/if}
       </div>
     {:else if editorKind === 'template'}
@@ -676,12 +1036,20 @@
           bind:value={fName}
           maxlength="80"
           placeholder="e.g. Terse answers"
-          class={inputCls}
+          class="{inputCls} {attemptedSave && nameProblem ? 'border-error' : ''}"
         />
+        {#if attemptedSave && nameProblem}
+          <p class="mt-1 text-[10px] text-error">{nameProblem}</p>
+        {/if}
       </div>
     {/if}
 
-    <EntryFields bind:draft templates={doc?.templates ?? []} showName={editorKind !== 'template'} />
+    <EntryFields
+      bind:draft
+      templates={doc?.templates ?? []}
+      showName={editorKind !== 'template'}
+      error={fieldError(entryProblem)}
+    />
 
     {#if editorKind !== 'template'}
       <div class="rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
@@ -706,12 +1074,25 @@
   {/snippet}
 </Modal>
 
+<StackPreview isOpen={previewOpen} onClose={() => (previewOpen = false)} {doc} />
+
+<input
+  bind:this={importFileEl}
+  type="file"
+  accept="application/json,.json"
+  class="hidden"
+  aria-hidden="true"
+  tabindex="-1"
+  onchange={onImportFile}
+/>
+
 <ConfirmModal
   isOpen={confirmOpen}
   onClose={() => (confirmOpen = false)}
-  onConfirm={runConfirmedDelete}
-  title="Delete"
+  onConfirm={runConfirmedAction}
+  title={confirmTitle}
   message={confirmMessage}
-  confirmText="Delete"
+  confirmText={confirmText}
+  variant={confirmVariant}
   loading={deleting}
 />

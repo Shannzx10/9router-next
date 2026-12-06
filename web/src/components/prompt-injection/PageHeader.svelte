@@ -1,5 +1,7 @@
 <script lang="ts">
   import RibbonLoader from '../../lib/ui/RibbonLoader.svelte'
+  import Menu from '../../lib/ui/Menu.svelte'
+  import MenuItem from '../../lib/ui/MenuItem.svelte'
   import type { KindFilter } from './ui'
 
   // The page header: icon chip, live counts, the verbs, and the kind filter
@@ -16,6 +18,9 @@
     onQuery,
     onRefresh,
     onNewVariant,
+    onPreview,
+    onExport,
+    onImport,
   }: {
     headerCount: string
     totalTargets: number
@@ -28,6 +33,9 @@
     onQuery: (value: string) => void
     onRefresh: () => void
     onNewVariant: () => void
+    onPreview: () => void
+    onExport: () => void
+    onImport: () => void
   } = $props()
 </script>
 
@@ -55,6 +63,19 @@
       </p>
     </div>
     <div class="flex shrink-0 items-center gap-1.5">
+      <button
+        type="button"
+        onclick={onPreview}
+        class="flex size-8 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+        title="Preview the stack a request would carry"
+        aria-label="Preview request stack"
+      >
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">stacks</span>
+      </button>
+      <Menu label="Prompt injection data" triggerIcon="more_horiz" iconOnly hideLabel>
+        <MenuItem label="Export JSON" icon="download" onSelect={onExport} />
+        <MenuItem label="Import JSON…" icon="upload" onSelect={onImport} />
+      </Menu>
       <button
         type="button"
         onclick={onRefresh}

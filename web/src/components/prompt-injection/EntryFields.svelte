@@ -10,10 +10,12 @@
     draft = $bindable(),
     templates = [],
     showName = true,
+    error = '',
   }: {
     draft: EntryDraft
     templates?: PromptTemplate[]
     showName?: boolean
+    error?: string
   } = $props()
 
   let selectedTemplate = $state('')
@@ -132,6 +134,10 @@
         Add turn
       </button>
     </div>
+  {/if}
+
+  {#if error}
+    <p class="text-[11px] text-error">{error}</p>
   {/if}
 
   <div class="flex flex-wrap items-end gap-4">

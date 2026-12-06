@@ -1,5 +1,6 @@
 <script lang="ts">
   import Toggle from '../../lib/ui/Toggle.svelte'
+  import { updatedLabel } from './ui'
 
   // One injection row: name, target coordinates as compact pills, the
   // one-line preview, then the switch and the two verbs. Every target kind
@@ -13,6 +14,7 @@
     enabled = true,
     busy = false,
     toggleLabel = 'Enabled',
+    updatedAt = null,
     onToggle,
     onEdit,
     onDelete,
@@ -24,11 +26,14 @@
     enabled?: boolean
     busy?: boolean
     toggleLabel?: string
+    updatedAt?: string | null
     onToggle?: (value: boolean) => void
     onEdit?: () => void
     onDelete?: () => void
     onUse?: () => void
   } = $props()
+
+  let updated = $derived(updatedLabel(updatedAt))
 
   const toneClass: Record<Tone, string> = {
     brand: 'border-brand-500/25 bg-brand-500/10 text-brand-500',
@@ -48,6 +53,9 @@
         <span class="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-400">
           disabled
         </span>
+      {/if}
+      {#if updated}
+        <span class="shrink-0 text-[10px] tabular-nums text-text-subtle" title={updatedAt ?? ''}>{updated}</span>
       {/if}
     </div>
     {#if subtitle}

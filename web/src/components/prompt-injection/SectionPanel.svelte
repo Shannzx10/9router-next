@@ -1,15 +1,19 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import Menu from '../../lib/ui/Menu.svelte'
+  import MenuItem from '../../lib/ui/MenuItem.svelte'
 
   // One framed panel for a target kind. The header carries the icon, the
   // kind, its live count and the action that adds another one; the body is a
-  // divided list so every kind reads the same way.
+  // divided list so every kind reads the same way. A section with several
+  // rows also gets one bulk menu instead of a button per verb.
   let {
     icon,
     title,
     subtitle,
     count,
     actions,
+    bulk,
     children,
   }: {
     icon: string
@@ -17,6 +21,15 @@
     subtitle?: string
     count: number
     actions?: Snippet
+    bulk?: {
+      noun: string
+      busy: boolean
+      allEnabled?: boolean
+      anyEnabled?: boolean
+      onEnableAll?: () => void
+      onDisableAll?: () => void
+      onDeleteAll?: () => void
+    }
     children: Snippet
   } = $props()
 </script>
@@ -37,9 +50,46 @@
         <p class="mt-0.5 text-[11px] leading-snug text-text-muted">{subtitle}</p>
       {/if}
     </div>
-    {#if actions}
+    {#if actions || bulk}
       <div class="flex shrink-0 items-center gap-1.5">
-        {@render actions()}
+        {#if bulk}
+          <Menu
+            label={`Bulk actions for ${title}`}
+            triggerIcon="checklist"
+            iconOnly
+            hideLabel
+            disabled={bulk.busy}
+          >
+            {#if bulk.onEnableAll}
+              <MenuItem
+                label="Enable all"
+                icon="toggle_on"
+                disabled={bulk.busy || bulk.allEnabled}
+                onSelect={bulk.onEnableAll}
+              />
+            {/if}
+            {#if bulk.onDisableAll}
+              <MenuItem
+                label="Disable all"
+                icon="toggle_off"
+                disabled={bulk.busy || !bulk.anyEnabled}
+                onSelect={bulk.onDisableAll}
+              />
+            {/if}
+            {#if bulk.onDeleteAll}
+              <MenuItem
+                label={`Delete all ${bulk.noun}…`}
+                icon="delete_sweep"
+                danger
+                disabled={bulk.busy}
+                onSelect={bulk.onDeleteAll}
+              />
+            {/if}
+          </Menu>
+        {/if}
+        {#if actions}
+          {@render actions()}
+        {/if}
       </div>
     {/if}
   </div>

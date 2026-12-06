@@ -16,6 +16,10 @@
     onToggle,
     onEdit,
     onDelete,
+    bulkBusy,
+    onEnableAll,
+    onDisableAll,
+    onDeleteAll,
   }: {
     rows: Array<[string, PromptInjectionVariant]>
     searching: boolean
@@ -24,6 +28,10 @@
     onToggle: (name: string, variant: PromptInjectionVariant, enabled: boolean) => void
     onEdit: (name: string, variant: PromptInjectionVariant) => void
     onDelete: (name: string) => void
+    bulkBusy: boolean
+    onEnableAll: () => void
+    onDisableAll: () => void
+    onDeleteAll: () => void
   } = $props()
 </script>
 
@@ -32,6 +40,15 @@
   title="Variants"
   count={rows.length}
   subtitle="Custom-named models: picking the variant serves its backing model with this prompt; the raw model stays untouched."
+  bulk={{
+    noun: 'variants',
+    busy: bulkBusy,
+    allEnabled: rows.length > 0 && rows.every(([, v]) => v.enabled),
+    anyEnabled: rows.some(([, v]) => v.enabled),
+    onEnableAll,
+    onDisableAll,
+    onDeleteAll,
+  }}
 >
   {#snippet actions()}
     <button type="button" class={actionBtn} onclick={onAdd}>
@@ -60,6 +77,7 @@
           ...(variant.sampling ? [tag('sampling locked', 'info')] : []),
         ]}
         enabled={variant.enabled}
+        updatedAt={variant.updatedAt}
         {busy}
         onToggle={(v) => onToggle(name, variant, v)}
         onEdit={() => onEdit(name, variant)}

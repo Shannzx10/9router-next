@@ -54,6 +54,7 @@
         ...(entry.templateName ? [tag(`from ${entry.templateName}`, 'info')] : []),
       ]}
       enabled={entry.enabled}
+      updatedAt={entry.updatedAt}
       {busy}
       onToggle={onToggle}
       onEdit={onEdit}

@@ -22,6 +22,10 @@
     onEditKeyModel,
     onDeleteKey,
     onDeleteKeyModel,
+    bulkBusy,
+    onEnableAll,
+    onDisableAll,
+    onDeleteAll,
   }: {
     byKey: Array<[string, PromptInjectionEntry]>
     byKeyModel: Array<{ keyId: string; model: string; entry: PromptInjectionEntry }>
@@ -36,6 +40,10 @@
     onEditKeyModel: (keyId: string, model: string, entry: PromptInjectionEntry) => void
     onDeleteKey: (keyId: string) => void
     onDeleteKeyModel: (keyId: string, model: string) => void
+    bulkBusy: boolean
+    onEnableAll: () => void
+    onDisableAll: () => void
+    onDeleteAll: () => void
   } = $props()
 </script>
 
@@ -44,6 +52,19 @@
   title="Per API key"
   count={byKey.length + byKeyModel.length}
   subtitle="Injections that only fire for one client key — plain, or narrowed to one model."
+  bulk={{
+    noun: 'key injections',
+    busy: bulkBusy,
+    allEnabled:
+      byKey.length + byKeyModel.length > 0 &&
+      byKey.every(([, entry]) => entry.enabled) &&
+      byKeyModel.every((row) => row.entry.enabled),
+    anyEnabled:
+      byKey.some(([, entry]) => entry.enabled) || byKeyModel.some((row) => row.entry.enabled),
+    onEnableAll,
+    onDisableAll,
+    onDeleteAll,
+  }}
 >
   {#snippet actions()}
     <button type="button" class={actionBtn} onclick={onAddKeyModel}>
@@ -75,6 +96,7 @@
           ...(entry.templateName ? [tag(`from ${entry.templateName}`, 'info')] : []),
         ]}
         enabled={entry.enabled}
+        updatedAt={entry.updatedAt}
         {busy}
         onToggle={(v) => onToggleKey(keyId, entry, v)}
         onEdit={() => onEditKey(keyId, entry)}
@@ -92,6 +114,7 @@
           ...(row.entry.templateName ? [tag(`from ${row.entry.templateName}`, 'info')] : []),
         ]}
         enabled={row.entry.enabled}
+        updatedAt={row.entry.updatedAt}
         {busy}
         onToggle={(v) => onToggleKeyModel(row.keyId, row.model, row.entry, v)}
         onEdit={() => onEditKeyModel(row.keyId, row.model, row.entry)}
