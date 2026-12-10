@@ -1,29 +1,44 @@
 <script lang="ts">
-  import { ChevronRight, Globe, Layers, Plus, Search, Trash2, X } from 'lucide-svelte'
+  import { Globe, Layers, Plus, Search, Trash2, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection } from '../../api/client'
   import { getProvidersByKind, type ProviderCatalogItem } from '../../lib/providers'
-  import Badge from '../../lib/ui/Badge.svelte'
-  import ProviderArtwork from '../providers/ProviderArtwork.svelte'
+  import { notifications } from '../../lib/notifications'
   import Button from '../../lib/ui/Button.svelte'
+  import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
+  import ProviderArtwork from '../providers/ProviderArtwork.svelte'
+  import MediaProviderCard from './MediaProviderCard.svelte'
+
   interface Props {
     connections?: ProviderConnection[]
     combos?: Combo[]
+    /** App flips this true when the provider catalog has landed; the catalog
+     *  array itself is not a rune, so it must be a dependency here. */
+    catalogLoaded?: boolean
     onRefresh: () => void
     onSelectProvider: (kind: 'webSearch' | 'webFetch', providerId: string) => void
   }
 
-  let { connections = [], combos = [], onRefresh, onSelectProvider }: Props = $props()
+  let {
+    connections = [],
+    combos = [],
+    catalogLoaded = true,
+    onRefresh,
+    onSelectProvider,
+  }: Props = $props()
 
-  let searchProviders = $derived(getProvidersByKind('webSearch'))
-  let fetchProviders = $derived(getProvidersByKind('webFetch'))
+  let searchProviders = $derived(catalogLoaded ? getProvidersByKind('webSearch') : [])
+  let fetchProviders = $derived(catalogLoaded ? getProvidersByKind('webFetch') : [])
   let searchCombos = $derived(combos.filter((c) => c.kind === 'webSearch'))
   let fetchCombos = $derived(combos.filter((c) => c.kind === 'webFetch'))
+
   let creatingKind = $state<'webSearch' | 'webFetch' | null>(null)
   let newComboName = $state('')
   let managingCombo = $state<Combo | null>(null)
   let manageName = $state('')
   let manageModels = $state<string[]>([])
   let isSubmitting = $state(false)
+  let confirmDeleteOpen = $state(false)
 
   function parseModels(combo: Combo): string[] {
     if (Array.isArray(combo.models)) return combo.models
@@ -35,17 +50,11 @@
     }
   }
 
-  function getStats(providerId: string, noAuth = false) {
-    const list = connections.filter((c) => c.provider === providerId)
-    const connected = list.filter((c) => (c.testStatus === 'active' || c.testStatus === 'success' || !c.testStatus) && c.isActive === 1 && !c.lastError).length
-    const error = list.filter((c) => c.testStatus === 'error' || !!c.lastError).length
-    return { total: list.length, connected, error, allDisabled: list.length > 0 && list.every((c) => c.isActive === 0), noAuth }
-  }
-
   function openCreateDialog(kind: 'webSearch' | 'webFetch') {
     creatingKind = kind
     const base = kind === 'webSearch' ? 'search-combo' : 'fetch-combo'
-    let name = base, i = 1
+    let name = base,
+      i = 1
     const existing = new Set(combos.map((c) => c.name))
     while (existing.has(name)) name = `${base}-${i++}`
     newComboName = name
@@ -56,10 +65,13 @@
     isSubmitting = true
     try {
       await api.createCombo({ name: newComboName.trim(), kind: creatingKind, models: [] })
+      notifications.success(`Combo "${newComboName.trim()}" created`)
       creatingKind = null
       onRefresh()
     } catch (err) {
-      alert(`Failed to create combo: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(
+        `Failed to create combo: ${err instanceof Error ? err.message : String(err)}`
+      )
     } finally {
       isSubmitting = false
     }
@@ -71,6 +83,7 @@
     const suffix = combo.kind === 'webFetch' ? '/fetch' : '/search'
     manageModels = parseModels(combo).map((m) => (m.includes('/') ? m : `${m}${suffix}`))
   }
+
   function addModelToManage(p: ProviderCatalogItem) {
     const suffix = managingCombo?.kind === 'webFetch' ? '/fetch' : '/search'
     const id = `${p.id}${suffix}`
@@ -78,6 +91,7 @@
       manageModels = [...manageModels, id]
     }
   }
+
   function removeModelFromManage(idx: number) {
     manageModels = manageModels.filter((_, i) => i !== idx)
   }
@@ -86,218 +100,289 @@
     if (!managingCombo || !manageName.trim()) return
     isSubmitting = true
     try {
-      await api.updateCombo(managingCombo.id, { name: manageName.trim(), models: manageModels, kind: managingCombo.kind })
+      await api.updateCombo(managingCombo.id, {
+        name: manageName.trim(),
+        models: manageModels,
+        kind: managingCombo.kind,
+      })
+      notifications.success('Combo saved')
       managingCombo = null
       onRefresh()
     } catch (err) {
-      alert(`Failed to update combo: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to update combo: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       isSubmitting = false
     }
   }
 
   async function handleDeleteCombo() {
-    if (!managingCombo || !confirm(`Delete combo "${managingCombo.name}"?`)) return
+    if (!managingCombo) return
     isSubmitting = true
     try {
       await api.deleteCombo(managingCombo.id)
+      notifications.success(`Combo "${managingCombo.name}" deleted`)
       managingCombo = null
+      confirmDeleteOpen = false
       onRefresh()
     } catch (err) {
-      alert(`Failed to delete combo: ${err instanceof Error ? err.message : String(err)}`)
+      notifications.error(`Failed to delete combo: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       isSubmitting = false
     }
   }
+
+  let totalProviders = $derived(searchProviders.length + fetchProviders.length)
+
+  const labelCls = 'mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle'
+  const fieldCls =
+    'w-full rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-text-main placeholder:text-text-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500'
 </script>
 
-{#snippet sectionBlock(title: string, Icon: any, kind: 'webSearch' | 'webFetch', providers: ProviderCatalogItem[], sectionCombos: Combo[])}
-  <div class="space-y-4">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">
-        <div class="size-8 rounded-lg bg-brand-500/10 flex items-center justify-center text-brand-500">
-          <Icon class="w-4 h-4" />
+{#snippet sectionBlock(
+  title: string,
+  description: string,
+  Icon: typeof Search,
+  iconName: string,
+  kind: 'webSearch' | 'webFetch',
+  providers: ProviderCatalogItem[],
+  sectionCombos: Combo[]
+)}
+  <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+    <div class="flex items-start gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5">
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{iconName}</span>
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <h2 class="text-sm font-semibold text-text-main">{title}</h2>
+          <span class="rounded-full border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
+            {providers.length}
+          </span>
+          {#if sectionCombos.length > 0}
+            <span class="rounded-full border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
+              {sectionCombos.length} combos
+            </span>
+          {/if}
         </div>
-        <div class="flex items-center gap-2">
-          <h2 class="text-base font-semibold text-text-main">{title}</h2>
-          <span class="text-xs text-text-muted">({providers.length} providers · {sectionCombos.length} combos)</span>
-        </div>
+        <p class="mt-0.5 text-[11px] leading-snug text-text-muted">{description}</p>
       </div>
       <Button size="sm" onclick={() => openCreateDialog(kind)}>
-        <Plus class="w-3.5 h-3.5 mr-1" /> Create Combo
+        <Plus class="mr-1 h-3.5 w-3.5" /> Create Combo
       </Button>
     </div>
 
     {#if sectionCombos.length > 0}
-      <div class="flex flex-col gap-2">
+      <div class="divide-y divide-border-subtle/60 border-b border-border-subtle">
         {#each sectionCombos as combo (combo.id)}
           {@const models = parseModels(combo)}
-          <div
-            role="button"
-            tabindex="0"
+          <button
+            type="button"
             onclick={() => openManageDialog(combo)}
-            onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && openManageDialog(combo)}
-            class="group cursor-pointer text-left focus:outline-none"
+            class="group flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2 sm:px-5"
           >
-            <div class="p-2.5 rounded-xl border border-border bg-surface hover:border-brand-500/40 hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-all flex min-w-0 items-center gap-3">
-              <div class="size-6 rounded-md bg-brand-500/10 flex items-center justify-center shrink-0">
-                <Layers class="w-3.5 h-3.5 text-brand-500" />
-              </div>
-              <code class="text-sm font-mono font-medium flex-1 truncate text-text-main group-hover:text-brand-500 transition-colors">
-                {combo.name}
-              </code>
-              {#if combo.name === (kind === 'webSearch' ? 'search-combo' : 'fetch-combo') || sectionCombos.indexOf(combo) === 0}
-                <Badge variant="success" size="sm">Active Default</Badge>
+            <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+              <Layers class="h-3.5 w-3.5" />
+            </span>
+            <code class="min-w-0 flex-1 truncate font-mono text-xs font-medium text-text-main transition-colors group-hover:text-brand-500">
+              {combo.name}
+            </code>
+            <div class="hidden flex-wrap items-center gap-1 sm:flex">
+              {#each models.slice(0, 6) as model}
+                {@const pid = model.includes('/') ? model.split('/')[0] : model}
+                <span
+                  class="flex size-5 items-center justify-center overflow-hidden rounded border border-border/40 bg-black/5 dark:bg-white/5"
+                  title={pid}
+                >
+                  <ProviderArtwork id={pid} alt={pid} class="size-3.5 object-contain text-[8px] font-semibold leading-none" />
+                </span>
+              {/each}
+              {#if models.length > 6}
+                <span class="ml-1 text-[10px] text-text-muted">+{models.length - 6}</span>
               {/if}
-              <div class="flex flex-wrap items-center gap-1 sm:shrink-0">
-                {#each models.slice(0, 6) as model}
-                  {@const pid = model.includes('/') ? model.split('/')[0] : model}
-                  <div class="size-5 rounded flex items-center justify-center bg-black/5 dark:bg-white/5 border border-border/40 overflow-hidden" title={pid}>
-                    <ProviderArtwork id={pid} alt={pid} class="size-3.5 object-contain text-[8px] leading-none font-semibold" />
-                  </div>
-                {/each}
-                {#if models.length > 6}
-                  <span class="text-[10px] text-text-muted ml-1">+{models.length - 6}</span>
-                {/if}
-              </div>
-              <span class="text-[11px] text-text-muted shrink-0 font-medium">{models.length} {models.length === 1 ? 'model' : 'models'}</span>
-              <ChevronRight class="w-4 h-4 text-text-muted group-hover:text-text-main transition-colors shrink-0" />
             </div>
+            <span class="shrink-0 text-[11px] font-medium text-text-muted">
+              {models.length} {models.length === 1 ? 'model' : 'models'}
+            </span>
+            <span class="material-symbols-outlined text-[16px] text-text-subtle" aria-hidden="true">chevron_right</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if providers.length === 0}
+      <div class="flex flex-col items-center justify-center gap-1.5 px-4 py-10 text-center">
+        <Icon class="h-6 w-6 text-text-subtle" />
+        <p class="text-xs font-medium text-text-main">No {title.toLowerCase()} providers yet</p>
+        <p class="text-[11px] text-text-muted">The gateway catalog does not currently advertise this capability.</p>
+      </div>
+    {:else}
+      <div class="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 xl:grid-cols-4">
+        {#each providers as provider (provider.id)}
+          <MediaProviderCard
+            {provider}
+            {kind}
+            {connections}
+            onSelect={() => onSelectProvider(kind, provider.id)}
+          />
+        {/each}
+      </div>
+    {/if}
+  </section>
+{/snippet}
+
+<div class="flex animate-fade-in flex-col gap-4">
+  <section class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-3">
+          <div class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">travel_explore</span>
+          </div>
+          <h1 class="flex flex-wrap items-center gap-2 text-lg font-bold tracking-tight text-text-main">
+            Web Fetch &amp; Search
+            <span class="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-text-muted">
+              {totalProviders}
+            </span>
+          </h1>
+        </div>
+        <p class="mt-3 max-w-2xl text-xs leading-relaxed text-text-muted">
+          Live search and URL reading endpoints exposed as gateway models. A combo decides which
+          provider serves a request when the first one is unavailable.
+        </p>
+      </div>
+      <div class="grid w-full shrink-0 grid-cols-3 gap-2 lg:w-auto">
+        {#each [{ value: searchProviders.length, label: 'Search' }, { value: fetchProviders.length, label: 'Fetch' }, { value: searchCombos.length + fetchCombos.length, label: 'Combos' }] as stat (stat.label)}
+          <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
+            <div class="text-sm font-bold text-text-main">{stat.value}</div>
+            <div class="text-[10px] font-medium uppercase tracking-wider text-text-subtle">{stat.label}</div>
           </div>
         {/each}
       </div>
-    {:else}
-      <p class="text-xs text-text-muted italic py-1">No combos yet.</p>
-    {/if}
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pt-1">
-      {#each providers as p (p.id)}
-        {@const stats = getStats(p.id, p.noAuth)}
-        <a
-          href="/dashboard/media-providers/{kind}/{p.id}"
-          onclick={(e) => {
-            e.preventDefault()
-            onSelectProvider(kind, p.id)
-          }}
-          class="group block text-left focus:outline-none"
-        >
-          <div class="p-3 rounded-xl border border-border bg-surface hover:border-brand-500/40 hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-all {stats.allDisabled ? 'opacity-50' : ''}">
-            <div class="flex min-w-0 items-center gap-3">
-              <div class="size-8 rounded-lg flex items-center justify-center shrink-0 border border-border/40 overflow-hidden" style="background-color: {p.color && p.color.length > 7 ? p.color : (p.color ?? '#888') + '15'}">
-                <ProviderArtwork id={p.id} alt={p.name} class="size-5 object-contain rounded text-[10px] leading-none font-semibold" />
-              </div>
-              <div class="min-w-0 flex-1">
-                <h3 class="font-semibold text-sm text-text-main group-hover:text-brand-500 transition-colors truncate">{p.name}</h3>
-                <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                  {#if p.noAuth}
-                    <Badge variant="success" size="sm">Ready</Badge>
-                  {:else if stats.allDisabled}
-                    <Badge variant="default" size="sm">Disabled</Badge>
-                  {:else if stats.total === 0}
-                    <span class="text-xs text-text-muted">No connections</span>
-                  {:else}
-                    {#if stats.connected > 0}
-                      <Badge variant="success" size="sm" dot>{stats.connected} Connected</Badge>
-                    {/if}
-                    {#if stats.error > 0}
-                      <Badge variant="error" size="sm" dot>{stats.error} Error</Badge>
-                    {/if}
-                    {#if stats.connected === 0 && stats.error === 0}
-                      <Badge variant="default" size="sm">{stats.total} Added</Badge>
-                    {/if}
-                  {/if}
-                </div>
-              </div>
-            </div>
-          </div>
-        </a>
-      {/each}
     </div>
-  </div>
-{/snippet}
+  </section>
 
-<div class="flex flex-col gap-8 animate-fade-in">
-  {@render sectionBlock('Web Search', Search, 'webSearch', searchProviders, searchCombos)}
-  <div class="border-t border-border"></div>
-  {@render sectionBlock('Web Fetch', Globe, 'webFetch', fetchProviders, fetchCombos)}
+  {@render sectionBlock(
+    'Web Search',
+    'Search APIs that return ranked results; a provider is reachable as <provider>/search.',
+    Search,
+    'search',
+    'webSearch',
+    searchProviders,
+    searchCombos
+  )}
+  {@render sectionBlock(
+    'Web Fetch',
+    'URL readers that extract page content; a provider is reachable as <provider>/fetch.',
+    Globe,
+    'language',
+    'webFetch',
+    fetchProviders,
+    fetchCombos
+  )}
 </div>
 
-{#if creatingKind}
-  <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) creatingKind = null
-    }}
-  >
-    <div class="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-text-main">Create {creatingKind === 'webSearch' ? 'Web Search' : 'Web Fetch'} Combo</h3>
-        <button onclick={() => (creatingKind = null)} class="text-text-muted hover:text-text-main cursor-pointer"><X class="w-5 h-5" /></button>
-      </div>
-      <div>
-        <label for="new-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
-        <input id="new-combo-name" type="text" bind:value={newComboName} class="w-full px-3 py-2 text-sm rounded-lg border border-border bg-bg text-text-main focus:outline-none focus:border-brand-500" placeholder="e.g. search-combo-1" />
-      </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <Button variant="secondary" size="sm" onclick={() => (creatingKind = null)}>Cancel</Button>
-        <Button size="sm" loading={isSubmitting} onclick={handleCreateCombo}>Create</Button>
-      </div>
+<Modal
+  isOpen={creatingKind !== null}
+  onClose={() => (creatingKind = null)}
+  title={creatingKind === 'webFetch' ? 'Create Web Fetch Combo' : 'Create Web Search Combo'}
+  icon="alt_route"
+  size="md"
+>
+  <div class="space-y-3">
+    <div>
+      <label for="new-combo-name" class={labelCls}>Combo name</label>
+      <input
+        id="new-combo-name"
+        type="text"
+        bind:value={newComboName}
+        class="{fieldCls} h-9 font-mono"
+        placeholder="e.g. search-combo-1"
+      />
     </div>
+    <p class="text-[11px] leading-relaxed text-text-muted">
+      A new combo starts empty. Add provider models after creating it.
+    </p>
   </div>
-{/if}
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (creatingKind = null)}>Cancel</Button>
+    <Button onclick={handleCreateCombo} loading={isSubmitting}>Create</Button>
+  {/snippet}
+</Modal>
 
-{#if managingCombo}
-  <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) managingCombo = null
-    }}
-  >
-    <div class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-text-main">Manage Combo</h3>
-        <button onclick={() => (managingCombo = null)} class="text-text-muted hover:text-text-main cursor-pointer"><X class="w-5 h-5" /></button>
-      </div>
+<Modal
+  isOpen={!!managingCombo}
+  onClose={() => (managingCombo = null)}
+  title="Manage combo"
+  icon="alt_route"
+  size="lg"
+>
+  {#if managingCombo}
+    <div class="space-y-4">
       <div>
-        <label for="edit-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
-        <input id="edit-combo-name" type="text" bind:value={manageName} class="w-full px-3 py-2 text-sm rounded-lg border border-border bg-bg text-text-main focus:outline-none focus:border-brand-500" />
+        <label for="edit-combo-name" class={labelCls}>Combo name</label>
+        <input
+          id="edit-combo-name"
+          type="text"
+          bind:value={manageName}
+          class="{fieldCls} h-9 font-mono"
+        />
       </div>
+
       <div>
-        <span class="block text-xs font-medium text-text-muted mb-2">Provider Models in Combo</span>
+        <span class={labelCls}>Provider models in combo</span>
         {#if manageModels.length === 0}
-          <p class="text-xs text-text-muted italic mb-2">No provider models in this combo yet.</p>
+          <p class="mb-2 text-[11px] italic text-text-muted">No provider models in this combo yet.</p>
         {:else}
-          <div class="space-y-1.5 mb-3">
-            {#each manageModels as model, idx}
-              <div class="flex items-center justify-between px-3 py-1.5 rounded-lg border border-border bg-bg text-xs">
-                <span class="font-mono">{model}</span>
-                <button type="button" onclick={() => removeModelFromManage(idx)} class="text-red-500 hover:text-red-600 cursor-pointer" title="Remove"><X class="w-4 h-4" /></button>
+          <div class="mb-3 space-y-1.5">
+            {#each manageModels as model, idx (model + idx)}
+              <div class="flex items-center justify-between rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-[11px]">
+                <span class="truncate font-mono text-text-main">{model}</span>
+                <button
+                  type="button"
+                  onclick={() => removeModelFromManage(idx)}
+                  class="ml-2 flex size-6 shrink-0 items-center justify-center rounded text-text-muted transition-colors hover:bg-error/10 hover:text-error"
+                  title="Remove"
+                  aria-label={`Remove ${model}`}
+                >
+                  <X class="h-3.5 w-3.5" />
+                </button>
               </div>
             {/each}
           </div>
         {/if}
-        <div class="flex flex-wrap gap-2">
-          {#each (managingCombo.kind === 'webFetch' ? fetchProviders : searchProviders) as p}
+        <div class="flex flex-wrap gap-1.5">
+          {#each (managingCombo.kind === 'webFetch' ? fetchProviders : searchProviders) as p (p.id)}
             {@const suffix = managingCombo.kind === 'webFetch' ? '/fetch' : '/search'}
             {@const isAdded = manageModels.includes(`${p.id}${suffix}`) || manageModels.includes(p.id)}
             <button
               type="button"
               onclick={() => addModelToManage(p)}
               disabled={isAdded}
-              class="px-2.5 py-1 text-xs rounded-lg border border-border bg-surface-2 hover:bg-surface-3 text-text-main flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              class="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface-2 px-2 text-[11px] font-medium text-text-main transition-colors hover:border-brand-500/30 hover:text-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Plus class="w-3.5 h-3.5" /> {p.name}
+              <Plus class="h-3.5 w-3.5" /> {p.name}
             </button>
           {/each}
         </div>
       </div>
-      <div class="flex items-center justify-between pt-4 border-t border-border">
-        <Button variant="danger" size="sm" onclick={handleDeleteCombo}><Trash2 class="w-4 h-4 mr-1" /> Delete</Button>
-        <div class="flex gap-2">
-          <Button variant="secondary" size="sm" onclick={() => (managingCombo = null)}>Cancel</Button>
-          <Button size="sm" loading={isSubmitting} onclick={handleSaveCombo}>Save Changes</Button>
-        </div>
-      </div>
     </div>
-  </div>
-{/if}
+  {/if}
+  {#snippet footer()}
+    <Button variant="danger" onclick={() => (confirmDeleteOpen = true)}>
+      <Trash2 class="mr-1 h-4 w-4" /> Delete
+    </Button>
+    <div class="flex-1"></div>
+    <Button variant="secondary" onclick={() => (managingCombo = null)}>Cancel</Button>
+    <Button onclick={handleSaveCombo} loading={isSubmitting}>Save changes</Button>
+  {/snippet}
+</Modal>
+
+<ConfirmModal
+  isOpen={confirmDeleteOpen}
+  onClose={() => (confirmDeleteOpen = false)}
+  onConfirm={handleDeleteCombo}
+  title="Delete combo"
+  message={managingCombo ? `Delete combo "${managingCombo.name}"? Requests routed through it will stop.` : ''}
+  confirmText="Delete"
+  loading={isSubmitting}
+/>

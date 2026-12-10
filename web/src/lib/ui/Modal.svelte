@@ -65,6 +65,9 @@
 
     <div
       class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in {sizes[size]} {klass}"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || undefined}
     >
       {#if title || showTrafficLights}
         <div class="flex items-center justify-between p-2 border-b border-border-subtle">

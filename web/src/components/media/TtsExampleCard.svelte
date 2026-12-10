@@ -5,7 +5,7 @@
   import { getModelKind, getModelsByProviderId } from '../../lib/models'
   import { TTS_PROVIDER_CONFIG } from '../../lib/ttsProviders'
   import LoadingBlock from '../../lib/ui/LoadingBlock.svelte'
-  import Card from '../../lib/ui/Card.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
 
   interface Props {
     providerId: string
@@ -224,13 +224,23 @@
   }
 </script>
 
-<Card>
-  <h2 class="text-lg font-semibold text-text-main mb-4">Example</h2>
+<section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+  <div class="flex items-start gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5">
+    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_circle</span>
+    </span>
+    <div class="min-w-0 flex-1">
+      <h2 class="text-sm font-semibold text-text-main">Example</h2>
+      <p class="mt-0.5 text-[11px] leading-snug text-text-muted">
+        A ready-to-send request against the gateway. Use Run to hear the result.
+      </p>
+    </div>
+  </div>
 
-  <div class="flex flex-col gap-2.5">
+  <div class="flex flex-col gap-2.5 p-4 sm:p-5">
     <!-- Endpoint Row -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Endpoint</span>
+      <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Endpoint</span>
       <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center">
         <span class="w-full min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate">
           {effectiveEndpoint}/v1/audio/speech
@@ -240,7 +250,7 @@
             type="button"
             onclick={() => (useTunnel = !useTunnel)}
             title={useTunnel ? 'Using tunnel' : 'Using local'}
-            class="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer {useTunnel ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border text-text-muted hover:text-primary'}"
+            class="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer {useTunnel ? 'border-brand-500/40 bg-brand-500/10 text-brand-500' : 'border-border text-text-muted hover:text-brand-500'}"
           >
             <span class="material-symbols-outlined text-[14px]">wifi_tethering</span>
             Tunnel
@@ -251,7 +261,7 @@
 
     <!-- API Key Row -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">API Key</span>
+      <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">API Key</span>
       <div class="w-full min-w-0 flex-1">
         <span class="px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate block">
           {#if activeApiKey}
@@ -268,22 +278,22 @@
     <!-- Model Selector (if supported) -->
     {#if providerId === 'selfhosted-tts'}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Model</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Model</span>
         <div class="w-full min-w-0 flex-1">
           <input
             bind:value={selectedModel}
             placeholder="e.g. kokoro or Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none font-mono"
           />
         </div>
       </div>
     {:else if config.hasModelSelector}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Model</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Model</span>
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={selectedModel}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none"
           >
             {#each getModelsByProviderId(config.modelKey || providerId).filter((m) => getModelKind(m) === 'tts') as m (m.id)}
               <option value={m.id}>{m.name || m.id}</option>
@@ -296,12 +306,12 @@
     <!-- Language row + Browse button (edge-tts, local-device, elevenlabs) -->
     {#if config.hasBrowseButton}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Language</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Language</span>
         <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center">
           <button
             type="button"
             onclick={openModal}
-            class="w-full min-w-0 flex-1 px-3 py-1.5 text-sm border border-border rounded-lg bg-background font-mono truncate text-left hover:border-primary/40 transition-colors cursor-pointer"
+            class="w-full min-w-0 flex-1 px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 font-mono truncate text-left hover:border-brand-500/40 transition-colors cursor-pointer"
           >
             {#if selectedLang}
               <span class="text-text-main">{languages.find((l) => l.code === selectedLang)?.name || selectedLang}</span>
@@ -312,7 +322,7 @@
           <button
             type="button"
             onclick={openModal}
-            class="flex w-full items-center justify-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-border text-text-muted hover:text-primary hover:border-primary/40 transition-colors sm:w-auto sm:shrink-0 cursor-pointer"
+            class="flex w-full items-center justify-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-border text-text-muted hover:text-brand-500 hover:border-brand-500/40 transition-colors sm:w-auto sm:shrink-0 cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px]">language</span>
             Select language
@@ -324,7 +334,7 @@
     <!-- Voice chips -->
     {#if countryVoices.length > 0}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Voice</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Voice</span>
         <div class="w-full min-w-0 flex-1 flex flex-wrap gap-1.5">
           {#each countryVoices as v (v.id)}
             <button
@@ -333,7 +343,7 @@
                 selectedVoice = v.id
                 if (config.hasVoiceIdInput) voiceId = v.id
               }}
-              class="text-xs px-2.5 py-1 rounded-lg border transition-colors cursor-pointer {activeVoiceId === v.id ? 'border-primary bg-primary/10 text-primary font-medium' : 'border-border text-text-muted hover:border-primary/40 hover:text-text-main'}"
+              class="text-xs px-2.5 py-1 rounded-lg border transition-colors cursor-pointer {activeVoiceId === v.id ? 'border-brand-500 bg-brand-500/10 text-brand-500 font-medium' : 'border-border text-text-muted hover:border-brand-500/40 hover:text-text-main'}"
             >
               {v.name}
             </button>
@@ -345,12 +355,12 @@
     <!-- Voice ID manual input -->
     {#if config.hasVoiceIdInput}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Voice ID</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Voice ID</span>
         <div class="w-full min-w-0 flex-1">
           <input
             bind:value={voiceId}
             placeholder={providerId === 'selfhosted-tts' ? 'e.g. af_heart or vivian (optional)' : 'Custom voice ID or name...'}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none font-mono"
           />
         </div>
       </div>
@@ -358,17 +368,17 @@
 
     <!-- Input row -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Input</span>
+      <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Input</span>
       <div class="w-full min-w-0 flex-1 relative">
         <input
           bind:value={input}
-          class="w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+          class="w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none font-mono"
         />
         {#if input}
           <button
             type="button"
             onclick={() => (input = '')}
-            class="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors cursor-pointer"
+            class="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-500 transition-colors cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px]">close</span>
           </button>
@@ -378,11 +388,11 @@
 
     <!-- Output Format selector -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Output Format</span>
+      <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Output Format</span>
       <div class="w-full min-w-0 flex-1">
         <select
           bind:value={responseFormat}
-          class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+          class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none"
         >
           <option value="mp3">MP3 (Binary)</option>
           <option value="json">JSON (base64 audio)</option>
@@ -398,7 +408,7 @@
           <button
             type="button"
             onclick={handleCopyCurl}
-            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors cursor-pointer"
+            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-500 transition-colors cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px]">{copiedCurl ? 'check' : 'content_copy'}</span>
             {copiedCurl ? 'Copied' : 'Copy'}
@@ -407,7 +417,7 @@
             type="button"
             onclick={handleRun}
             disabled={running}
-            class="inline-flex items-center justify-center gap-1.5 h-8 px-4 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
+            class="inline-flex items-center justify-center gap-1.5 h-8 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
           >
             <span class="material-symbols-outlined text-[16px]">{running ? 'hourglass_empty' : 'play_arrow'}</span>
             {running ? 'Generating...' : 'Run'}
@@ -431,7 +441,7 @@
           <a
             href={audioUrl}
             download="speech.mp3"
-            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors"
+            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-500 transition-colors"
           >
             <span class="material-symbols-outlined text-[14px]">download</span>
             Download
@@ -458,76 +468,49 @@
       </div>
     {/if}
   </div>
-</Card>
+</section>
 
-<!-- Select Language Modal -->
-{#if modalOpen}
-  <div
-    class="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
-    style="background-color: rgba(0,0,0,0.6); backdrop-filter: blur(2px);"
-    onclick={() => (modalOpen = false)}
-    onkeydown={(e) => { if (e.key === 'Escape') modalOpen = false }}
-    role="dialog"
-    tabindex="-1"
-  >
-    <div
-      class="border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 flex flex-col max-h-[80vh] bg-surface"
-      onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => e.stopPropagation()}
-      role="document"
-      tabindex="0"
-    >
-      <!-- Header -->
-      <div class="flex items-center justify-between px-4 py-3 border-b border-border shrink-0 rounded-t-xl">
-        <h3 class="text-sm font-semibold text-text-main">Select Language</h3>
-        <button
-          type="button"
-          onclick={() => (modalOpen = false)}
-          class="text-text-muted hover:text-primary transition-colors cursor-pointer"
-        >
-          <span class="material-symbols-outlined text-[20px]">close</span>
-        </button>
-      </div>
-
-      <!-- Search -->
-      <div class="px-4 py-2.5 border-b border-border shrink-0">
-        <input
-          bind:value={modalSearch}
-          placeholder="Search language..."
-          class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
-        />
-      </div>
-
-      <!-- Language list -->
-      <div class="overflow-y-auto flex-1 p-2">
-        {#if modalError}
-          <p class="text-xs text-red-500 px-2 py-1">{modalError}</p>
-        {/if}
-        {#if modalLoading}
-          <LoadingBlock label="Loading voices…" size="h-10 w-10" class="py-3" />
-        {:else}
-          <div class="flex flex-col gap-0.5">
-            {#each filteredLanguages as c (c.code)}
-              <button
-                type="button"
-                onclick={() => handlePickLanguage(c)}
-                class="flex items-center justify-between w-full px-3 py-2 rounded-lg text-left hover:bg-sidebar transition-colors cursor-pointer {selectedLang === c.code ? 'bg-primary/10 text-primary' : 'text-text-main'}"
-              >
-                <span class="text-sm font-medium">{c.name}</span>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-xs text-text-muted">{c.voices?.length || 0} voices</span>
-                  {#if selectedLang === c.code}
-                    <span class="material-symbols-outlined text-[16px] text-primary">check</span>
-                  {/if}
-                </div>
-              </button>
-            {/each}
-            {#if filteredLanguages.length === 0}
-              <p class="text-xs text-text-muted px-2 py-3">No languages found.</p>
-            {/if}
-          </div>
-        {/if}
-      </div>
+<Modal
+  isOpen={modalOpen}
+  onClose={() => (modalOpen = false)}
+  title="Select Language"
+  icon="language"
+  size="md"
+>
+  <div class="flex min-h-0 flex-col gap-3">
+    <input
+      bind:value={modalSearch}
+      placeholder="Search language..."
+      class="h-9 w-full rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-text-main focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+    />
+    {#if modalError}
+      <p class="text-[11px] text-rose-500">{modalError}</p>
+    {/if}
+    <div class="max-h-[55vh] min-h-0 overflow-y-auto">
+      {#if modalLoading}
+        <LoadingBlock label="Loading voices…" size="h-10 w-10" class="py-3" />
+      {:else}
+        <div class="flex flex-col gap-0.5">
+          {#each filteredLanguages as c (c.code)}
+            <button
+              type="button"
+              onclick={() => handlePickLanguage(c)}
+              class="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-surface-2 {selectedLang === c.code ? 'bg-brand-500/10 text-brand-500' : 'text-text-main'}"
+            >
+              <span class="text-xs font-medium">{c.name}</span>
+              <div class="flex shrink-0 items-center gap-2">
+                <span class="text-[10px] text-text-muted">{c.voices?.length || 0} voices</span>
+                {#if selectedLang === c.code}
+                  <span class="material-symbols-outlined text-[16px] text-brand-500">check</span>
+                {/if}
+              </div>
+            </button>
+          {/each}
+          {#if filteredLanguages.length === 0}
+            <p class="px-2.5 py-3 text-[11px] text-text-muted">No languages found.</p>
+          {/if}
+        </div>
+      {/if}
     </div>
   </div>
-{/if}
+</Modal>

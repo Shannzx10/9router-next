@@ -639,11 +639,9 @@
                 />
               {:else}
                 <MediaKindView
+                  {catalogLoaded}
                   kind="embedding"
                   {connections}
-                  {apiKeys}
-                  {settings}
-                  {combos}
                   onRefresh={loadData}
                   onSelectProvider={(k, id) => navigateMediaProvider(k, id)}
                 />
@@ -664,11 +662,9 @@
                 />
               {:else}
                 <MediaKindView
+                  {catalogLoaded}
                   kind="image"
                   {connections}
-                  {apiKeys}
-                  {settings}
-                  {combos}
                   onRefresh={loadData}
                   onSelectProvider={(k, id) => navigateMediaProvider(k, id)}
                 />
@@ -689,11 +685,9 @@
                 />
               {:else}
                 <MediaKindView
+                  {catalogLoaded}
                   kind="tts"
                   {connections}
-                  {apiKeys}
-                  {settings}
-                  {combos}
                   onRefresh={loadData}
                   onSelectProvider={(k, id) => navigateMediaProvider(k, id)}
                 />
@@ -714,11 +708,9 @@
                 />
               {:else}
                 <MediaKindView
+                  {catalogLoaded}
                   kind="stt"
                   {connections}
-                  {apiKeys}
-                  {settings}
-                  {combos}
                   onRefresh={loadData}
                   onSelectProvider={(k, id) => navigateMediaProvider(k, id)}
                 />
@@ -739,11 +731,9 @@
                 />
               {:else}
                 <MediaKindView
+                  {catalogLoaded}
                   kind="video"
                   {connections}
-                  {apiKeys}
-                  {settings}
-                  {combos}
                   onRefresh={loadData}
                   onSelectProvider={(k, id) => navigateMediaProvider(k, id)}
                 />
@@ -764,11 +754,9 @@
                 />
               {:else}
                 <MediaKindView
+                  {catalogLoaded}
                   kind="systemone"
                   {connections}
-                  {apiKeys}
-                  {settings}
-                  {combos}
                   onRefresh={loadData}
                   onSelectProvider={(k, id) => navigateMediaProvider(k, id)}
                 />
@@ -789,6 +777,7 @@
                 />
               {:else}
                 <MediaWebView
+                  {catalogLoaded}
                   {connections}
                   {combos}
                   onRefresh={loadData}

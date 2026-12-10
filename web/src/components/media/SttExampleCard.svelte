@@ -4,7 +4,6 @@
   import { copyToClipboard } from '../../lib/clipboard'
   import { getModelKind, getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { parseCustomModelsResponse, subscribeCustomModelsChanged } from '../../lib/customModels'
-  import Card from '../../lib/ui/Card.svelte'
 
   interface Props {
     providerId: string
@@ -181,17 +180,28 @@
   )
 </script>
 
-<Card>
-  <h2 class="text-lg font-semibold text-text-main mb-4">Example</h2>
-  <div class="flex flex-col gap-2.5">
+<section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+  <div class="flex items-start gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5">
+    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_circle</span>
+    </span>
+    <div class="min-w-0 flex-1">
+      <h2 class="text-sm font-semibold text-text-main">Example</h2>
+      <p class="mt-0.5 text-[11px] leading-snug text-text-muted">
+        A ready-to-send request against the gateway. Use Run to hear the result.
+      </p>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-2.5 p-4 sm:p-5">
     <!-- Model Row -->
     {#if sttModels.length > 0}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Model</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Model</span>
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={selectedModel}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none"
           >
             {#each sttModels as m (m.id)}
               <option value={m.id}>{m.name || m.id}</option>
@@ -201,12 +211,12 @@
       </div>
     {:else}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Model</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Model</span>
         <div class="w-full min-w-0 flex-1">
           <input
             bind:value={selectedModel}
             placeholder="Enter model id"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none font-mono"
           />
         </div>
       </div>
@@ -214,7 +224,7 @@
 
     <!-- Endpoint Row -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Endpoint</span>
+      <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Endpoint</span>
       <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center">
         <span class="w-full min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate">
           {effectiveEndpoint}/v1/audio/transcriptions
@@ -224,7 +234,7 @@
             type="button"
             onclick={() => (useTunnel = !useTunnel)}
             title={useTunnel ? 'Using tunnel' : 'Using local'}
-            class="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer {useTunnel ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border text-text-muted hover:text-primary'}"
+            class="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer {useTunnel ? 'border-brand-500/40 bg-brand-500/10 text-brand-500' : 'border-border text-text-muted hover:text-brand-500'}"
           >
             <span class="material-symbols-outlined text-[14px]">wifi_tethering</span>
             Tunnel
@@ -235,7 +245,7 @@
 
     <!-- API Key Row -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">API Key</span>
+      <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">API Key</span>
       <div class="w-full min-w-0 flex-1">
         <span class="px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate block">
           {#if activeApiKey}
@@ -251,7 +261,7 @@
 
     <!-- Audio file input -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Audio File</span>
+      <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Audio File</span>
       <div class="flex flex-col gap-1.5 flex-1 min-w-0">
         <input
           type="file"
@@ -260,7 +270,7 @@
             const target = e.currentTarget as HTMLInputElement
             audioFile = target.files?.[0] || null
           }}
-          class="w-full text-xs text-text-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-border file:bg-background file:text-text-main hover:file:bg-sidebar file:cursor-pointer"
+          class="w-full text-xs text-text-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-border file:bg-surface-2 file:text-text-main hover:file:bg-sidebar file:cursor-pointer"
         />
         {#if audioFile}
           <span class="text-xs text-text-muted font-mono">
@@ -273,12 +283,12 @@
     <!-- Language (if model supports) -->
     {#if allowedParams.includes('language')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Language</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Language</span>
         <div class="w-full min-w-0 flex-1">
           <input
             bind:value={language}
             placeholder="e.g. en, vi, id, ja (auto-detect if empty)"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none font-mono"
           />
         </div>
       </div>
@@ -287,12 +297,12 @@
     <!-- Prompt (if model supports) -->
     {#if allowedParams.includes('prompt')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Prompt</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Prompt</span>
         <div class="w-full min-w-0 flex-1">
           <input
             bind:value={prompt}
             placeholder="optional context to improve accuracy"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none"
           />
         </div>
       </div>
@@ -301,7 +311,7 @@
     <!-- Temperature (if model supports) -->
     {#if allowedParams.includes('temperature')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Temperature</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Temperature</span>
         <div class="w-full min-w-0 flex-1">
           <input
             type="number"
@@ -310,7 +320,7 @@
             max="1"
             bind:value={temperature}
             placeholder="0 - 1 (default 0)"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none"
           />
         </div>
       </div>
@@ -319,11 +329,11 @@
     <!-- Response format (if model supports) -->
     {#if allowedParams.includes('response_format')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Response Format</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Response Format</span>
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={responseFormat}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none"
           >
             <option value="json">json</option>
             <option value="text">text</option>
@@ -338,11 +348,11 @@
     <!-- Scribe-style extras — shown only when the model declares the param -->
     {#if allowedParams.includes('timestamps_granularity')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Timestamps</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Timestamps</span>
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={granularity}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none"
           >
             <option value="">provider default</option>
             <option value="word">word</option>
@@ -355,7 +365,7 @@
 
     {#if allowedParams.includes('tag_audio_events')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Tag audio events</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Tag audio events</span>
         <div class="w-full min-w-0 flex-1">
           <label class="flex items-center gap-2 text-sm text-text-muted">
             <input
@@ -371,7 +381,7 @@
 
     {#if allowedParams.includes('diarize')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Speaker labels</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Speaker labels</span>
         <div class="w-full min-w-0 flex-1">
           <label class="flex items-center gap-2 text-sm text-text-muted">
             <input
@@ -387,7 +397,7 @@
 
     {#if allowedParams.includes('num_speakers')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Speaker count</span>
+        <span class="w-full shrink-0 text-[10px] font-semibold uppercase tracking-wider text-text-subtle sm:w-24">Speaker count</span>
         <div class="w-full min-w-0 flex-1">
           <input
             type="number"
@@ -397,7 +407,7 @@
             bind:value={numSpeakers}
             disabled={diarize}
             placeholder="auto-detect"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main disabled:opacity-50"
+            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-surface-2 text-text-main focus:border-brand-500 focus:outline-none disabled:opacity-50"
           />
         </div>
       </div>
@@ -411,7 +421,7 @@
           <button
             type="button"
             onclick={handleCopyCurl}
-            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors cursor-pointer"
+            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-500 transition-colors cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px]">{copiedCurl ? 'check' : 'content_copy'}</span>
             {copiedCurl ? 'Copied' : 'Copy'}
@@ -420,7 +430,7 @@
             type="button"
             onclick={handleRun}
             disabled={running || !audioFile || !modelFull}
-            class="flex w-full sm:w-auto items-center justify-center gap-1.5 px-3 py-1 rounded-lg bg-primary text-white text-xs font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            class="flex w-full sm:w-auto items-center justify-center gap-1.5 px-3 py-1 rounded-lg bg-brand-500 text-white text-xs font-medium hover:bg-brand-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px] {running ? 'animate-spin' : ''}">
               play_arrow
@@ -446,7 +456,7 @@
           <button
             type="button"
             onclick={handleCopyRes}
-            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors cursor-pointer"
+            class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-500 transition-colors cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px]">{copiedRes ? 'check' : 'content_copy'}</span>
             {copiedRes ? 'Copied' : 'Copy'}
@@ -458,4 +468,4 @@
       </pre>
     </div>
   </div>
-</Card>
+</section>

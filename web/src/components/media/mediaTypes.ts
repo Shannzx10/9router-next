@@ -8,6 +8,8 @@ export interface MediaKindInfo {
   singular: string
   description: string
   emptyMessage: string
+  /** Material Symbols glyph for the page head. */
+  icon: string
 }
 
 export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
@@ -17,6 +19,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'Embedding',
     description: 'High-dimensional vector embedding models for semantic search and retrieval.',
     emptyMessage: 'No embedding providers found.',
+    icon: 'data_array',
   },
   image: {
     kind: 'image',
@@ -24,6 +27,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'Text to Image',
     description: 'Diffusion and generative image creation models and image generation endpoints.',
     emptyMessage: 'No text-to-image providers found.',
+    icon: 'brush',
   },
   tts: {
     kind: 'tts',
@@ -31,6 +35,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'Text To Speech',
     description: 'Neural voice synthesis, audio generation, and speech rendering endpoints.',
     emptyMessage: 'No text-to-speech providers found.',
+    icon: 'record_voice_over',
   },
   stt: {
     kind: 'stt',
@@ -38,6 +43,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'Speech To Text',
     description: 'Speech recognition, audio transcription, and multilingual captioning endpoints.',
     emptyMessage: 'No speech-to-text providers found.',
+    icon: 'mic',
   },
   video: {
     kind: 'video',
@@ -45,6 +51,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'Video',
     description: 'Text-to-video generation, video extension, and motion synthesis models.',
     emptyMessage: 'No video generation providers found.',
+    icon: 'movie',
   },
   systemone: {
     kind: 'systemone',
@@ -52,6 +59,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'System One',
     description: 'Structured state evaluation models with yes/no question answering.',
     emptyMessage: 'No System One providers found.',
+    icon: 'psychology',
   },
   webSearch: {
     kind: 'webSearch',
@@ -59,6 +67,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'Web Search',
     description: 'Web search APIs and live search endpoints.',
     emptyMessage: 'No web search providers found.',
+    icon: 'travel_explore',
   },
   webFetch: {
     kind: 'webFetch',
@@ -66,6 +75,7 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     singular: 'Web Fetch',
     description: 'URL content extraction, scraper, and web reader endpoints.',
     emptyMessage: 'No web fetch providers found.',
+    icon: 'public',
   },
 }
 

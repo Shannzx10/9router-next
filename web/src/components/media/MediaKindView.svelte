@@ -1,81 +1,127 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { api, type APIKey, type Combo, type ProviderConnection, type ProviderNode, type Settings } from '../../api/client'
+  import {
+    api,
+    type ProviderConnection,
+    type ProviderNode,
+    type ProviderNodeLimitsPatch,
+  } from '../../api/client'
   import { getProvidersByKind, type ProviderCatalogItem } from '../../lib/providers'
   import { hasAnyNodeLimitPatch } from '../../lib/node-limits'
-  import type { ProviderNodeLimitsPatch } from '../../api/client'
-  import Badge from '../../lib/ui/Badge.svelte'
-  import Card from '../../lib/ui/Card.svelte'
+  import { notifications } from '../../lib/notifications'
   import AddCompatibleNodeModal from '../connections/AddCompatibleNodeModal.svelte'
   import MediaProviderCard from './MediaProviderCard.svelte'
-  import MediaProviderDetail from './MediaProviderDetail.svelte'
-  import { MEDIA_KIND_INFO, type MediaKind } from './mediaTypes'
+  import { MEDIA_KIND_INFO, getMediaProviderStats, type MediaKind } from './mediaTypes'
+
+  type StatusFilter = 'all' | 'connected' | 'error' | 'disabled' | 'ready' | 'setup'
 
   interface Props {
     kind: MediaKind
     connections?: ProviderConnection[]
-    apiKeys?: APIKey[]
-    settings?: Settings
-    combos?: Combo[]
+    /** Flips true once App has fetched the provider catalog. The catalog array
+     *  is not a rune, so a derived lookup read before that point would cache an
+     *  empty list for the life of the view. */
+    catalogLoaded?: boolean
     onRefresh: () => void
     onSelectProvider?: (kind: string, id: string) => void
-    initialProviderId?: string | null
   }
 
   let {
     kind,
     connections = [],
-    apiKeys = [],
-    settings = {},
-    combos = [],
+    catalogLoaded = true,
     onRefresh,
     onSelectProvider,
-    initialProviderId = null,
   }: Props = $props()
 
-  let selectedProvider = $state<ProviderCatalogItem | null>(null)
   let customNodes = $state<ProviderNode[]>([])
   let showCustomModal = $state(false)
 
-  const COMBO_KINDS = new Set<string>([])
-  const COMBO_BASE_NAMES: Record<string, string> = { image: 'image-combo', tts: 'tts-combo' }
-
   let kindConfig = $derived(MEDIA_KIND_INFO[kind])
   let isEmbedding = $derived(kind === 'embedding')
-  let supportsCombo = $derived(COMBO_KINDS.has(kind))
-  let kindCombos = $derived(combos.filter((c) => (c as any).kind === kind))
 
-  let providers = $derived(getProvidersByKind(kind))
-
-  $effect(() => {
-    if (initialProviderId && providers.length > 0) {
-      const match = providers.find((p) => p.id === initialProviderId)
-      if (match) selectedProvider = match
-    }
-  })
-
-  onMount(() => {
-    if (isEmbedding) {
-      api.getProviderNodes().then((nodes) => {
-        customNodes = (nodes || []).filter((n) => n.type === 'custom-embedding')
-      }).catch(() => {})
-    }
-  })
+  let providers = $derived(catalogLoaded ? getProvidersByKind(kind) : [])
 
   let customProviders = $derived(
-    customNodes.map((n) => ({
-      id: n.id,
-      name: n.name || 'Custom Embedding',
-      category: 'custom' as const,
-      alias: n.prefix || n.id,
-      color: '#6366F1',
-      icon: 'data_array',
-      serviceKinds: ['embedding'],
-      noAuth: true,
-    } as ProviderCatalogItem))
+    customNodes.map(
+      (n) =>
+        ({
+          id: n.id,
+          name: n.name || 'Custom Embedding',
+          category: 'custom' as const,
+          alias: n.prefix || n.id,
+          color: '#6366F1',
+          icon: 'data_array',
+          serviceKinds: ['embedding'],
+          noAuth: true,
+        }) as ProviderCatalogItem
+    )
   )
 
   let allProviders = $derived([...providers, ...customProviders])
+
+  // --- filtering ------------------------------------------------------------
+  let query = $state('')
+  let statusFilter = $state<StatusFilter>('all')
+  let needle = $derived(query.trim().toLowerCase())
+
+  const matches = (provider: ProviderCatalogItem) =>
+    !needle ||
+    [provider.name, provider.id, provider.alias ?? '', ...(provider.serviceKinds ?? [])]
+      .join(' ')
+      .toLowerCase()
+      .includes(needle)
+
+  const matchesStatus = (provider: ProviderCatalogItem) => {
+    if (statusFilter === 'all') return true
+    const stats = getMediaProviderStats(connections, provider.id, !!provider.noAuth)
+    if (statusFilter === 'connected') return stats.status === 'connected'
+    if (statusFilter === 'error') return stats.status === 'error'
+    if (statusFilter === 'disabled') return stats.status === 'disabled'
+    if (statusFilter === 'ready') return stats.status === 'ready'
+    return stats.status === 'none'
+  }
+
+  let visibleProviders = $derived(
+    allProviders.filter((p) => matches(p) && matchesStatus(p))
+  )
+  let filtered = $derived(needle.length > 0 || statusFilter !== 'all')
+
+  // --- page-head totals -----------------------------------------------------
+  let kindConnections = $derived(
+    connections.filter((c) => allProviders.some((p) => p.id === c.provider))
+  )
+  let connectedTotal = $derived(
+    allProviders.reduce(
+      (sum, p) => sum + getMediaProviderStats(connections, p.id, !!p.noAuth).active,
+      0
+    )
+  )
+  let errorTotal = $derived(
+    allProviders.reduce(
+      (sum, p) => sum + getMediaProviderStats(connections, p.id, !!p.noAuth).errorCount,
+      0
+    )
+  )
+
+  const statusFilters: Array<{ id: StatusFilter; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'connected', label: 'Connected' },
+    { id: 'error', label: 'Error' },
+    { id: 'disabled', label: 'Disabled' },
+    { id: 'ready', label: 'Ready' },
+    { id: 'setup', label: 'Setup' },
+  ]
+
+  onMount(() => {
+    if (!isEmbedding) return
+    api
+      .getProviderNodes()
+      .then((nodes) => {
+        customNodes = (nodes || []).filter((n) => n.type === 'custom-embedding')
+      })
+      .catch(() => {})
+  })
 
   async function handleToggleProvider(providerId: string, newActive: boolean) {
     const list = connections.filter((c) => c.provider === providerId)
@@ -83,22 +129,6 @@
       list.map((c) => api.updateConnection(c.id, { isActive: newActive ? 1 : 0 }))
     )
     onRefresh()
-  }
-
-  async function handleCreateCombo() {
-    const base = COMBO_BASE_NAMES[kind] || `${kind}-combo`
-    let name = base
-    let i = 1
-    const existing = new Set(combos.map((c) => c.name))
-    while (existing.has(name)) {
-      name = `${base}-${i++}`
-    }
-    try {
-      await api.createCombo({ name, models: [], kind })
-      onRefresh()
-    } catch (err: any) {
-      alert(err.message || 'Failed to create combo')
-    }
   }
 
   async function handleCreateCustomNode(data: {
@@ -116,14 +146,14 @@
       type: data.type,
       urlSuffix: data.urlSuffix || undefined,
     })
-    // Second request by necessity: the limits endpoint needs the id this create just
-    // answered with. A failure here is reported, and the node stays usable.
+    // Second request by necessity: the limits endpoint needs the id this create
+    // just answered with. A failure here is reported, and the node stays usable.
     if (hasAnyNodeLimitPatch(data.limits)) {
       try {
         await api.setProviderNodeLimits(node.id, data.limits)
       } catch (err) {
-        alert(
-          `Provider node created, but its capacity limits did not save: ${err instanceof Error ? err.message : String(err)}`,
+        notifications.error(
+          `Provider node created, but its capacity limits did not save: ${err instanceof Error ? err.message : String(err)}`
         )
       }
     }
@@ -133,116 +163,158 @@
   }
 </script>
 
-{#if selectedProvider}
-  <MediaProviderDetail
-    provider={selectedProvider}
-    {kind}
-    {connections}
-    {apiKeys}
-    {settings}
-    onBack={() => (selectedProvider = null)}
-    {onRefresh}
-  />
-{:else}
-  <div class="flex flex-col gap-6 animate-fade-in">
-    {#if isEmbedding || supportsCombo}
-      <div class="flex items-center justify-end gap-2">
-        {#if supportsCombo}
-          <button
-            type="button"
-            onclick={handleCreateCombo}
-            class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-surface border border-border hover:bg-surface-2 text-text-main text-xs font-medium transition-colors cursor-pointer shadow-sm"
-          >
-            <span class="material-symbols-outlined text-sm">add</span>
-            Create Combo
-          </button>
-        {/if}
+<div class="flex animate-fade-in flex-col gap-4">
+  <!-- Page head -->
+  <section class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-3">
+          <div class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">{kindConfig.icon}</span>
+          </div>
+          <div class="min-w-0">
+            <h1 class="flex flex-wrap items-center gap-2 text-lg font-bold tracking-tight text-text-main">
+              {kindConfig.title}
+              <span class="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-text-muted">
+                {allProviders.length}
+              </span>
+              {#if filtered}
+                <span class="text-[11px] font-medium text-text-subtle">
+                  {visibleProviders.length} shown
+                </span>
+              {/if}
+            </h1>
+          </div>
+        </div>
+        <p class="mt-3 max-w-2xl text-xs leading-relaxed text-text-muted">
+          {kindConfig.description} Connect one provider once and every model it serves becomes
+          available to the gateway.
+        </p>
+      </div>
+      <div class="flex w-full shrink-0 flex-col gap-2 sm:flex-row sm:items-center lg:w-auto">
+        <div class="grid flex-1 grid-cols-3 gap-2 sm:flex-none">
+          {#each [{ value: kindConnections.length, label: 'Connections', danger: false }, { value: connectedTotal, label: 'Active', danger: false }, { value: errorTotal, label: 'Errors', danger: errorTotal > 0 }] as stat (stat.label)}
+            <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
+              <div class="text-sm font-bold {stat.danger ? 'text-error' : 'text-text-main'}">{stat.value}</div>
+              <div class="text-[10px] font-medium uppercase tracking-wider text-text-subtle">{stat.label}</div>
+            </div>
+          {/each}
+        </div>
         {#if isEmbedding}
-          <button
-            type="button"
-            onclick={() => (showCustomModal = true)}
-            class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold transition-colors cursor-pointer shadow-sm"
-          >
-            <span class="material-symbols-outlined text-sm">add</span>
+          <button type="button" onclick={() => (showCustomModal = true)} class="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
             Add Custom Embedding
           </button>
         {/if}
       </div>
-    {/if}
+    </div>
+  </section>
 
-    {#if supportsCombo && kindCombos.length > 0}
-      <div class="flex flex-col gap-2">
-        <h2 class="text-xs font-semibold text-text-muted uppercase tracking-wider">Combos</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {#each kindCombos as combo (combo.id)}
-            <a href={`/dashboard/media-providers/combo/${combo.id}`}>
-              <Card padding="xs" class="h-full hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-colors cursor-pointer">
-                <div class="flex items-center gap-3">
-                  <div class="size-8 rounded-lg flex items-center justify-center shrink-0 bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">alt_route</span>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <h3 class="font-semibold text-sm truncate">{combo.name}</h3>
-                    <div class="flex items-center gap-2 mt-0.5">
-                      <Badge variant="default" size="sm">{combo.models?.length ?? 0} models</Badge>
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            </a>
-          {/each}
-        </div>
+  <!-- Search + status filter -->
+  <div class="rounded-[10px] border border-border bg-surface p-3 shadow-[var(--shadow-soft)] sm:p-4">
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div class="relative min-w-0 flex-1">
+        <span class="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted" aria-hidden="true">search</span>
+        <input
+          type="text"
+          bind:value={query}
+          placeholder="Search providers…"
+          aria-label="Search providers"
+          class="h-10 w-full rounded-lg border border-border bg-bg pr-9 pl-9 text-sm text-text-main transition-colors placeholder:text-text-muted focus:border-brand-500 focus:outline-none"
+        />
+        {#if query}
+          <button
+            type="button"
+            onclick={() => (query = '')}
+            class="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+            aria-label="Clear search"
+          >
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        {/if}
       </div>
-    {/if}
+      <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+        {#each statusFilters as f (f.id)}
+          <button
+            type="button"
+            aria-pressed={statusFilter === f.id}
+            onclick={() => (statusFilter = f.id)}
+            class="h-8 cursor-pointer rounded-full px-3 text-[11px] font-semibold transition-colors {statusFilter === f.id
+              ? 'bg-brand-500 text-white'
+              : 'bg-surface-2 text-text-muted hover:text-text-main'}"
+          >
+            {f.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+  </div>
+
+  <!-- Providers -->
+  <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+    <div class="flex items-start gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5">
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">apps</span>
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <h2 class="text-sm font-semibold text-text-main">Providers</h2>
+          <span class="rounded-full border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
+            {visibleProviders.length}
+          </span>
+        </div>
+        <p class="mt-0.5 text-[11px] leading-snug text-text-muted">
+          {filtered ? `${visibleProviders.length} of ${allProviders.length} match the filter.` : kindConfig.description}
+        </p>
+      </div>
+    </div>
 
     {#if allProviders.length === 0}
-      <div class="text-center py-12 border border-dashed border-border rounded-xl text-text-muted text-sm">
-        No providers support <strong>{kindConfig?.title || kind}</strong> yet.
+      <div class="flex flex-col items-center justify-center gap-1.5 px-4 py-12 text-center">
+        <span class="material-symbols-outlined text-[28px] text-text-subtle" aria-hidden="true">{kindConfig.icon}</span>
+        <p class="text-xs font-medium text-text-main">{kindConfig.emptyMessage}</p>
+        <p class="text-[11px] text-text-muted">Providers are catalogued by the gateway; none currently advertises this capability.</p>
+      </div>
+    {:else if visibleProviders.length === 0}
+      <div class="flex flex-col items-center justify-center gap-1.5 px-4 py-12 text-center">
+        <span class="material-symbols-outlined text-[28px] text-text-subtle" aria-hidden="true">search_off</span>
+        <p class="text-xs font-medium text-text-main">No provider matches the filter</p>
+        <p class="text-[11px] text-text-muted">Try another name, model id or status.</p>
+        <button
+          type="button"
+          onclick={() => {
+            query = ''
+            statusFilter = 'all'
+          }}
+          class="mt-1 inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[11px] font-medium text-text-main transition-colors hover:border-brand-500/30 hover:text-brand-500"
+        >
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">filter_alt_off</span>
+          Clear filters
+        </button>
       </div>
     {:else}
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {#each providers as provider (provider.id)}
+      <div class="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 xl:grid-cols-4">
+        {#each visibleProviders as provider (provider.id)}
           <MediaProviderCard
             {provider}
             {kind}
             {connections}
+            isCustom={customProviders.some((p) => p.id === provider.id)}
             onToggle={handleToggleProvider}
-            onSelect={() => {
-              if (onSelectProvider) {
-                onSelectProvider(kind, provider.id)
-              } else {
-                selectedProvider = provider
-              }
-            }}
-          />
-        {/each}
-        {#each customProviders as provider (provider.id)}
-          <MediaProviderCard
-            {provider}
-            {kind}
-            {connections}
-            isCustom
-            onToggle={handleToggleProvider}
-            onSelect={() => {
-              if (onSelectProvider) {
-                onSelectProvider(kind, provider.id)
-              } else {
-                selectedProvider = provider
-              }
-            }}
+            onSelect={() => onSelectProvider?.(kind, provider.id)}
           />
         {/each}
       </div>
     {/if}
+  </section>
+</div>
 
-    {#if isEmbedding && showCustomModal}
-      <AddCompatibleNodeModal
-        isOpen={showCustomModal}
-        type="custom-embedding"
-        allowedTypes={['custom-embedding']}
-        onClose={() => (showCustomModal = false)}
-        onSubmit={handleCreateCustomNode}
-      />
-    {/if}
-  </div>
+{#if isEmbedding && showCustomModal}
+  <AddCompatibleNodeModal
+    isOpen={showCustomModal}
+    type="custom-embedding"
+    allowedTypes={['custom-embedding']}
+    onClose={() => (showCustomModal = false)}
+    onSubmit={handleCreateCustomNode}
+  />
 {/if}

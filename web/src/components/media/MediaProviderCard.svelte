@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { ProviderConnection } from '../../api/client'
   import type { ProviderCatalogItem } from '../../lib/providers'
-  import Badge from '../../lib/ui/Badge.svelte'
-  import Card from '../../lib/ui/Card.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
 
@@ -54,84 +52,91 @@
       : (provider.color ?? '#888888') + '15'
   )
 
-  function handleToggleClick(e: MouseEvent | KeyboardEvent) {
+  function handleSelect(e: MouseEvent) {
+    if (!onSelect) return
     e.preventDefault()
-    e.stopPropagation()
-    if (onToggle) onToggle(provider.id, allDisabled)
+    onSelect()
   }
 
-  function handleClick(e: MouseEvent) {
-    if (onSelect) {
-      e.preventDefault()
-      onSelect()
-    }
+  const toneClass: Record<'ok' | 'error' | 'muted', string> = {
+    ok: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500',
+    error: 'border-red-500/30 bg-red-500/10 text-red-500',
+    muted: 'border-border bg-surface-2 text-text-muted',
   }
+
+  let state = $derived.by(() => {
+    if (isCustom) return { tone: 'muted' as const, label: 'Custom' }
+    if (isNoAuth) return { tone: 'ok' as const, label: 'Ready' }
+    if (allDisabled) return { tone: 'muted' as const, label: 'Disabled' }
+    if (total === 0) return { tone: 'muted' as const, label: 'No connections' }
+    if (connected > 0) return { tone: 'ok' as const, label: `${connected} connected` }
+    if (error > 0) return { tone: 'error' as const, label: `${error} error` }
+    return { tone: 'muted' as const, label: `${total} added` }
+  })
 </script>
 
-<a
-  href={`/dashboard/media-providers/${kind}/${provider.id}`}
-  onclick={handleClick}
-  class="group block text-left focus:outline-none"
+<!--
+  The card is a link, and a switch is a button. Nesting the switch inside the
+  anchor produces interactive content inside interactive content, which is both
+  invalid HTML and unusable with a keyboard: Enter on the switch would follow the
+  link. The anchor is therefore an overlay behind the content and the switch sits
+  above it in its own stacking context.
+-->
+<div
+  class="group relative flex h-full flex-col gap-2.5 rounded-[10px] border border-border bg-surface p-3 shadow-[var(--shadow-soft)] transition-colors focus-within:border-brand-500 hover:border-brand-500/40 {allDisabled
+    ? 'opacity-60'
+    : ''}"
 >
-  <Card
-    padding="xs"
-    class="h-full hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-colors cursor-pointer {allDisabled ? 'opacity-50' : ''}"
-  >
-    <div class="flex min-w-0 items-center justify-between gap-3">
-      <div class="flex min-w-0 items-center gap-3">
-        <div
-          class="size-8 rounded-lg flex items-center justify-center shrink-0"
-          style="background-color: {bgColor}"
-        >
-          <ProviderArtwork
-            id={provider.id}
-            class="object-contain rounded-lg max-w-[30px] max-h-[30px]"
-          />
-        </div>
-        <div class="min-w-0">
-          <h3 class="font-semibold text-sm text-text-main truncate">{provider.name}</h3>
-          <div class="flex items-center gap-2 mt-0.5 flex-wrap">
-            {#if isCustom}
-              <Badge variant="default" size="sm">Custom</Badge>
-            {/if}
-            {#if isNoAuth}
-              <Badge variant="success" size="sm">Ready</Badge>
-            {:else if allDisabled}
-              <Badge variant="default" size="sm">Disabled</Badge>
-            {:else if total === 0}
-              <span class="text-xs text-text-muted">No connections</span>
-            {:else}
-              {#if connected > 0}
-                <Badge variant="success" size="sm" dot>{connected} Connected</Badge>
-              {/if}
-              {#if error > 0}
-                <Badge variant="error" size="sm" dot>{error} Error</Badge>
-              {/if}
-              {#if connected === 0 && error === 0}
-                <Badge variant="default" size="sm">{total} Added</Badge>
-              {/if}
-            {/if}
-          </div>
-        </div>
+  <a
+    href={`/dashboard/media-providers/${kind}/${provider.id}`}
+    onclick={handleSelect}
+    aria-label={provider.name}
+    class="absolute inset-0 z-0 rounded-[10px] focus:outline-none"
+  ></a>
+
+  <div class="pointer-events-none relative z-10 flex min-w-0 items-start justify-between gap-2">
+    <div class="flex min-w-0 items-center gap-2.5">
+      <div
+        class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-subtle"
+        style="background-color: {bgColor}"
+      >
+        <ProviderArtwork id={provider.id} class="max-h-[26px] max-w-[26px] rounded object-contain" />
       </div>
-      {#if total > 0}
-        <div
-          class="shrink-0 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100"
-          onclick={handleToggleClick}
-          onkeydown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') handleToggleClick(e)
-          }}
-          role="button"
-          tabindex="0"
-          title={allDisabled ? 'Enable provider' : 'Disable provider'}
+      <div class="min-w-0">
+        <h3
+          class="truncate text-[13px] font-semibold text-text-main transition-colors group-hover:text-brand-500"
         >
-          <Toggle
-            size="sm"
-            checked={!allDisabled}
-            onChange={() => {}}
-          />
-        </div>
-      {/if}
+          {provider.name}
+        </h3>
+        <p class="truncate font-mono text-[10px] text-text-subtle">{provider.alias || provider.id}</p>
+      </div>
     </div>
-  </Card>
-</a>
+    {#if total > 0 && onToggle}
+      <div class="pointer-events-auto mt-0.5 shrink-0">
+        <Toggle
+          size="sm"
+          checked={!allDisabled}
+          label={allDisabled ? `Enable ${provider.name}` : `Disable ${provider.name}`}
+          title={allDisabled ? 'Enable provider' : 'Disable provider'}
+          onChange={(next) => onToggle?.(provider.id, next)}
+        />
+      </div>
+    {/if}
+  </div>
+
+  <div class="pointer-events-none relative z-10 flex flex-wrap items-center gap-1.5">
+    <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium {toneClass[state.tone]}">
+      {state.label}
+    </span>
+    {#if error > 0 && connected > 0}
+      <span class="rounded border px-1.5 py-0.5 text-[10px] font-medium {toneClass.error}">
+        {error} error
+      </span>
+    {/if}
+    {#if total > 0}
+      <span class="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] text-text-muted">
+        {total} {total === 1 ? 'connection' : 'connections'}
+      </span>
+    {/if}
+  </div>
+</div>

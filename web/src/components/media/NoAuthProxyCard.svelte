@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api } from '../../api/client'
-  import Badge from '../../lib/ui/Badge.svelte'
-  import Card from '../../lib/ui/Card.svelte'
 
   interface Props {
     providerId: string
@@ -81,64 +79,72 @@
   let isRotation = $derived(rotateStrategy !== 'none')
 </script>
 
-<Card>
-  <div class="flex items-center gap-3 mb-4">
-    <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-green-500/10 text-green-500">
-      <span class="material-symbols-outlined text-[20px]">lock_open</span>
-    </div>
-    <div class="flex-1">
-      <p class="text-sm font-medium text-text-main">No authentication required</p>
-      <p class="text-xs text-text-muted">This provider is ready to use. Optionally route requests through a proxy pool to bypass IP-based limits.</p>
-    </div>
-    {#if savedFlash}
-      <Badge variant="success" size="sm">Saved</Badge>
-    {/if}
-  </div>
-
-  <div class="flex flex-col gap-1.5 mb-4">
-    <label class="text-sm font-medium text-text-main">Proxy Pool</label>
-    <select
-      value={proxyPoolId}
-      onchange={(e) => handlePoolChange(e.currentTarget.value)}
-      disabled={saving || isRotation}
-      class="py-2 px-3 text-sm text-text-main bg-white dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-md focus:ring-1 focus:ring-primary/30 focus:border-primary/50 focus:outline-none transition-all disabled:opacity-50"
-    >
-      <option value={NONE_PROXY_POOL_VALUE}>None (direct)</option>
-      {#each proxyPools as pool}
-        <option value={pool.id}>{pool.name}</option>
-      {/each}
-    </select>
-    {#if isRotation}
-      <p class="text-xs text-text-muted">Pool selector is ignored when rotation is active — all active pools are used.</p>
-    {/if}
-  </div>
-
-  <div class="flex flex-col gap-2">
-    <label class="text-sm font-medium text-text-main">Rotation Strategy</label>
-    <select
-      value={rotateStrategy}
-      onchange={(e) => handleStrategyChange(e.currentTarget.value)}
-      disabled={saving}
-      class="py-2 px-3 text-sm text-text-main bg-white dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-md focus:ring-1 focus:ring-primary/30 focus:border-primary/50 focus:outline-none transition-all disabled:opacity-50"
-    >
-      {#each STRATEGIES as s}
-        <option value={s.value} disabled={s.value !== 'none' && !canRotate}>
-          {s.label}
-        </option>
-      {/each}
-    </select>
-    <p class="text-xs text-text-muted">
-      {#if !canRotate}
-        Need at least 2 active proxy pools for rotation.
-      {:else if isRotation}
-        {#if rotateStrategy === 'round-robin'}
-          Rotating through all {proxyPools.length} active pools in order. State is in-memory (resets on restart).
-        {:else}
-          Picking a random pool from {proxyPools.length} active pools each request.
+<section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
+  <div class="flex items-start gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5">
+    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock_open</span>
+    </span>
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <h2 class="text-sm font-semibold text-text-main">No authentication required</h2>
+        {#if savedFlash}
+          <span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500">Saved</span>
         {/if}
-      {:else}
-        Uses the selected pool above. Set to Round-robin or Random to rotate across all active pools.
-      {/if}
-    </p>
+      </div>
+      <p class="mt-0.5 text-[11px] leading-snug text-text-muted">
+        This provider is ready to use. Optionally route requests through a proxy pool to bypass IP-based limits.
+      </p>
+    </div>
   </div>
-</Card>
+
+  <div class="grid grid-cols-1 gap-4 px-4 py-3.5 sm:grid-cols-2 sm:px-5">
+    <div class="min-w-0">
+      <label for="noauth-proxy-pool" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Proxy Pool</label>
+      <select
+        id="noauth-proxy-pool"
+        value={proxyPoolId}
+        onchange={(e) => handlePoolChange(e.currentTarget.value)}
+        disabled={saving || isRotation}
+        class="h-8 w-full rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-text-main transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:opacity-50"
+      >
+        <option value={NONE_PROXY_POOL_VALUE}>None (direct)</option>
+        {#each proxyPools as pool (pool.id)}
+          <option value={pool.id}>{pool.name}</option>
+        {/each}
+      </select>
+      {#if isRotation}
+        <p class="mt-1 text-[10px] text-text-muted">Ignored while rotation is active — all active pools are used.</p>
+      {/if}
+    </div>
+
+    <div class="min-w-0">
+      <label for="noauth-rotation-strategy" class="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">Rotation Strategy</label>
+      <select
+        id="noauth-rotation-strategy"
+        value={rotateStrategy}
+        onchange={(e) => handleStrategyChange(e.currentTarget.value)}
+        disabled={saving}
+        class="h-8 w-full rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-text-main transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:opacity-50"
+      >
+        {#each STRATEGIES as s (s.value)}
+          <option value={s.value} disabled={s.value !== 'none' && !canRotate}>
+            {s.label}
+          </option>
+        {/each}
+      </select>
+      <p class="mt-1 text-[10px] leading-relaxed text-text-muted">
+        {#if !canRotate}
+          Need at least 2 active proxy pools for rotation.
+        {:else if isRotation}
+          {#if rotateStrategy === 'round-robin'}
+            Rotating through all {proxyPools.length} active pools in order. State is in-memory (resets on restart).
+          {:else}
+            Picking a random pool from {proxyPools.length} active pools each request.
+          {/if}
+        {:else}
+          Uses the selected pool. Set Round-robin or Random to rotate across all active pools.
+        {/if}
+      </p>
+    </div>
+  </div>
+</section>
