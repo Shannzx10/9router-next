@@ -8,6 +8,13 @@
   import Modal from '../../lib/ui/Modal.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import MediaProviderCard from './MediaProviderCard.svelte'
+  import { toggleKindDisabled } from './mediaTypes'
+  import {
+    MEDIA_STATUS_FILTERS,
+    matchesMediaQuery,
+    matchesMediaStatus,
+    type MediaStatusFilter,
+  } from './mediaFilters'
 
   interface Props {
     connections?: ProviderConnection[]
@@ -31,6 +38,29 @@
   let fetchProviders = $derived(catalogLoaded ? getProvidersByKind('webFetch') : [])
   let searchCombos = $derived(combos.filter((c) => c.kind === 'webSearch'))
   let fetchCombos = $derived(combos.filter((c) => c.kind === 'webFetch'))
+
+  // One search bar and one status row above both sections, so narrowing the
+  // page narrows Search and Fetch together — the operator is looking for a
+  // provider, not for a capability.
+  let query = $state('')
+  let statusFilter = $state<MediaStatusFilter>('all')
+  let needle = $derived(query.trim().toLowerCase())
+  let filtered = $derived(needle.length > 0 || statusFilter !== 'all')
+
+  let visibleSearchProviders = $derived(
+    searchProviders.filter(
+      (p) =>
+        matchesMediaQuery(p, needle) &&
+        matchesMediaStatus(p, connections, statusFilter, 'webSearch')
+    )
+  )
+  let visibleFetchProviders = $derived(
+    fetchProviders.filter(
+      (p) =>
+        matchesMediaQuery(p, needle) &&
+        matchesMediaStatus(p, connections, statusFilter, 'webFetch')
+    )
+  )
 
   let creatingKind = $state<'webSearch' | 'webFetch' | null>(null)
   let newComboName = $state('')
@@ -58,6 +88,33 @@
     const existing = new Set(combos.map((c) => c.name))
     while (existing.has(name)) name = `${base}-${i++}`
     newComboName = name
+  }
+
+  // Per-kind, like every other media surface: switching a provider off in the
+  // Web Search section must not silence it for Web Fetch or chat.
+  async function handleToggleProvider(
+    kind: 'webSearch' | 'webFetch',
+    providerId: string,
+    newActive: boolean
+  ) {
+    const list = connections.filter((c) => c.provider === providerId && c.isActive === 1)
+    const results = await Promise.allSettled(
+      list.map((c) =>
+        api.updateConnection(c.id, {
+          providerSpecificData: {
+            ...((c.providerSpecificData || {}) as Record<string, any>),
+            disabledKinds: toggleKindDisabled(c, kind, newActive),
+          },
+        })
+      )
+    )
+    const failed = results.filter((r) => r.status === 'rejected').length
+    if (failed > 0) {
+      notifications.error(
+        `Failed to ${newActive ? 'enable' : 'disable'} this provider (${failed} connection${failed === 1 ? '' : 's'}).`
+      )
+    }
+    onRefresh()
   }
 
   async function handleCreateCombo() {
@@ -145,6 +202,7 @@
   iconName: string,
   kind: 'webSearch' | 'webFetch',
   providers: ProviderCatalogItem[],
+  visibleProviders: ProviderCatalogItem[],
   sectionCombos: Combo[]
 )}
   <section class="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[var(--shadow-soft)]">
@@ -156,7 +214,7 @@
         <div class="flex flex-wrap items-center gap-1.5">
           <h2 class="text-sm font-semibold text-text-main">{title}</h2>
           <span class="rounded-full border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
-            {providers.length}
+            {visibleProviders.length}{filtered ? ` / ${providers.length}` : ''}
           </span>
           {#if sectionCombos.length > 0}
             <span class="rounded-full border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-text-muted">
@@ -215,13 +273,32 @@
         <p class="text-xs font-medium text-text-main">No {title.toLowerCase()} providers yet</p>
         <p class="text-[11px] text-text-muted">The gateway catalog does not currently advertise this capability.</p>
       </div>
+    {:else if visibleProviders.length === 0}
+      <div class="flex flex-col items-center justify-center gap-1.5 px-4 py-10 text-center">
+        <span class="material-symbols-outlined text-[28px] text-text-subtle" aria-hidden="true">search_off</span>
+        <p class="text-xs font-medium text-text-main">No provider matches the filter</p>
+        <p class="text-[11px] text-text-muted">Try another name, model id or status.</p>
+        <button
+          type="button"
+          onclick={() => {
+            query = ''
+            statusFilter = 'all'
+          }}
+          class="mt-1 inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[11px] font-medium text-text-main transition-colors hover:border-brand-500/30 hover:text-brand-500"
+        >
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">filter_alt_off</span>
+          Clear filters
+        </button>
+      </div>
     {:else}
       <div class="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 xl:grid-cols-4">
-        {#each providers as provider (provider.id)}
+        {#each visibleProviders as provider (provider.id)}
           <MediaProviderCard
             {provider}
             {kind}
+            kindLabel={title}
             {connections}
+            onToggle={(id, next) => handleToggleProvider(kind, id, next)}
             onSelect={() => onSelectProvider(kind, provider.id)}
           />
         {/each}
@@ -261,6 +338,46 @@
     </div>
   </section>
 
+  <!-- Search + status filter (shared with the per-kind pages) -->
+  <div class="rounded-[10px] border border-border bg-surface p-3 shadow-[var(--shadow-soft)] sm:p-4">
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div class="relative min-w-0 flex-1">
+        <span class="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted" aria-hidden="true">search</span>
+        <input
+          type="text"
+          bind:value={query}
+          placeholder="Search providers…"
+          aria-label="Search providers"
+          class="h-10 w-full rounded-lg border border-border bg-bg pr-9 pl-9 text-sm text-text-main transition-colors placeholder:text-text-muted focus:border-brand-500 focus:outline-none"
+        />
+        {#if query}
+          <button
+            type="button"
+            onclick={() => (query = '')}
+            class="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+            aria-label="Clear search"
+          >
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        {/if}
+      </div>
+      <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+        {#each MEDIA_STATUS_FILTERS as f (f.id)}
+          <button
+            type="button"
+            aria-pressed={statusFilter === f.id}
+            onclick={() => (statusFilter = f.id)}
+            class="h-8 cursor-pointer rounded-full px-3 text-[11px] font-semibold transition-colors {statusFilter === f.id
+              ? 'bg-brand-500 text-white'
+              : 'bg-surface-2 text-text-muted hover:text-text-main'}"
+          >
+            {f.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+  </div>
+
   {@render sectionBlock(
     'Web Search',
     'Search APIs that return ranked results; a provider is reachable as <provider>/search.',
@@ -268,6 +385,7 @@
     'search',
     'webSearch',
     searchProviders,
+    visibleSearchProviders,
     searchCombos
   )}
   {@render sectionBlock(
@@ -277,6 +395,7 @@
     'language',
     'webFetch',
     fetchProviders,
+    visibleFetchProviders,
     fetchCombos
   )}
 </div>

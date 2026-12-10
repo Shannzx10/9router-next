@@ -292,6 +292,15 @@
     if (isAuthenticatedState && (rawPath === '/' || rawPath === '/dashboard')) {
       window.history.replaceState({ tab: activeTab }, '', TAB_ROUTES[activeTab])
     }
+    // Old combo deep links (/media-providers/combo/:id) pointed at a detail page
+    // that was never implemented; they used to land on the web page with the URL
+    // still naming a page that does not exist. Combos are web-only and are managed
+    // in a dialog there, so say so and rewrite the address bar.
+    if (/\/media-providers\/combo\//.test(rawPath)) {
+      window.history.replaceState({ tab: 'media-web' }, '', TAB_ROUTES['media-web'])
+      activeTab = 'media-web'
+      notifications.info('Combos are managed in a dialog on the Web Fetch & Search page.')
+    }
 
     function handlePopState() {
       activeTab = pathToTab(window.location.pathname)
@@ -354,6 +363,18 @@
   let selectedMediaCatalogItem = $derived.by(() => {
     if (!catalogLoaded || !selectedMedia) return null
     return PROVIDER_CATALOG.find((p) => p.id === selectedMedia!.providerId) || null
+  })
+  // A media deeplink naming a provider the catalog does not know (a typo, or a
+  // provider since removed) used to render the kind index silently while the
+  // address bar still claimed a detail page that does not exist. Send the
+  // operator to the index and rewrite the URL to match.
+  $effect(() => {
+    if (!catalogLoaded || !selectedMedia || selectedMediaCatalogItem) return
+    const tab = pathToTab(`/dashboard/media-providers/${selectedMedia.kind}`)
+    const path = TAB_ROUTES[tab]
+    if (typeof window !== 'undefined') window.history.replaceState({}, '', path)
+    selectedMedia = null
+    activeTab = tab
   })
   let selectedProviderMeta = $derived.by(() => {
     if (selectedMedia && selectedMediaCatalogItem) {

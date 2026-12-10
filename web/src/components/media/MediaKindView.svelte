@@ -11,9 +11,18 @@
   import { notifications } from '../../lib/notifications'
   import AddCompatibleNodeModal from '../connections/AddCompatibleNodeModal.svelte'
   import MediaProviderCard from './MediaProviderCard.svelte'
-  import { MEDIA_KIND_INFO, getMediaProviderStats, type MediaKind } from './mediaTypes'
-
-  type StatusFilter = 'all' | 'connected' | 'error' | 'disabled' | 'ready' | 'setup'
+  import {
+    MEDIA_KIND_INFO,
+    getMediaProviderStats,
+    toggleKindDisabled,
+    type MediaKind,
+  } from './mediaTypes'
+  import {
+    MEDIA_STATUS_FILTERS,
+    matchesMediaQuery,
+    matchesMediaStatus,
+    type MediaStatusFilter,
+  } from './mediaFilters'
 
   interface Props {
     kind: MediaKind
@@ -62,28 +71,15 @@
 
   // --- filtering ------------------------------------------------------------
   let query = $state('')
-  let statusFilter = $state<StatusFilter>('all')
+  let statusFilter = $state<MediaStatusFilter>('all')
   let needle = $derived(query.trim().toLowerCase())
 
-  const matches = (provider: ProviderCatalogItem) =>
-    !needle ||
-    [provider.name, provider.id, provider.alias ?? '', ...(provider.serviceKinds ?? [])]
-      .join(' ')
-      .toLowerCase()
-      .includes(needle)
-
-  const matchesStatus = (provider: ProviderCatalogItem) => {
-    if (statusFilter === 'all') return true
-    const stats = getMediaProviderStats(connections, provider.id, !!provider.noAuth)
-    if (statusFilter === 'connected') return stats.status === 'connected'
-    if (statusFilter === 'error') return stats.status === 'error'
-    if (statusFilter === 'disabled') return stats.status === 'disabled'
-    if (statusFilter === 'ready') return stats.status === 'ready'
-    return stats.status === 'none'
-  }
-
   let visibleProviders = $derived(
-    allProviders.filter((p) => matches(p) && matchesStatus(p))
+    allProviders.filter(
+      (p) =>
+        matchesMediaQuery(p, needle) &&
+        matchesMediaStatus(p, connections, statusFilter, kind)
+    )
   )
   let filtered = $derived(needle.length > 0 || statusFilter !== 'all')
 
@@ -93,25 +89,16 @@
   )
   let connectedTotal = $derived(
     allProviders.reduce(
-      (sum, p) => sum + getMediaProviderStats(connections, p.id, !!p.noAuth).active,
+      (sum, p) => sum + getMediaProviderStats(connections, p.id, !!p.noAuth, kind).active,
       0
     )
   )
   let errorTotal = $derived(
     allProviders.reduce(
-      (sum, p) => sum + getMediaProviderStats(connections, p.id, !!p.noAuth).errorCount,
+      (sum, p) => sum + getMediaProviderStats(connections, p.id, !!p.noAuth, kind).errorCount,
       0
     )
   )
-
-  const statusFilters: Array<{ id: StatusFilter; label: string }> = [
-    { id: 'all', label: 'All' },
-    { id: 'connected', label: 'Connected' },
-    { id: 'error', label: 'Error' },
-    { id: 'disabled', label: 'Disabled' },
-    { id: 'ready', label: 'Ready' },
-    { id: 'setup', label: 'Setup' },
-  ]
 
   onMount(() => {
     if (!isEmbedding) return
@@ -123,11 +110,27 @@
       .catch(() => {})
   })
 
+  // Switches this provider on or off for *this* service only, matching the
+  // detail panel. The old provider-wide toggle also silenced chat on the same
+  // account, which is not what a switch on the Text-to-Image page implies.
   async function handleToggleProvider(providerId: string, newActive: boolean) {
-    const list = connections.filter((c) => c.provider === providerId)
-    await Promise.allSettled(
-      list.map((c) => api.updateConnection(c.id, { isActive: newActive ? 1 : 0 }))
+    const list = connections.filter((c) => c.provider === providerId && c.isActive === 1)
+    const results = await Promise.allSettled(
+      list.map((c) =>
+        api.updateConnection(c.id, {
+          providerSpecificData: {
+            ...((c.providerSpecificData || {}) as Record<string, any>),
+            disabledKinds: toggleKindDisabled(c, kind, newActive),
+          },
+        })
+      )
     )
+    const failed = results.filter((r) => r.status === 'rejected').length
+    if (failed > 0) {
+      notifications.error(
+        `Failed to ${newActive ? 'enable' : 'disable'} ${kindConfig.singular} for this provider (${failed} connection${failed === 1 ? '' : 's'}).`
+      )
+    }
     onRefresh()
   }
 
@@ -234,7 +237,7 @@
         {/if}
       </div>
       <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
-        {#each statusFilters as f (f.id)}
+        {#each MEDIA_STATUS_FILTERS as f (f.id)}
           <button
             type="button"
             aria-pressed={statusFilter === f.id}
@@ -298,6 +301,7 @@
           <MediaProviderCard
             {provider}
             {kind}
+            kindLabel={kindConfig.singular}
             {connections}
             isCustom={customProviders.some((p) => p.id === provider.id)}
             onToggle={handleToggleProvider}

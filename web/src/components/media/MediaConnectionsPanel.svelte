@@ -7,7 +7,7 @@
   import Modal from '../../lib/ui/Modal.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import type { ProviderCatalogItem } from '../../lib/providers'
-  import type { MediaKind } from './mediaTypes'
+  import { isConnectionKindEnabled, toggleKindDisabled, type MediaKind } from './mediaTypes'
 
   interface Props {
     provider: ProviderCatalogItem
@@ -167,28 +167,14 @@
   // --- per-kind enable + priority reorder ----------------------------------
   let reorderingConnId = $state<string | null>(null)
 
-  function isConnKindActive(conn: ProviderConnection): boolean {
-    if (conn.isActive !== 1) return false
-    if (conn.mediaEnabled === false || conn.isMediaActive === false) return false
-    const psd = (conn.providerSpecificData || {}) as Record<string, any>
-    if (psd.mediaEnabled === false || psd.isMediaActive === false) return false
-    const disabled = (Array.isArray(psd.disabledKinds)
-      ? psd.disabledKinds
-      : conn.disabledKinds || []) as string[]
-    return !disabled.includes(kind) && !disabled.includes('media')
-  }
+  // Same answer the index card switch gives (see mediaTypes.isConnectionKindEnabled).
+  const isConnKindActive = (conn: ProviderConnection) => isConnectionKindEnabled(conn, kind)
 
   async function handleToggleConnActive(conn: ProviderConnection) {
     // Global lock wins: a connection disabled on Providers stays off here.
     if (conn.isActive !== 1) return
-    const currentActive = isConnKindActive(conn)
+    const nextDisabled = toggleKindDisabled(conn, kind, !isConnKindActive(conn))
     const psd = (conn.providerSpecificData || {}) as Record<string, any>
-    const currentDisabled = (Array.isArray(psd.disabledKinds)
-      ? [...psd.disabledKinds]
-      : [...(conn.disabledKinds || [])]) as string[]
-    const nextDisabled = currentActive
-      ? Array.from(new Set([...currentDisabled, kind]))
-      : currentDisabled.filter((k) => k !== kind)
     try {
       await api.updateConnection(conn.id, {
         providerSpecificData: { ...psd, disabledKinds: nextDisabled },

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api } from '../../api/client'
+  import { notifications } from '../../lib/notifications'
 
   interface Props {
     providerId: string
@@ -23,26 +24,36 @@
 
   onMount(() => {
     let cancelled = false
-    Promise.all([
-      api.getProxyPools ? api.getProxyPools() : fetch('/api/proxy-pools?isActive=true').then((r) => r.ok ? r.json() : { proxyPools: [] }),
-      api.getSettings(),
-    ]).then(([poolData, settingsData]) => {
-      if (cancelled) return
-      proxyPools = (poolData as any)?.proxyPools || poolData || []
-      const override = (settingsData?.providerStrategies || {})[providerId] || {}
-      proxyPoolId = override.proxyPoolId || NONE_PROXY_POOL_VALUE
-      rotateStrategy = override.rotateStrategy || 'none'
-    }).catch(() => {})
+    Promise.all([api.getProxyPools(), api.getSettings()])
+      .then(([pools, settingsData]) => {
+        if (cancelled) return
+        proxyPools = pools || []
+        const override = (settingsData?.providerStrategies || {})[providerId] || {}
+        proxyPoolId = override.proxyPoolId || NONE_PROXY_POOL_VALUE
+        rotateStrategy = override.rotateStrategy || 'none'
+      })
+      .catch((err) => {
+        if (cancelled) return
+        notifications.error(
+          `Failed to load proxy settings: ${err instanceof Error ? err.message : String(err)}`
+        )
+      })
 
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   })
 
   async function save(poolId: string, strategy: string) {
     saving = true
     try {
-      const res = await fetch('/api/settings', { cache: 'no-store' })
-      const data = res.ok ? await res.json() : {}
-      const current = data.providerStrategies || {}
+      // Read-modify-write against the same endpoint every other settings writer
+      // uses; the select is disabled while the request is in flight, so two
+      // saves cannot interleave.
+      const current = ((await api.getSettings())?.providerStrategies || {}) as Record<
+        string,
+        Record<string, unknown>
+      >
       const override = { ...(current[providerId] || {}) }
       if (poolId === NONE_PROXY_POOL_VALUE) delete override.proxyPoolId
       else override.proxyPoolId = poolId
@@ -51,15 +62,15 @@
       const updated = { ...current }
       if (Object.keys(override).length === 0) delete updated[providerId]
       else updated[providerId] = override
-      await fetch('/api/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ providerStrategies: updated }),
-      })
+      await api.updateSettings({ providerStrategies: updated })
       savedFlash = true
-      setTimeout(() => { savedFlash = false }, 1500)
-    } catch (e) {
-      console.error('Save proxy config error:', e)
+      setTimeout(() => {
+        savedFlash = false
+      }, 1500)
+    } catch (err) {
+      notifications.error(
+        `Failed to save proxy settings: ${err instanceof Error ? err.message : String(err)}`
+      )
     } finally {
       saving = false
     }

@@ -39,8 +39,8 @@
   (`mediaExample.ts`). They were two copies of the same per-kind payload, so the
   snippet the operator copied could disagree with what the Run button sent; the
   new unit test pins the body, endpoint and model qualification for every kind.
-- **Verified**: `bun run build` 1996 KB → 375 KB brotli / 503 KB gzip;
-  `bun run ratchet:svelte` 0 errors; `bun test src scripts` 1156 pass;
+- **Verified**: `bun run build` 2000 KB → 375 KB brotli / 504 KB gzip;
+  `bun run ratchet:svelte` 0 errors; `bun test src scripts` 1186 pass;
   `bunx oxlint --deny-warnings` clean; `go test ./web/...` ok.
   New `web/e2e/mediaProvidersFilter.test.ts` (4 tests) drives the real gateway:
   search narrows and restores the grid, the Connected filter shows the empty
@@ -56,3 +56,33 @@
   (25 image, 20 embedding, 17 TTS, 8 STT, 5 video, 6 System One), the combined
   web page renders 24 search plus 7 fetch providers, and every detail page
   exposes Connections/Models/Example, with no horizontal overflow at 390 px.
+- **Second pass — the surfaces the first pass skipped.**
+  - The `/media-providers/web` page gets the same search box and status pills
+    as the per-kind pages, one bar above both sections with visible/total count
+    chips and a `Clear filters` empty state. Its provider cards get the
+    enable/disable switch too, so a provider no longer has to be opened to be
+    turned off.
+  - The card switch is now **per service**, matching the detail panel: it
+    writes `providerSpecificData.disabledKinds` for the page's kind and leaves
+    `isActive` alone. The old provider-wide toggle silenced chat for the same
+    account from a Text-to-Image page, and the card's badge, dimming and status
+    filter now read the same per-kind state (`isConnectionKindEnabled`),
+    including the legacy top-level `disabledKinds` and the whole-media flag.
+  - `NoAuthProxyCard` goes through `api.getProxyPools`/`api.getSettings`/
+    `api.updateSettings` instead of raw `fetch` calls, and a failed load or save
+    raises a notification instead of a `console.error` the operator never sees.
+  - Old `/media-providers/combo/:id` bookmarks redirect to the web page with a
+    toast naming where combos live, instead of landing there silently while the
+    address bar kept a URL for a page that never existed.
+  - A media deep link naming a provider the catalog does not know (typo, or a
+    removed provider) rewrites the URL to the kind index instead of rendering
+    the index under a detail URL.
+  - New live tests: `mediaPerKindToggle` (the switch sends `disabledKinds:
+    ['image']`, never `isActive`, and survives a reload), `mediaWebView`
+    (search narrows/restores both sections, six status pills, combo deep-link
+    redirect + toast) and `mediaTtsExample` (the language picker is a named
+    dialog Escape closes). All five tests across the three files fail on the
+    base commit for markup reasons (no search box, no dialog role, no
+    redirect); they pass on this branch, together with the rest of the media,
+    modal and prompt-injection suites (31 tests / 12 files).
+

@@ -87,13 +87,57 @@ export interface MediaProviderStats {
   connections: ProviderConnection[]
 }
 
+/**
+ * Kinds a connection has been switched off for.
+ *
+ * The detail panel writes `providerSpecificData.disabledKinds`, with the legacy
+ * top-level `disabledKinds` kept as a fallback for rows written before it moved.
+ * `'media'` is the whole-media kill switch.
+ */
+export function disabledKindsOf(conn: ProviderConnection): string[] {
+  const psd = (conn.providerSpecificData || {}) as Record<string, any>
+  const raw = Array.isArray(psd.disabledKinds)
+    ? psd.disabledKinds
+    : Array.isArray(conn.disabledKinds)
+      ? conn.disabledKinds
+      : []
+  return raw.filter((k): k is string => typeof k === 'string')
+}
+
+/**
+ * True when a connection may serve `kind`: globally active and not switched off
+ * for this kind (or for media as a whole).
+ *
+ * Both the index card switch and the detail panel switch answer this, so the two
+ * surfaces cannot disagree about what "on" means — the earlier provider-wide
+ * switch on the card also silenced chat for the same account.
+ */
+export function isConnectionKindEnabled(conn: ProviderConnection, kind: string): boolean {
+  if (conn.isActive !== 1) return false
+  if (conn.mediaEnabled === false || conn.isMediaActive === false) return false
+  const psd = (conn.providerSpecificData || {}) as Record<string, any>
+  if (psd.mediaEnabled === false || psd.isMediaActive === false) return false
+  const disabled = disabledKindsOf(conn)
+  return !disabled.includes(kind) && !disabled.includes('media')
+}
+
+/**
+ * Stats for one provider, optionally scoped to one kind.
+ *
+ * With `kind`, a connection that is switched off for that kind is not counted
+ * as active, so the card's badge, the status filter and the switch all describe
+ * the same thing the operator is looking at. Without it, only the global
+ * `isActive` flag is considered.
+ */
 export function getMediaProviderStats(
   connections: ProviderConnection[],
   providerId: string,
-  noAuth?: boolean
+  noAuth?: boolean,
+  kind?: string
 ): MediaProviderStats {
   const list = connections.filter((c) => c.provider === providerId)
-  const activeList = list.filter((c) => c.isActive === 1)
+  const enabled = (c: ProviderConnection) => (kind ? isConnectionKindEnabled(c, kind) : c.isActive === 1)
+  const activeList = list.filter(enabled)
   const errorList = list.filter((c) => c.testStatus === 'error' || (c.testStatus !== 'active' && c.testStatus !== 'passed' && Boolean(c.lastError)))
   const allDisabled = list.length > 0 && activeList.length === 0
 
@@ -117,4 +161,19 @@ export function getMediaProviderStats(
     status,
     connections: list,
   }
+}
+
+/**
+ * Next `disabledKinds` value for switching one kind on or off, leaving every
+ * other kind (including the whole-media flag) untouched. Returns the array to
+ * persist on `providerSpecificData.disabledKinds`.
+ */
+export function toggleKindDisabled(
+  conn: ProviderConnection,
+  kind: string,
+  enable: boolean
+): string[] {
+  const current = disabledKindsOf(conn)
+  if (enable) return current.filter((k) => k !== kind)
+  return Array.from(new Set([...current, kind]))
 }

@@ -3,10 +3,13 @@
   import type { ProviderCatalogItem } from '../../lib/providers'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
+  import { isConnectionKindEnabled } from './mediaTypes'
 
   interface Props {
     provider: ProviderCatalogItem
     kind: string
+    /** Human name of the service, used by the switch's accessible label. */
+    kindLabel?: string
     connections: ProviderConnection[]
     isCustom?: boolean
     onToggle?: (providerId: string, newActive: boolean) => void
@@ -16,6 +19,7 @@
   let {
     provider,
     kind,
+    kindLabel = '',
     connections = [],
     isCustom = false,
     onToggle,
@@ -31,20 +35,24 @@
 
   let isNoAuth = $derived(!!provider.noAuth)
   let providerConns = $derived(connections.filter((c) => c.provider === provider.id))
+  // The switch, the badge and the dimming all describe this service, not the
+  // whole provider: an account kept on for chat but switched off for Image must
+  // read "Disabled" on the Text-to-Image page and stay lit on the chat page.
+  let enabledForKind = $derived(providerConns.filter((c) => isConnectionKindEnabled(c, kind)))
   let connected = $derived(
-    providerConns.filter((c) => {
+    enabledForKind.filter((c) => {
       const s = getEffectiveStatus(c)
       return s === 'active' || s === 'success'
     }).length
   )
   let error = $derived(
-    providerConns.filter((c) => {
+    enabledForKind.filter((c) => {
       const s = getEffectiveStatus(c)
       return s === 'error' || s === 'expired' || s === 'unavailable'
     }).length
   )
   let total = $derived(providerConns.length)
-  let allDisabled = $derived(total > 0 && providerConns.every((c) => c.isActive === 0))
+  let allDisabled = $derived(total > 0 && enabledForKind.length === 0)
 
   let bgColor = $derived(
     provider.color && provider.color.length > 7
@@ -66,7 +74,7 @@
 
   let state = $derived.by(() => {
     if (isCustom) return { tone: 'muted' as const, label: 'Custom' }
-    if (isNoAuth) return { tone: 'ok' as const, label: 'Ready' }
+    if (total === 0 && isNoAuth) return { tone: 'ok' as const, label: 'Ready' }
     if (allDisabled) return { tone: 'muted' as const, label: 'Disabled' }
     if (total === 0) return { tone: 'muted' as const, label: 'No connections' }
     if (connected > 0) return { tone: 'ok' as const, label: `${connected} connected` }
@@ -116,8 +124,12 @@
         <Toggle
           size="sm"
           checked={!allDisabled}
-          label={allDisabled ? `Enable ${provider.name}` : `Disable ${provider.name}`}
-          title={allDisabled ? 'Enable provider' : 'Disable provider'}
+          label={allDisabled
+            ? `Enable ${provider.name} for ${kindLabel || kind}`
+            : `Disable ${provider.name} for ${kindLabel || kind}`}
+          title={allDisabled
+            ? `Enable for ${kindLabel || kind} (other services unaffected)`
+            : `Disable for ${kindLabel || kind} (other services unaffected)`}
           onChange={(next) => onToggle?.(provider.id, next)}
         />
       </div>
