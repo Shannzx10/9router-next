@@ -1469,6 +1469,7 @@
         {@const hiddenQuotaRows = getHiddenQuotaRows(conn.provider, rawQuotas, quotaVisibility)}
 
         <div
+          data-quota-card
           class="flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-surface {isActive
             ? ''
             : 'opacity-60'}"
