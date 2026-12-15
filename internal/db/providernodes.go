@@ -23,9 +23,12 @@ func scanProviderNode(scan func(dest ...any) error, node *models.ProviderNode) e
 
 // ProviderNodeData holds parsed fields from the providerNodes.data JSON blob.
 type ProviderNodeData struct {
-	Prefix             string         `json:"prefix"`
-	APIType            string         `json:"apiType"`
-	BaseURL            string         `json:"baseUrl"`
+	Prefix  string `json:"prefix"`
+	APIType string `json:"apiType"`
+	BaseURL string `json:"baseUrl"`
+	// Icon is the operator-chosen custom logo (http(s) URL or base64 image
+	// data URI); empty means the dashboard's generic compatible artwork.
+	Icon               string         `json:"icon,omitempty"`
 	CustomJSON         jsontext.Value `json:"customJson,omitempty"`
 	MediaEnabled       *bool          `json:"mediaEnabled,omitempty"`
 	IsMediaActiveField *bool          `json:"isMediaActive,omitempty"`

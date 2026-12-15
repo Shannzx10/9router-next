@@ -315,3 +315,85 @@ func TestRetainLiveModelsSkipsCooldowns(t *testing.T) {
 		t.Errorf("a cooled model must keep its cooldown badge, err = %v", err)
 	}
 }
+
+// A cooldown whose window has lapsed must not be reported as a deprecation:
+// the dashboard badges straight from ListModelDeprecations, so a lapsed row
+// left in the list showed "Cooling down" (and counted as deprecated)
+// forever — the success path refuses to erase an active cooldown and a
+// catalogue sync skips cooldowns, so nothing else ever removed it. Reads
+// prune it; an active cooldown and a permanent record stay.
+func TestListModelDeprecationsPrunesLapsedCooldown(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := NewRepo(database)
+
+	seed := []providers.ModelDeprecation{
+		{
+			Provider: "hoonify", Model: "zai-org/GLM-5.3",
+			Status:        providers.DeprecationCooldown,
+			CooldownUntil: time.Now().UTC().Add(-time.Hour).Format(time.RFC3339),
+		},
+		{
+			Provider: "hoonify", Model: "cooling-model",
+			Status:        providers.DeprecationCooldown,
+			CooldownUntil: time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+		},
+		{
+			Provider: "hoonify", Model: "gone-model",
+			Status: providers.DeprecationGone,
+		},
+	}
+	for _, dep := range seed {
+		if err := repo.RecordModelDeprecation(dep); err != nil {
+			t.Fatalf("seed %s: %v", dep.Model, err)
+		}
+	}
+
+	deps, err := repo.ListModelDeprecations("hoonify")
+	if err != nil {
+		t.Fatalf("ListModelDeprecations: %v", err)
+	}
+	if _, ok := deps["hoonify/zai-org/glm-5.3"]; ok {
+		t.Error("lapsed cooldown must not be listed as a deprecation")
+	}
+	if got := deps["hoonify/cooling-model"]; got.Status != providers.DeprecationCooldown {
+		t.Errorf("active cooldown = %+v, want it still listed", got)
+	}
+	if got := deps["hoonify/gone-model"]; got.Status != providers.DeprecationGone {
+		t.Errorf("gone record = %+v, want it still listed", got)
+	}
+	if len(deps) != 2 {
+		t.Errorf("listed %d records, want 2 (active cooldown + gone)", len(deps))
+	}
+
+	// Pruned, not merely hidden: a direct read finds no row.
+	if _, err := repo.GetModelDeprecation("hoonify", "zai-org/GLM-5.3"); !errors.Is(err, ErrModelNotDeprecated) {
+		t.Errorf("lapsed cooldown after list err = %v, want ErrModelNotDeprecated", err)
+	}
+}
+
+// The single-model read prunes a lapsed cooldown the same way, so callers
+// consulting one record (clear-on-success, the never-demote guard) never
+// act on a window that already passed.
+func TestGetModelDeprecationPrunesLapsedCooldown(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := NewRepo(database)
+
+	dep := providers.ModelDeprecation{
+		Provider:      "hoonify",
+		Model:         "zai-org/GLM-5.3",
+		Status:        providers.DeprecationCooldown,
+		CooldownUntil: time.Now().UTC().Add(-time.Minute).Format(time.RFC3339),
+	}
+	if err := repo.RecordModelDeprecation(dep); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if _, err := repo.GetModelDeprecation("hoonify", "zai-org/GLM-5.3"); !errors.Is(err, ErrModelNotDeprecated) {
+		t.Errorf("lapsed cooldown err = %v, want ErrModelNotDeprecated", err)
+	}
+	// And it stays gone on the next read.
+	if _, err := repo.GetModelDeprecation("hoonify", "zai-org/GLM-5.3"); !errors.Is(err, ErrModelNotDeprecated) {
+		t.Errorf("second read err = %v, want ErrModelNotDeprecated", err)
+	}
+}

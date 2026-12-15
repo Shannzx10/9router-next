@@ -67,6 +67,15 @@ func (h *DashboardHandler) HandleGetModelCaps(w http.ResponseWriter, r *http.Req
 
 	resolved := providers.ResolveAlias(provider)
 	models := providers.GetProviderModels(resolved)
+	// Per-key providers (e.g. Hoonify) publish no static catalog — each key
+	// discovers its model live — so the pinned capability table is the only
+	// enumeration of their known models. Fall back to it when the static
+	// catalog is empty, or the endpoint 404s and the dashboard renders no
+	// capability icons for them. Providers with a static catalog keep
+	// exactly that enumeration, as before.
+	if len(models) == 0 {
+		models = providers.KnownCapabilityModels(resolved)
+	}
 	caps := make(map[string]modelCaps, len(models))
 	for _, model := range models {
 		detail := providers.GetCapabilitiesDetailForModel(resolved, model)

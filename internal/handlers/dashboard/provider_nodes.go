@@ -31,6 +31,10 @@ type ProviderNodeResponse struct {
 	Prefix  string `json:"prefix,omitempty"`
 	APIType string `json:"apiType,omitempty"`
 	BaseURL string `json:"baseUrl,omitempty"`
+	// Icon is the operator-chosen logo for this custom provider: an absolute
+	// http(s) URL or a base64 image data URI, stored in the node data blob.
+	// Empty means the dashboard draws the generic compatible artwork.
+	Icon string `json:"icon,omitempty"`
 	// URLSuffix is the custom tail of the provider id, without the
 	// "openai-compatible-chat-" literal in front of it. It is empty for a node
 	// created before the field existed, whose id ends in a random uuid the
@@ -105,12 +109,14 @@ func (h *DashboardHandler) HandleGetProviderNodes(w http.ResponseWriter, r *http
 				Prefix     string         `json:"prefix"`
 				APIType    string         `json:"apiType"`
 				BaseURL    string         `json:"baseUrl"`
+				Icon       string         `json:"icon"`
 				CustomJSON jsontext.Value `json:"customJson"`
 			}
 			if err := json.Unmarshal([]byte(n.Data), &dataObj); err == nil {
 				item.Prefix = dataObj.Prefix
 				item.APIType = dataObj.APIType
 				item.BaseURL = dataObj.BaseURL
+				item.Icon = dataObj.Icon
 				item.CustomJSON = dataObj.CustomJSON
 			}
 		}
@@ -144,6 +150,7 @@ func (h *DashboardHandler) HandleCreateProviderNode(w http.ResponseWriter, r *ht
 		BaseURL    string         `json:"baseUrl"`
 		Type       string         `json:"type"`
 		URLSuffix  string         `json:"urlSuffix"`
+		Icon       string         `json:"icon"`
 		CustomJSON jsontext.Value `json:"customJson"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
@@ -152,6 +159,11 @@ func (h *DashboardHandler) HandleCreateProviderNode(w http.ResponseWriter, r *ht
 	}
 
 	req.Name = strings.TrimSpace(req.Name)
+	req.Icon = strings.TrimSpace(req.Icon)
+	if err := validateProviderNodeIcon(req.Icon); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	req.Prefix = strings.TrimSpace(req.Prefix)
 	req.BaseURL = strings.TrimSpace(req.BaseURL)
 	if req.Name == "" {
@@ -248,6 +260,7 @@ func (h *DashboardHandler) HandleCreateProviderNode(w http.ResponseWriter, r *ht
 		"prefix":     req.Prefix,
 		"apiType":    apiType,
 		"baseUrl":    req.BaseURL,
+		"icon":       req.Icon,
 		"customJson": customJSON,
 	})
 
@@ -265,6 +278,7 @@ func (h *DashboardHandler) HandleCreateProviderNode(w http.ResponseWriter, r *ht
 			Prefix:             req.Prefix,
 			APIType:            apiType,
 			BaseURL:            req.BaseURL,
+			Icon:               req.Icon,
 			CustomJSON:         customJSON,
 			URLSuffix:          suffix,
 			URLSuffixGenerated: suffix == "",
@@ -298,11 +312,15 @@ func (h *DashboardHandler) HandleUpdateProviderNode(w http.ResponseWriter, r *ht
 	}
 	defer r.Body.Close()
 	var req struct {
-		Name       string         `json:"name"`
-		Prefix     string         `json:"prefix"`
-		APIType    string         `json:"apiType"`
-		BaseURL    string         `json:"baseUrl"`
-		URLSuffix  string         `json:"urlSuffix"`
+		Name      string `json:"name"`
+		Prefix    string `json:"prefix"`
+		APIType   string `json:"apiType"`
+		BaseURL   string `json:"baseUrl"`
+		URLSuffix string `json:"urlSuffix"`
+		// Icon is a pointer on purpose: omitted keeps the stored icon (older
+		// clients that do not know the field must not wipe it on every edit),
+		// while an explicit empty string clears it.
+		Icon       *string        `json:"icon"`
 		CustomJSON jsontext.Value `json:"customJson"`
 	}
 	if len(body) > 0 {
@@ -323,6 +341,17 @@ func (h *DashboardHandler) HandleUpdateProviderNode(w http.ResponseWriter, r *ht
 	name := strings.TrimSpace(req.Name)
 	prefix := strings.TrimSpace(req.Prefix)
 	baseURL := strings.TrimSpace(req.BaseURL)
+	icon := ""
+	if nodeData != nil {
+		icon = nodeData.Icon
+	}
+	if req.Icon != nil {
+		icon = strings.TrimSpace(*req.Icon)
+		if err := validateProviderNodeIcon(icon); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	if name == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "name is required")
 		return
@@ -410,6 +439,7 @@ func (h *DashboardHandler) HandleUpdateProviderNode(w http.ResponseWriter, r *ht
 		"prefix":     prefix,
 		"apiType":    apiType,
 		"baseUrl":    baseURL,
+		"icon":       icon,
 		"customJson": customJSON,
 	})
 	updated, err := h.Repo.UpdateProviderNode(renamedID, name, string(dataBytes))
@@ -426,6 +456,7 @@ func (h *DashboardHandler) HandleUpdateProviderNode(w http.ResponseWriter, r *ht
 			Prefix:             prefix,
 			APIType:            apiType,
 			BaseURL:            baseURL,
+			Icon:               icon,
 			CustomJSON:         customJSON,
 			URLSuffix:          suffix,
 			URLSuffixGenerated: suffix == "",

@@ -516,8 +516,12 @@ func (h *ChatHandler) buildModelsListForMode(
 	}
 
 	// 3. One connection per provider, isActive !== false (upstream filters on
-	// isActive only — no credential requirement for listing).
+	// isActive only — no credential requirement for listing). A per-key
+	// provider is the exception: each connection's key unlocks a different
+	// model, so every connection contributes and the listing is the union
+	// across keys (appendConnectionModels dedupes through `seen`).
 	firstPerProvider := make(map[string]*models.ProviderConnection)
+	perKeyConns := make(map[string][]*models.ProviderConnection)
 	order := make([]string, 0, len(allConns))
 	for _, conn := range allConns {
 		if conn.Provider == "" || conn.IsActive == 0 {
@@ -537,6 +541,9 @@ func (h *ChatHandler) buildModelsListForMode(
 		if _, ok := firstPerProvider[conn.Provider]; !ok {
 			firstPerProvider[conn.Provider] = conn
 			order = append(order, conn.Provider)
+		}
+		if providers.IsPerKeyModelsProvider(conn.Provider) {
+			perKeyConns[conn.Provider] = append(perKeyConns[conn.Provider], conn)
 		}
 	}
 
@@ -580,6 +587,12 @@ func (h *ChatHandler) buildModelsListForMode(
 	}
 
 	for _, provID := range order {
+		if conns := perKeyConns[provID]; len(conns) > 0 {
+			for _, conn := range conns {
+				data = h.appendConnectionModels(ctx, data, seen, conn, provID, customs, aliases, nodePrefixes, isDisabled)
+			}
+			continue
+		}
 		conn := firstPerProvider[provID]
 		data = h.appendConnectionModels(ctx, data, seen, conn, provID, customs, aliases, nodePrefixes, isDisabled)
 	}

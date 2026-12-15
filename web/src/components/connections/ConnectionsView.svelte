@@ -50,6 +50,7 @@
     apiType?: 'chat' | 'responses'
     type: string
     urlSuffix: string
+    icon: string
     limits: ProviderNodeLimitsPatch
   }) {
     try {
@@ -59,7 +60,8 @@
         baseUrl: data.baseUrl,
         apiType: data.apiType,
         type: data.type as unknown as string,
-        urlSuffix: data.urlSuffix || undefined
+        urlSuffix: data.urlSuffix || undefined,
+        icon: data.icon || undefined
       })
       // The limits endpoint needs the id the create just answered with, so this is
       // deliberately a second request: a node whose limits failed to save is still a

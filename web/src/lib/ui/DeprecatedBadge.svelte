@@ -33,9 +33,6 @@
 
 {#if dep}
   <span class="inline-flex items-center gap-1" title={title}>
-    <Badge tone="warning" size="sm">
-      <span class="material-symbols-outlined text-[13px] leading-none" aria-hidden="true">error</span>
-      {label}
-    </Badge>
+    <Badge tone="warning" size="sm">{label}</Badge>
   </span>
 {/if}

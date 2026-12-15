@@ -140,6 +140,7 @@
     baseUrl: string
     type: string
     urlSuffix?: string
+    icon?: string
     limits: ProviderNodeLimitsPatch
   }) {
     const node = await api.createProviderNode({
@@ -148,6 +149,7 @@
       baseUrl: data.baseUrl,
       type: data.type,
       urlSuffix: data.urlSuffix || undefined,
+      icon: data.icon || undefined,
     })
     // Second request by necessity: the limits endpoint needs the id this create
     // just answered with. A failure here is reported, and the node stays usable.

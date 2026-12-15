@@ -730,6 +730,8 @@ export interface ProviderNode {
   prefix?: string
   apiType?: string
   baseUrl?: string
+  /** Operator-chosen logo: an http(s) URL or a base64 image data URI. */
+  icon?: string
   /**
    * The custom tail of the provider id, without the "openai-compatible-chat-"
    * literal in front of it. Empty for a node created before the field existed.

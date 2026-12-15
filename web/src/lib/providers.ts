@@ -54,6 +54,11 @@ export interface ProviderCatalogItem {
   systemoneConfig?: { baseUrl?: string; format?: string; headers?: Record<string, string> }
   /** Upstream registry passthroughModels: unknown ids are accepted unvalidated. */
   passthroughModels?: boolean
+  /**
+   * Per-key catalogue (e.g. Hoonify): each API key unlocks a different model,
+   * so one connection per key and the gateway unions their live catalogues.
+   */
+  perKeyModels?: boolean
   /** Upstream registry credentialForm: which credential form the dashboard renders. */
   credentialForm?: string
   /**

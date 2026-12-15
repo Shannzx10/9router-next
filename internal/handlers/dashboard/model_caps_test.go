@@ -471,3 +471,32 @@ func TestHandleGetModelCaps_Jailbreak(t *testing.T) {
 		t.Error("perfectly-polite: Jailbreak = true, want false — a neutral id must not be flagged")
 	}
 }
+
+// Hoonify is a per-key provider with no static catalog: each key discovers
+// its model live, so the caps endpoint must enumerate the pinned capability
+// table or it 404s and the detail page shows no vision/reasoning icons.
+func TestHandleGetModelCaps_HoonifyPerKey(t *testing.T) {
+	code, caps := fetchCaps(t, "hoonify")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	tests := []struct {
+		model         string
+		vision        bool
+		reasoning     bool
+		contextWindow int
+	}{
+		{"Qwen/Qwen3.6-27B", true, true, 1000000},
+		{"zai-org/GLM-5.3", false, true, 1000000},
+	}
+	for _, tt := range tests {
+		got, ok := caps[tt.model]
+		if !ok {
+			t.Fatalf("%s missing from caps: %v", tt.model, caps)
+		}
+		if got.Vision != tt.vision || got.Reasoning != tt.reasoning || got.ContextWindow != tt.contextWindow {
+			t.Errorf("%s caps = %+v, want vision=%v reasoning=%v contextWindow=%d",
+				tt.model, got, tt.vision, tt.reasoning, tt.contextWindow)
+		}
+	}
+}

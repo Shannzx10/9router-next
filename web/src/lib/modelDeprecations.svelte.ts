@@ -31,6 +31,27 @@ export function deprecationKeyForEntry(entry: string): string | null {
   return deprecationKey(entry.slice(0, slash), entry.slice(slash + 1))
 }
 
+/**
+ * Whether a record still describes the model right now. A cooldown is
+ * transient: once its window passes the model is expected back, so a lapsed
+ * cooldown must badge nothing — left in, it rendered a permanent
+ * "Cooling down" badge (and inflated the deprecated count) on a model that
+ * was serving fine. The gateway prunes lapsed cooldowns on read; this is
+ * the same rule client-side so a record cached before its window ended
+ * also lapses on schedule.
+ */
+export function isCurrentDeprecation(dep: ModelDeprecation | null | undefined): boolean {
+  if (!dep || !dep.status) return false
+  if (dep.status !== 'cooldown') return true
+  const until = dep.cooldownUntil ? Date.parse(dep.cooldownUntil) : NaN
+  return Number.isFinite(until) && until > Date.now()
+}
+
+/** Drops lapsed cooldowns from a deprecation map. */
+export function currentDeprecations(deps: ModelDeprecationMap): ModelDeprecationMap {
+  return Object.fromEntries(Object.entries(deps).filter(([, dep]) => isCurrentDeprecation(dep)))
+}
+
 const state = $state<{ deprecations: ModelDeprecationMap }>({ deprecations: {} })
 
 let inFlight: Promise<ModelDeprecationMap> | null = null
@@ -50,7 +71,7 @@ export async function loadDeprecations(force = false): Promise<ModelDeprecationM
   inFlight = api
     .getModelDeprecations()
     .then((res) => {
-      state.deprecations = res?.deprecations ?? {}
+      state.deprecations = currentDeprecations(res?.deprecations ?? {})
       return state.deprecations
     })
     .catch(() => {
@@ -64,9 +85,14 @@ export async function loadDeprecations(force = false): Promise<ModelDeprecationM
   return inFlight
 }
 
-/** The deprecation recorded for one model, or null when it has none. */
+/**
+ * The deprecation recorded for one model, or null when it has none — a
+ * cooldown whose window has lapsed counts as none, so its badge clears on
+ * schedule even without a refetch.
+ */
 export function deprecationFor(provider: string, model: string): ModelDeprecation | null {
-  return state.deprecations[deprecationKey(provider, model)] ?? null
+  const dep = state.deprecations[deprecationKey(provider, model)] ?? null
+  return isCurrentDeprecation(dep) ? dep : null
 }
 
 /** Re-reads the deprecations and tells every badge on the page to re-render. */

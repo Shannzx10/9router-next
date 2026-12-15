@@ -81,6 +81,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "grok-web": "gw",
   "groq": "groq",
   "huggingface": "hf",
+  "hoonify": "hoonify",
   "hyperbolic": "hyp",
   "iflow": "if",
   "inworld": "inworld",
@@ -1390,6 +1391,40 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "tts_models/en/ljspeech/tacotron2-DDC",
       "name": "Tacotron2 DDC (LJSpeech)",
       "kind": "tts"
+    }
+  ],
+  // Hoonify is per-key: each subscription key unlocks one model, discovered
+  // live from that key's /v1/models. These two rows are the known catalogue
+  // for the dashboard picker; a key for any other model still publishes and
+  // routes without a row here.
+  "hoonify": [
+    {
+      "id": "zai-org/GLM-5.3",
+      "name": "GLM-5.3",
+      "thinking": true,
+      "capabilities": ["reasoning"],
+      "contextLength": 1000000
+    },
+    {
+      "id": "Qwen/Qwen3.6-27B",
+      "name": "Qwen3.6-27B",
+      "thinking": true,
+      "capabilities": ["vision", "reasoning"],
+      "contextLength": 1000000
+    },
+    {
+      "id": "google/gemma-4-31b-it",
+      "name": "Gemma 4 31B",
+      "thinking": true,
+      "capabilities": ["vision", "reasoning"],
+      "contextLength": 1000000
+    },
+    {
+      "id": "thinkingmachines/inkling-small",
+      "name": "Inkling Small",
+      "thinking": true,
+      "capabilities": ["vision", "reasoning"],
+      "contextLength": 1000000
     }
   ],
   "tokenharbor": [

@@ -118,6 +118,16 @@ func GetProviderMeta(id string) (ProviderMeta, bool) {
 	return ProviderMeta{}, false
 }
 
+// IsPerKeyModelsProvider reports whether the provider's catalogue is scoped
+// to the API key (ProviderMeta.PerKeyModels): every connection serves only
+// the models its own key unlocks, so model publication unions the
+// connections and routing filters by each key's discovered set. Aliases
+// resolve through GetProviderMeta, so any spelling of the id answers alike.
+func IsPerKeyModelsProvider(id string) bool {
+	meta, ok := GetProviderMeta(id)
+	return ok && meta.PerKeyModels
+}
+
 // ClassifyProvider resolves the category, its dashboard label, and the display
 // name for any provider string. The display name falls back to the raw id so a
 // provider this registry does not know still renders with something a person

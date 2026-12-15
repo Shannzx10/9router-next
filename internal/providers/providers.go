@@ -277,6 +277,10 @@ var modelsListURL = map[string]string{
 	"ollama":     "https://ollama.com/api/tags",
 	"openrouter": "https://openrouter.ai/api/v1/models",
 	"hcnsec":     "https://api.hcnsec.cn/v1/models",
+	// Hoonify's catalogue is per key: the same URL answers a different
+	// single-model list for every subscription key, which is exactly the
+	// per-connection discovery the live catalog already performs.
+	"hoonify": "https://api.hoonify.ai/v1/models",
 }
 
 // modelsListHeaders carries the extra headers one live-catalogue endpoint
@@ -1555,6 +1559,11 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"tokenharbor": {
 		BaseURL:    "https://tokenharbor.ai/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	"hoonify": {
+		BaseURL:    "https://api.hoonify.ai/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},

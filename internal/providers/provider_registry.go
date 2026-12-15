@@ -42,14 +42,22 @@ type ProviderMeta struct {
 	CredentialForm     string   `json:"credentialForm,omitempty"`
 	APIKeyOptionalWith string   `json:"apiKeyOptionalWith,omitempty"`
 	PassthroughModels  bool     `json:"passthroughModels,omitempty"`
-	MediaPriority      int      `json:"mediaPriority,omitempty"`
-	ServiceKinds       []string `json:"serviceKinds,omitempty"`
-	HiddenKinds        []string `json:"hiddenKinds,omitempty"`
-	Website            string   `json:"website,omitempty"`
-	Notice             *Notice  `json:"notice,omitempty"`
-	ModelsFetcher      *Fetcher `json:"modelsFetcher,omitempty"`
-	Regions            []Region `json:"regions,omitempty"`
-	DefaultRegion      string   `json:"defaultRegion,omitempty"`
+	// PerKeyModels marks a provider whose catalogue is scoped to the API
+	// key, not the provider: each key is a subscription to a different
+	// (usually single) model, and the key's own /models answer is the only
+	// truth about what it serves. The gateway therefore publishes the union
+	// of every connection's live catalog under this provider and routes a
+	// model only to a connection whose key actually serves it. Unlike the
+	// flags above this one has a routing consumer, not just a UI one.
+	PerKeyModels  bool     `json:"perKeyModels,omitempty"`
+	MediaPriority int      `json:"mediaPriority,omitempty"`
+	ServiceKinds  []string `json:"serviceKinds,omitempty"`
+	HiddenKinds   []string `json:"hiddenKinds,omitempty"`
+	Website       string   `json:"website,omitempty"`
+	Notice        *Notice  `json:"notice,omitempty"`
+	ModelsFetcher *Fetcher `json:"modelsFetcher,omitempty"`
+	Regions       []Region `json:"regions,omitempty"`
+	DefaultRegion string   `json:"defaultRegion,omitempty"`
 }
 
 // Fetcher is the upstream registry modelsFetcher: a public catalog the
@@ -163,6 +171,24 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website:       "https://api.hcnsec.cn",
 		Notice:        &Notice{Text: "OpenAI-compatible gateway from HCNSec, offering multi-vendor models, speech, and embeddings. Accepts a bearer token.", APIKeyURL: "https://api.hcnsec.cn"},
 		ModelsFetcher: &Fetcher{URL: "https://api.hcnsec.cn/v1/models", Type: "openai"},
+	},
+	// Hoonify sells per-model token subscriptions: one API key unlocks
+	// exactly one model, and that key's /v1/models answer names it. The
+	// provider therefore carries no static catalog — what it serves is the
+	// union of the operator's keys, discovered per connection (PerKeyModels).
+	"hoonify": {
+		ID:            "hoonify",
+		Name:          "Hoonify",
+		Alias:         "hoonify",
+		Category:      CategoryAPIKey,
+		AuthType:      "apikey",
+		Color:         "#115E59",
+		Icon:          "vpn_key",
+		ServiceKinds:  []string{"llm"},
+		Website:       "https://app.hoonify.ai",
+		Notice:        &Notice{Text: "OpenAI-compatible per-model subscriptions. Each API key unlocks a single model, so add one connection per key: the gateway discovers each key's model from its /v1/models answer, publishes the union, and routes a model only to a key that serves it.", APIKeyURL: "https://app.hoonify.ai"},
+		ModelsFetcher: &Fetcher{URL: "https://api.hoonify.ai/v1/models", Type: "openai"},
+		PerKeyModels:  true,
 	},
 	"antigravity": {
 		ID:           "antigravity",

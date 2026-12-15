@@ -57,9 +57,10 @@
   {/if}
   {#if deprecated}
     <span
-      class={`material-symbols-outlined shrink-0 text-[12px] leading-none ${isAdded ? 'text-brand-500' : 'text-warning'}`}
+      class={`shrink-0 rounded-full border px-1.5 py-px text-[9px] font-semibold leading-none ${
+        isAdded ? 'border-brand-500/40 text-brand-500' : 'border-warning/30 bg-warning/10 text-warning'
+      }`}
       title={deprecatedStatusTitle}
-      aria-label={deprecatedStatusLabel}
-    >error</span>
+    >{deprecatedStatusLabel}</span>
   {/if}
 </button>

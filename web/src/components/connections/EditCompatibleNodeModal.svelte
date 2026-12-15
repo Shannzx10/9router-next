@@ -6,6 +6,7 @@
   import { api, type ProviderNode, type ProviderNodeLimits, type ProviderNodeLimitsPatch } from '../../api/client'
   import { nodeFormSeed } from './nodeFormSeed'
   import ProviderNodeLimitsField from './ProviderNodeLimitsField.svelte'
+  import ProviderNodeIconField from './ProviderNodeIconField.svelte'
   import { nodeLimitsDraftOf, nodeLimitsPatchOf, type NodeLimitsDraft } from '../../lib/node-limits'
 
   interface Props {
@@ -19,6 +20,8 @@
       apiType?: string
       baseUrl: string
       urlSuffix: string
+      /** Custom logo; '' clears it back to the generic artwork. */
+      icon: string
       /** The policy to store; the parent writes it once the node id is final. */
       limits: ProviderNodeLimitsPatch
     }) => Promise<void> | void
@@ -33,6 +36,7 @@
   let formUrlSuffix = $state('')
   let formApiType = $state<'chat' | 'responses'>('chat')
   let formBaseUrl = $state('')
+  let formIcon = $state('')
   let checkKey = $state('')
   let checkModelId = $state('')
   let validating = $state(false)
@@ -76,6 +80,7 @@
     formUrlSuffix = seed.urlSuffix
     formApiType = seed.apiType
     formBaseUrl = seed.baseUrl
+    formIcon = node.icon ?? ''
     checkKey = ''
     checkModelId = ''
     validation = null
@@ -116,12 +121,14 @@
         apiType?: string
         baseUrl: string
         urlSuffix: string
+        icon: string
         limits: ProviderNodeLimitsPatch
       } = {
         name: formName.trim(),
         prefix: formPrefix.trim(),
         baseUrl: formBaseUrl.trim(),
         urlSuffix: formUrlSuffix.trim(),
+        icon: formIcon,
         // The policy travels with the node save, and the page writes it *after* the
         // node: an edited URL suffix renames the provider id, and the limits columns
         // live on that row. Writing them here, against the id this dialog still
@@ -155,6 +162,7 @@
           placeholder={`${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible (Prod)`}
           hint="Required. A friendly label for this node."
         />
+        <ProviderNodeIconField bind:value={formIcon} />
         <Input
           label="Prefix"
           bind:value={formPrefix}

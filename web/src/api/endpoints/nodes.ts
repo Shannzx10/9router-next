@@ -1,11 +1,14 @@
 import type { ProviderNode, ProviderNodeAvailability, ProviderNodeLimits, ProviderNodeLimitsPatch } from '../types'
 import { request } from '../runtime'
+import { registerCustomNodeIcon, registerCustomNodeIcons } from '../../lib/customNodeIcons.svelte'
 
 const nodesEndpoints = {
   // Provider Nodes (Custom Endpoints)
   getProviderNodes: async () => {
     const res = await request<{ nodes: ProviderNode[] }>('/api/provider-nodes')
-    return res.nodes || []
+    const nodes = res.nodes || []
+    registerCustomNodeIcons(nodes)
+    return nodes
   },
   createProviderNode: async (payload: {
     name: string
@@ -15,11 +18,14 @@ const nodesEndpoints = {
     type?: string
     /** Replaces the random uuid in the provider id. Omit to keep it generated. */
     urlSuffix?: string
+    /** Custom logo: an http(s) URL or a base64 image data URI. */
+    icon?: string
   }) => {
     const res = await request<{ node: ProviderNode }>('/api/provider-nodes', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+    registerCustomNodeIcon(res.node)
     return res.node
   },
   validateProviderNode: (payload: { baseUrl: string; apiKey: string; type?: string; modelId?: string }) =>
@@ -37,11 +43,22 @@ const nodesEndpoints = {
    */
   updateProviderNode: (
     id: string,
-    payload: { name: string; prefix: string; apiType?: string; baseUrl: string; urlSuffix?: string }
+    payload: {
+      name: string
+      prefix: string
+      apiType?: string
+      baseUrl: string
+      urlSuffix?: string
+      /** Omit to keep the stored icon; send '' to clear it. */
+      icon?: string
+    }
   ) =>
     request<{ node: ProviderNode }>(`/api/provider-nodes/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }).then((res) => {
+      registerCustomNodeIcon(res.node)
+      return res
     }),
   /** Checks a candidate prefix and URL suffix for immediate availability. */
   checkProviderNodeAvailability: (payload: { prefix?: string; urlSuffix?: string; type?: string; apiType?: string }) =>

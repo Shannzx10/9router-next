@@ -430,6 +430,14 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			return nil, nil, fmt.Errorf("no connection for provider %s has model %s enabled", provider, model)
 		}
 
+		// A per-key provider's connections are not interchangeable: each key
+		// is a subscription to a different model, so only a key whose own
+		// catalogue names this model may serve it (perkey_models.go).
+		connections = h.filterConnectionsByPerKeyCatalog(ctx, provider, connections, model)
+		if len(connections) == 0 {
+			return nil, nil, fmt.Errorf("no connection for provider %s serves model %s: each API key unlocks a different model, add a key for this one", provider, model)
+		}
+
 		// Qoder has no refresh grant: an expired device token is terminal, so a
 		// credential past its persisted expiresAt must be skipped here rather
 		// than handed to the executor to fail upstream. Only qoder/qoder-cn are
@@ -776,6 +784,10 @@ func (h *ChatHandler) pinnedConnectionIneligible(ctx context.Context, conn *mode
 
 	if !codexAccountServesModel(conn, model) {
 		return true, "model not enabled on account"
+	}
+
+	if !h.perKeyConnectionServesModel(ctx, conn, model) {
+		return true, "model not served by this connection's API key"
 	}
 
 	settings := h.settingsForRequest(ctx)

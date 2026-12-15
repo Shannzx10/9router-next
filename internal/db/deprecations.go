@@ -72,7 +72,19 @@ func (r *Repo) RecordModelCooldown(provider, model string) error {
 	return r.RecordModelDeprecation(dep)
 }
 
+// isLapsedCooldown reports whether a record is a transient cooldown whose
+// window has already passed (or was never stamped parseably, so nothing can
+// prove it is still running). A lapsed cooldown is not a deprecation: the
+// model is expected back, and keeping the row only badges a healthy model
+// forever — nothing else ever removes it, because the success path refuses
+// to erase an *active* cooldown and a catalogue sync deliberately skips
+// cooldowns. Reads therefore prune it on sight.
+func isLapsedCooldown(dep providers.ModelDeprecation) bool {
+	return dep.Status == providers.DeprecationCooldown && !dep.IsCooldown()
+}
+
 // GetModelDeprecation returns what is recorded for one provider/model pair.
+// A cooldown whose window has lapsed is pruned and reported as no record.
 func (r *Repo) GetModelDeprecation(provider, model string) (*providers.ModelDeprecation, error) {
 	var raw string
 	err := r.db.QueryRow(
@@ -91,13 +103,19 @@ func (r *Repo) GetModelDeprecation(provider, model string) (*providers.ModelDepr
 		// would render a model as healthy on the strength of a parse failure.
 		return nil, fmt.Errorf("get model deprecation %s/%s: %w", provider, model, err)
 	}
+	if isLapsedCooldown(dep) {
+		_ = r.DeleteKV(deprecationScope, providers.DeprecationKey(provider, model))
+		return nil, ErrModelNotDeprecated
+	}
 	return &dep, nil
 }
 
 // ListModelDeprecations returns every recorded deprecation, optionally scoped
 // to one provider ("" for all). The rows are read as a map keyed by the
 // "<provider>/<model>" key so the dashboard can look up a whole model list in
-// one pass.
+// one pass. Cooldowns whose window has lapsed are pruned and omitted: this
+// list is what the dashboard badges from, and a lapsed cooldown left in it
+// reads as a model that is still down (and inflates the deprecated count).
 func (r *Repo) ListModelDeprecations(provider string) (map[string]providers.ModelDeprecation, error) {
 	rows, err := r.db.Query(
 		"SELECT key, value FROM kv WHERE scope = ? ORDER BY key", deprecationScope,
@@ -108,6 +126,7 @@ func (r *Repo) ListModelDeprecations(provider string) (map[string]providers.Mode
 	defer rows.Close()
 
 	out := make(map[string]providers.ModelDeprecation)
+	var lapsed []string
 	for rows.Next() {
 		var key, raw string
 		if err := rows.Scan(&key, &raw); err != nil {
@@ -120,6 +139,10 @@ func (r *Repo) ListModelDeprecations(provider string) (map[string]providers.Mode
 		if dep.Provider == "" || dep.Model == "" {
 			continue
 		}
+		if isLapsedCooldown(dep) {
+			lapsed = append(lapsed, key)
+			continue
+		}
 		if provider != "" && dep.Provider != provider {
 			continue
 		}
@@ -127,6 +150,13 @@ func (r *Repo) ListModelDeprecations(provider string) (map[string]providers.Mode
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list model deprecations: %w", err)
+	}
+	rows.Close()
+	// Prune after the scan: deleting through the same handle mid-iteration
+	// would fight the open read cursor. A failed prune is not fatal — the
+	// row stays omitted from every list and the next read retries.
+	for _, key := range lapsed {
+		_ = r.DeleteKV(deprecationScope, key)
 	}
 	return out, nil
 }

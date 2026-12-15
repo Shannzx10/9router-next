@@ -1043,6 +1043,26 @@ func init() {
 	}
 	providerCapabilities["sp"] = providerCapabilities["sumopod"]
 
+	// Hoonify's per-key subscriptions (operator-verified live, 2026-12-15):
+	// the GLM key serves zai-org/GLM-5.3 with reasoning + tools and NO vision
+	// (image input is refused as non-multimodal), the Qwen key serves
+	// Qwen/Qwen3.6-27B with vision + tools + reasoning; the vendor lists a
+	// 1M context for both. Pinned per provider because the family patterns
+	// would hand GLM the zai thinking object and Qwen the qwen one — this is
+	// a plain OpenAI-compatible lane that returns reasoning in its own
+	// field, so the openai format is the verified shape. MaxOutput keeps the
+	// family figures (the vendor publishes no per-model output cap).
+	providerCapabilities["hoonify"] = map[string]Capabilities{
+		"zai-org/GLM-5.3":  {Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1000000, MaxOutput: 128000},
+		"Qwen/Qwen3.6-27B": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1000000, MaxOutput: 65536},
+		// Gemma/Inkling rows are vendor-listing based (vision + 1M context),
+		// not yet operator-verified with a live key; ids follow the vendor
+		// naming used elsewhere in the catalog. Discovery publishes the
+		// key's real id regardless.
+		"google/gemma-4-31b-it":          {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1000000, MaxOutput: 16384},
+		"thinkingmachines/inkling-small": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1000000, MaxOutput: 65536},
+	}
+
 	// llama-3.3-70b / llama-3.2-3b / Hermes-3 / QwQ carry the vendor 131072
 	// window (models.dev openrouter meta-llama entries); the reseller lanes
 	// (hyperbolic/nebius/fireworks/cerebras/openadapter/venice) had no row and
@@ -1449,6 +1469,30 @@ func providerCapabilityKeys(provider string) []string {
 		keys = append(keys, canonical)
 	}
 	return keys
+}
+
+// KnownCapabilityModels returns the sorted model ids the provider has a
+// pinned capability entry for, resolving aliases the same way the capability
+// lookups do. Per-key providers (ProviderMeta.PerKeyModels, e.g. Hoonify)
+// deliberately publish no static catalog — each key discovers its own model
+// live — so this table is the only server-side list of their known models,
+// and callers that enumerate a provider's models (the dashboard caps
+// endpoint) must merge it in or those providers look empty.
+func KnownCapabilityModels(provider string) []string {
+	seen := map[string]bool{}
+	var models []string
+	for _, key := range providerCapabilityKeys(provider) {
+		for _, tableKey := range []string{key, strings.ToLower(key)} {
+			for model := range providerCapabilities[tableKey] {
+				if !seen[model] {
+					seen[model] = true
+					models = append(models, model)
+				}
+			}
+		}
+	}
+	slices.Sort(models)
+	return models
 }
 
 // lookupProviderTokenLimits returns the limits a provider declares for a model,

@@ -178,6 +178,23 @@ export interface PickerExtras {
    */
   liveModels?: Record<string, unknown[]>
 }
+/**
+ * Whether a deprecation record still describes the model right now. A
+ * cooldown whose window has lapsed badges nothing — the gateway prunes
+ * lapsed cooldowns on read, and this is the same rule for a map fetched
+ * before the window ended (canonical copy: isCurrentDeprecation in
+ * lib/modelDeprecations.svelte.ts, which this plain-TS module cannot
+ * import without pulling $state into the bun-tested picker).
+ */
+function isCurrentDeprecationRecord(record: unknown): boolean {
+  if (!record || typeof record !== 'object') return false
+  const dep = record as { status?: string; cooldownUntil?: string }
+  if (!dep.status) return false
+  if (dep.status !== 'cooldown') return true
+  const until = dep.cooldownUntil ? Date.parse(dep.cooldownUntil) : NaN
+  return Number.isFinite(until) && until > Date.now()
+}
+
 export function resolveModelPickerGroups(
   connections: ProviderConnection[] = [],
   providerNodes: ProviderNode[] = [],
@@ -254,7 +271,9 @@ export function resolveModelPickerGroups(
     // picker that silently dropped it would leave them editing JSON to find
     // out why it disappeared.
     const isDeprecated = (modelId: string) =>
-      Boolean(extras.deprecations?.[`${catItem.id.toLowerCase()}/${modelId.toLowerCase()}`])
+      isCurrentDeprecationRecord(
+        extras.deprecations?.[`${catItem.id.toLowerCase()}/${modelId.toLowerCase()}`]
+      )
 
 
     for (const m of live || []) {
@@ -346,7 +365,7 @@ export function resolveModelPickerGroups(
         name: m.name || m.id,
         value: `${nodePrefix}/${m.id}`,
         caps: getModelCaps(m.id),
-        deprecated: Boolean(
+        deprecated: isCurrentDeprecationRecord(
           extras.deprecations?.[`${node.id.toLowerCase()}/${m.id.toLowerCase()}`]
         ),
       }))
@@ -371,7 +390,7 @@ export function resolveModelPickerGroups(
           name: aliasName,
           value: `${nodePrefix}/${modelId}`,
           caps: getModelCaps(modelId),
-          deprecated: Boolean(
+          deprecated: isCurrentDeprecationRecord(
             extras.deprecations?.[`${node.id.toLowerCase()}/${modelId.toLowerCase()}`]
           ),
         }

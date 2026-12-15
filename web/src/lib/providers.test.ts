@@ -189,6 +189,18 @@ describe('providers & media separation', () => {
     }
   })
 
+  it('wires the hoonify per-key provider end-to-end', () => {
+    const p = PROVIDER_CATALOG.find((e) => e.id === 'hoonify')
+    assert.ok(p, 'hoonify missing from the dashboard catalog')
+    assert.strictEqual(p.category, 'apikey')
+    assert.ok(isChatProvider(p))
+    assert.strictEqual(p.alias, 'hoonify')
+    // Known catalogue for the picker; each key's live /models answer is the
+    // real per-connection catalogue, so this list is not exhaustive.
+    assert.strictEqual(getModelsByProviderId('hoonify').length, 2)
+    assert.strictEqual(Boolean(p.modelsFetcher), true)
+  })
+
   it('wires the sumopod provider end-to-end', () => {
     const p = PROVIDER_CATALOG.find((e) => e.id === 'sumopod')
     assert.ok(p, 'sumopod missing from the dashboard catalog')

@@ -18,6 +18,10 @@
     isAnthropic?: boolean
     /** Names of already saved connections, so bulk auto-naming never collides. */
     existingNames?: string[]
+    /** Prefilled connection name (e.g. the model tab the key is added from). */
+    defaultName?: string
+    /** Model pin written to every key added here (per-key model tab). */
+    defaultEnabledModels?: string[]
     proxyPools?: ProxyPool[]
     /** Save error reported by the parent. */
     error?: string
@@ -33,6 +37,8 @@
     isCompatible = false,
     isAnthropic = false,
     existingNames = [],
+    defaultName = '',
+    defaultEnabledModels = [],
     proxyPools = [],
     error = '',
     onClose,
@@ -195,7 +201,7 @@
   function resetForm() {
     mode = 'single'
     formMistralUsageType = 'vibe'
-    formName = isMistral ? 'Mistral Vibe' : ''
+    formName = defaultName || (isMistral ? 'Mistral Vibe' : '')
     formApiKey = ''
     formDefaultModel = ''
     formPriority = 1
@@ -474,7 +480,10 @@
           priority: 1,
           ignoreRateLimit: formIgnoreRateLimit,
           testStatus: res.supported && res.valid ? 'active' : 'unknown',
-          ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : {}),
+          providerSpecificData: {
+            ...entry.providerSpecificData,
+            ...(defaultEnabledModels.length ? { enabledModels: defaultEnabledModels } : {}),
+          },
         })
         success += 1
       } catch {

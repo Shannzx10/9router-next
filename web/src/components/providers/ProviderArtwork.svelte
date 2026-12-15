@@ -16,6 +16,8 @@
 
   import { getIconPath, getProviderGlyph } from '../connections/types'
   import { isProviderCatalogLoaded, loadProviderCatalog } from '../../lib/providers'
+  import { customNodeIcon } from '../../lib/customNodeIcons.svelte'
+  import { SvelteMap } from 'svelte/reactivity'
   interface Props {
     /** Provider id or alias; falls back to the glyph when absent. */
     id?: string | null
@@ -48,7 +50,11 @@
     )
   })
 
-  const src = $derived.by(() => {
+  // A custom provider node's operator-chosen logo wins over the shipped
+  // generic compatible artwork; the registry is reactive, so saving an
+  // icon in the edit dialog updates tiles already on screen.
+  const customSrc = $derived(customNodeIcon(id))
+  const genericSrc = $derived.by(() => {
     void catalogReady
     return getIconPath(id, apiType)
   })
@@ -59,8 +65,13 @@
   const label = $derived(alt ?? glyph.name)
 
   // Keyed on the source, so switching providers re-attempts the artwork instead
-  // of inheriting the previous provider's failure.
-  const failed = $state(new Map<string, boolean>())
+  // of inheriting the previous provider's failure. The fallback chain is
+  // custom icon -> shipped artwork -> initials badge: a dead custom URL
+  // degrades to the generic mark, not to an empty box.
+  const failed = new SvelteMap<string, boolean>()
+  const src = $derived(
+    customSrc && !failed.get(customSrc) ? customSrc : genericSrc
+  )
   const showImage = $derived(!failed.get(src))
 
   function handleError() {

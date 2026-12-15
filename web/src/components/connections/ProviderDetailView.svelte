@@ -35,6 +35,7 @@
   } from '../../lib/oauth-handoff'
   import { runAutoclawCaptcha, type AutoclawCaptchaConfig } from '../../lib/autoclawCaptcha'
   import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
+  import { groupConnectionsByModel, OTHER_MODEL_TAB } from './perKeyModelTabs'
   import { copyToClipboard } from '../../lib/clipboard'
   import { inferModelKind, customModelKeyFor } from '../../lib/modelKindInference'
   import type { CustomModelType } from './modelTypeOptions'
@@ -246,12 +247,35 @@
     return isConnectionError(c) || getCooldownInfo(c)?.isExhausted === true
   }
   let connTab = $state<'active' | 'error' | 'banned'>('active')
-  let bannedConnections = $derived(providerConnections.filter(isBannedConnection))
+  // Per-key providers (Hoonify) get a parent tab per catalog model above the
+  // Active/Error/Banned sub-tabs: keys are separated by the model they
+  // unlock. Other providers keep the flat list (modelTab stays null).
+  let isPerKeyProvider = $derived(selectedCatalogItem?.perKeyModels === true)
+  let perKeyModelTabs = $derived(
+    isPerKeyProvider
+      ? getModelsByProviderId(providerId).map((m) => ({ id: m.id, name: m.name ?? m.id }))
+      : []
+  )
+  let modelGroups = $derived(
+    isPerKeyProvider ? groupConnectionsByModel(providerConnections, perKeyModelTabs) : []
+  )
+  let modelTab = $state<string | null>(null)
+  let activeModelTab = $derived(
+    isPerKeyProvider
+      ? (modelGroups.find((g) => g.tab.id === modelTab)?.tab.id ?? modelGroups[0]?.tab.id ?? null)
+      : null
+  )
+  let modelTabConnections = $derived(
+    isPerKeyProvider
+      ? (modelGroups.find((g) => g.tab.id === activeModelTab)?.connections ?? [])
+      : providerConnections
+  )
+  let bannedConnections = $derived(modelTabConnections.filter(isBannedConnection))
   let errorConnections = $derived(
-    providerConnections.filter((c) => !isBannedConnection(c) && isTabErrorConnection(c))
+    modelTabConnections.filter((c) => !isBannedConnection(c) && isTabErrorConnection(c))
   )
   let activeConnections = $derived(
-    providerConnections.filter((c) => !isBannedConnection(c) && !isTabErrorConnection(c))
+    modelTabConnections.filter((c) => !isBannedConnection(c) && !isTabErrorConnection(c))
   )
   let tabConnections = $derived(
     connTab === 'banned'
@@ -264,6 +288,13 @@
     active: activeConnections.length,
     error: errorConnections.length,
     banned: bannedConnections.length,
+  })
+  // Header stats stay provider-wide even when the tabs below are scoped to
+  // one model tab.
+  let globalTabCounts = $derived({
+    active: providerConnections.filter((c) => !isBannedConnection(c) && !isTabErrorConnection(c)).length,
+    error: providerConnections.filter((c) => !isBannedConnection(c) && isTabErrorConnection(c)).length,
+    banned: providerConnections.filter(isBannedConnection).length,
   })
   function tabMatches(c: ProviderConnection): boolean {
     if (connTab === 'banned') return isBannedConnection(c)
@@ -3122,10 +3153,18 @@
   async function handleAddKeyConnection(payload: CreateConnectionPayload) {
     addConnectionError = ''
     try {
+      // Added from inside a model tab: pin the key to that model via
+      // enabledModels (the routing filter), so it files under the tab
+      // immediately and can never serve another model's requests.
+      const modelPin =
+        isPerKeyProvider && activeModelTab && activeModelTab !== OTHER_MODEL_TAB
+          ? { enabledModels: [activeModelTab] }
+          : {}
       await api.createConnection({
         ...payload,
         provider: payload.provider || providerId,
-        name: payload.name || `${providerName} Key`
+        name: payload.name || `${providerName} Key`,
+        providerSpecificData: { ...payload.providerSpecificData, ...modelPin },
       })
       showAddKeyModal = false
       onRefresh()
@@ -3162,6 +3201,7 @@
     apiType?: string
     baseUrl: string
     urlSuffix: string
+    icon: string
     limits: ProviderNodeLimitsPatch
   }) {
     if (!selectedNode) return
@@ -3172,7 +3212,8 @@
         prefix: data.prefix,
         ...(selectedNode.type === 'openai-compatible' && data.apiType ? { apiType: data.apiType } : {}),
         baseUrl: data.baseUrl,
-        urlSuffix: data.urlSuffix || undefined
+        urlSuffix: data.urlSuffix || undefined,
+        icon: data.icon
       })
       // The id the server answered with, which differs from the one we sent when the
       // URL suffix changed. The policy is written against that id: the limits columns
@@ -3318,6 +3359,8 @@
   // (internal/providers.modelsListURL + compatible nodes + live-catalog
   // providers). Kept in sync so the button only renders where it can work.
   const ModelsListURLs = new Set([
+    // Per-key catalogue: each connection's key answers with its own model.
+    'hoonify',
     'tokenharbor',
     'sumopod',
     'dahl',
@@ -3594,8 +3637,14 @@
     const pid = providerId
     const deps = await loadDeprecations()
     if (pid !== providerId) return
+    // Only permanent records count as deprecated: a cooldown is a transient
+    // 5-minute unavailability with its own badge, and counting it here told
+    // the operator a healthy model was dead.
     modelDeprecationCount = Object.values(deps).filter(
-      (d) => d.provider === providerId && visibleModels.some((m) => m.id === d.model)
+      (d) =>
+        d.provider === providerId &&
+        d.status !== 'cooldown' &&
+        visibleModels.some((m) => m.id === d.model)
     ).length
   }
 
@@ -3693,18 +3742,18 @@
               {:else}
                 <span class="inline-flex items-center gap-1.5">
                   <span class="size-1.5 rounded-full bg-success"></span>
-                  {tabCounts.active} active
+                  {globalTabCounts.active} active
                 </span>
-                {#if tabCounts.error > 0}
+                {#if globalTabCounts.error > 0}
                   <span class="inline-flex items-center gap-1.5">
                     <span class="size-1.5 rounded-full bg-error"></span>
-                    {tabCounts.error} errors
+                    {globalTabCounts.error} errors
                   </span>
                 {/if}
-                {#if tabCounts.banned > 0}
+                {#if globalTabCounts.banned > 0}
                   <span class="inline-flex items-center gap-1.5">
                     <span class="size-1.5 rounded-full bg-warning"></span>
-                    {tabCounts.banned} banned
+                    {globalTabCounts.banned} banned
                   </span>
                 {/if}
               {/if}
@@ -3725,7 +3774,7 @@
         </div>
 
         <div class="grid grid-cols-3 gap-2">
-          {#each [{ value: String(providerConnections.length), label: 'Connections', danger: false }, { value: String(tabCounts.error), label: 'Errors', danger: tabCounts.error > 0 }, { value: String(headerModelCount), label: 'Models', danger: false }] as stat (stat.label)}
+          {#each [{ value: String(providerConnections.length), label: 'Connections', danger: false }, { value: String(globalTabCounts.error), label: 'Errors', danger: globalTabCounts.error > 0 }, { value: String(headerModelCount), label: 'Models', danger: false }] as stat (stat.label)}
             <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
               <div class="text-sm font-bold {stat.danger ? 'text-error' : 'text-text-main'}">
                 {stat.value}
@@ -4092,6 +4141,40 @@
       </div>
     {/if}
 
+    <!-- Per-key providers: parent tab per catalog model, keys separated by
+         the model they unlock; Active/Error/Banned live inside each. -->
+    {#if isPerKeyProvider}
+      <!-- Parent model tabs: one size up from the status sub-tabs below so
+           the hierarchy reads at a glance; count as a pill; the row scrolls
+           sideways on a phone with a fade at both edges as the affordance. -->
+      <div class="relative mb-2">
+        <div class="flex gap-1.5 overflow-x-auto rounded-xl border border-border bg-surface-2/60 p-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {#each modelGroups as group (group.tab.id)}
+            {@const isActiveModel = activeModelTab === group.tab.id}
+            <button
+              type="button"
+              onclick={() => (modelTab = group.tab.id)}
+              aria-pressed={isActiveModel}
+              class="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2 text-[13px] font-semibold transition-all duration-200 {isActiveModel
+                ? 'bg-primary text-white shadow-[var(--shadow-warm)]'
+                : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+            >
+              {group.tab.name}
+              <span
+                class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none transition-colors duration-200 {isActiveModel
+                  ? 'bg-white/25 text-white'
+                  : 'bg-surface-3 text-text-muted'}"
+              >
+                {group.connections.length}
+              </span>
+            </button>
+          {/each}
+        </div>
+        <div class="pointer-events-none absolute inset-y-0 left-0 w-5 rounded-l-xl bg-gradient-to-r from-surface-2/80 to-transparent"></div>
+        <div class="pointer-events-none absolute inset-y-0 right-0 w-5 rounded-r-xl bg-gradient-to-l from-surface-2/80 to-transparent"></div>
+      </div>
+    {/if}
+
     <!-- Connection tabs: Active / Error / Banned. Every connection belongs to
          exactly one tab; banned connections are excluded from Error. -->
     <div class="flex gap-1 border border-border rounded-lg bg-surface-2/40 px-1 py-1 sm:px-2">
@@ -4142,7 +4225,22 @@
         <div class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <span class="material-symbols-outlined text-[20px]">{isOAuth ? 'lock' : 'key'}</span>
         </div>
-        {#if providerConnections.length === 0}
+        {#if isPerKeyProvider && modelTabConnections.length === 0 && activeModelTab !== OTHER_MODEL_TAB}
+          {@const emptyModelName = perKeyModelTabs.find((m) => m.id === activeModelTab)?.name}
+          <p class="text-sm font-medium text-text-main">No {emptyModelName} key yet</p>
+          <p class="max-w-64 text-xs leading-relaxed text-text-muted">
+            Add the API key from your {emptyModelName} subscription and it will
+            live under this tab.
+          </p>
+          <button
+            type="button"
+            onclick={openAddKeyModal}
+            class="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[10px] bg-primary px-4 py-2 text-[13px] font-semibold text-white shadow-[var(--shadow-warm)] transition-colors hover:bg-primary-hover"
+          >
+            <span class="material-symbols-outlined text-[17px]">add</span>
+            Add {emptyModelName} key
+          </button>
+        {:else if providerConnections.length === 0}
           <p class="text-sm text-text-muted">No connections yet</p>
           {#if hasDualAuthModes}
             <p class="text-xs text-text-muted">
@@ -4638,10 +4736,9 @@
           </span>
           {#if modelDeprecationCount > 0}
             <span
-              class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"
+              class="inline-flex items-center rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"
               title="These models were retired by the provider and cannot serve a request"
             >
-              <span class="material-symbols-outlined text-[13px] leading-none" aria-hidden="true">error</span>
               {modelDeprecationCount} deprecated
             </span>
           {/if}
@@ -5638,6 +5735,12 @@
   isCompatible={!!selectedNode}
   isAnthropic={selectedNode?.apiType === 'responses'}
   existingNames={connections.map((c) => c.name).filter((n): n is string => !!n)}
+  defaultName={isPerKeyProvider && activeModelTab && activeModelTab !== OTHER_MODEL_TAB
+    ? (perKeyModelTabs.find((m) => m.id === activeModelTab)?.name ?? '')
+    : ''}
+  defaultEnabledModels={isPerKeyProvider && activeModelTab && activeModelTab !== OTHER_MODEL_TAB
+    ? [activeModelTab]
+    : []}
   {proxyPools}
   error={addConnectionError}
   onClose={() => {

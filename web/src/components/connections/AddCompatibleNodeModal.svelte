@@ -5,6 +5,7 @@
   import Input from '../../lib/ui/Input.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import ProviderNodeLimitsField from './ProviderNodeLimitsField.svelte'
+  import ProviderNodeIconField from './ProviderNodeIconField.svelte'
   import { EMPTY_NODE_LIMITS, nodeLimitsPatchOf, type NodeLimitsDraft } from '../../lib/node-limits'
   import { getReservedPrefixes } from '../../lib/providers'
   import { suggestPrefixFromName, suggestUrlSuffixFromName } from '../../lib/provider-name-slug'
@@ -28,6 +29,8 @@
       apiType?: 'chat' | 'responses'
       type: string
       urlSuffix: string
+      /** Custom logo: an http(s) URL or a base64 image data URI; '' for generic. */
+      icon: string
       /** Capacity limits to apply once the node exists; all zero means unlimited. */
       limits: ProviderNodeLimitsPatch
     }) => Promise<void> | void
@@ -116,6 +119,7 @@
   let formUrlSuffix = $state('')
   let formApiType = $state<'chat' | 'responses'>('chat')
   let formBaseUrl = $state('')
+  let formIcon = $state('')
   let checkKey = $state('')
   let checkModelId = $state('')
   let validating = $state(false)
@@ -176,6 +180,7 @@
       prefixTouched = false
       suffixTouched = false
       formApiType = 'chat'
+      formIcon = ''
       checkKey = ''
       checkModelId = ''
       validationResult = null
@@ -284,6 +289,7 @@
       apiType: config.hasApiType ? formApiType : undefined,
       type: selectedType,
       urlSuffix: formUrlSuffix.trim(),
+      icon: formIcon,
       limits: nodeLimitsPatchOf(limitsDraft),
     })).finally(() => {
       submitting = false
@@ -395,6 +401,8 @@
         </select>
       </div>
     {/if}
+
+    <ProviderNodeIconField bind:value={formIcon} />
 
     <Input
       label="Base URL"
