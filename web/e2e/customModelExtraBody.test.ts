@@ -83,7 +83,15 @@ describe('OpenRouter custom model request body', () => {
     await page.getByText('Add Custom Model').waitFor({ state: 'hidden' })
     expect(await storedRow(OK_ID)).toBeTruthy()
     expect((await storedRow(OK_ID))?.extraBody).toEqual({ temperature: 0.7, reasoning: { effort: 'high' } })
-    const minted = await page.request.post(`${app.baseURL}/api/keys`, { data: { name: 'e2e-extra-body' } })
+    // Policy-era minting: the key must be governed by a policy, and the
+    // instance ships templates — the dashboard preselects the first one.
+    const policyList = (await (
+      await page.request.get(`${app.baseURL}/api/policies`)
+    ).json()) as Array<{ id: string; isTemplate?: boolean }>
+    const policyId = policyList.find((p) => p.isTemplate)?.id ?? policyList[0]?.id
+    const minted = await page.request.post(`${app.baseURL}/api/keys`, {
+      data: { name: 'e2e-extra-body', policyId },
+    })
     const { key } = (await minted.json()) as { key: string }
     const res = await page.request.post(`${app.baseURL}/v1/chat/completions`, {
       headers: { Authorization: `Bearer ${key}` },

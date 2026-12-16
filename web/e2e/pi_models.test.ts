@@ -13,7 +13,9 @@ afterAll(async () => {
 
 /** The CLI-tools card whose heading is exactly `name`. */
 function card(name: string) {
-  return app.page.getByRole('heading', { name, exact: true }).locator('xpath=ancestor::div[.//button[normalize-space(.)="Configure"]][1]')
+  // The redesigned cards are articles whose name is a span (the heading-era
+  // role=button markup is gone) — same shape cliToolsPi's helper uses.
+  return app.page.locator('article').filter({ has: app.page.getByText(name, { exact: true }) }).first()
 }
 
 describe('Pi models editor', () => {
@@ -25,10 +27,16 @@ describe('Pi models editor', () => {
     // at least one provider connection — a fresh instance answers 401 and an
     // empty list, leaving only the "Add model…" placeholder.
     const seededKey = await page.evaluate(async () => {
+      // Policy-era minting: governed like the dashboard's own flow — the
+      // instance ships templates and the create dialog preselects the first.
+      const policyList = (await (await fetch('/api/policies')).json()) as Array<
+        { id: string; isTemplate?: boolean }
+      >
+      const policyId = policyList.find((p) => p.isTemplate)?.id ?? policyList[0]?.id
       const res = await fetch('/api/keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'E2E Pi Models' }),
+        body: JSON.stringify({ name: 'E2E Pi Models', policyId }),
       })
       return (await res.json()).key as string
     })
@@ -49,9 +57,9 @@ describe('Pi models editor', () => {
     await piCard.waitFor()
     await piCard.getByRole('button', { name: 'Configure' }).click()
 
-    const dialog = page.locator('.fixed.inset-0')
+    const dialog = page.getByRole('dialog')
     await dialog.waitFor({ timeout: 10_000 })
-    await dialog.getByText('Pi Models', { exact: true }).waitFor({ timeout: 10_000 })
+    await dialog.getByText('Pi models', { exact: true }).waitFor({ timeout: 10_000 })
 
     // The picker is the Pi Models section's own select, not the dialog's first
     // `select` (the base-URL/model inputs share the dialog).
@@ -70,7 +78,7 @@ describe('Pi models editor', () => {
     // The added row is the one carrying this model id; every cap assertion
     // below is scoped to it so a second row cannot satisfy them.
     const row = dialog
-      .locator('div.rounded-xl')
+      .locator('div.rounded-lg')
       .filter({ has: page.locator('span', { hasText: reasonerId }) })
       .filter({ hasNot: page.locator('select[data-testid="pi-model-select"]') })
     await row.waitFor({ timeout: 5_000 })
@@ -102,10 +110,14 @@ describe('Pi models editor', () => {
   test('apply sends the model for a non-Claude tool', async () => {
     const page = app.page
     const seededKey = await page.evaluate(async () => {
+      const policyList = (await (await fetch('/api/policies')).json()) as Array<
+        { id: string; isTemplate?: boolean }
+      >
+      const policyId = policyList.find((p) => p.isTemplate)?.id ?? policyList[0]?.id
       const res = await fetch('/api/keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'E2E Model Payload' }),
+        body: JSON.stringify({ name: 'E2E Model Payload', policyId }),
       })
       return (await res.json()).key as string
     })
@@ -117,7 +129,7 @@ describe('Pi models editor', () => {
     await codexCard.waitFor()
     await codexCard.getByRole('button', { name: 'Configure' }).click()
 
-    const dialog = page.locator('.fixed.inset-0')
+    const dialog = page.getByRole('dialog')
     await dialog.waitFor({ timeout: 10_000 })
 
     const modelInput = dialog.locator('input[list="cli-tool-models-datalist"]').first()

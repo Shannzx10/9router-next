@@ -96,9 +96,14 @@ beforeAll(async () => {
 
   // A client key: /v1/chat/completions is the engine lane, gated by
   // RequireApiKey, so the charge needs a real credential rather than the
-  // dashboard session.
+  // dashboard session. Policy-era minting: the key must be governed, and the
+  // instance ships template policies — the dashboard preselects the first
+  // one for a new key, so this mirrors the operator's exact path.
+  const policies = await page.request.get(`${app.baseURL}/api/policies`)
+  const policyList = (await policies.json()) as Array<{ id: string; isTemplate?: boolean }>
+  const policyId = policyList.find((p) => p.isTemplate)?.id ?? policyList[0]?.id
   const key = await page.request.post(`${app.baseURL}/api/keys`, {
-    data: { name: 'e2e-model-breaker-key' },
+    data: { name: 'e2e-model-breaker-key', policyId },
   })
   if (!key.ok()) {
     throw new Error(`seed api key failed: ${key.status()} ${await key.text()}`)
