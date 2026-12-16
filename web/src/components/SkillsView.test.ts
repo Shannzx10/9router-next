@@ -41,4 +41,12 @@ describe('agent-skills GitHub search wiring', () => {
     expect(VIEW_SRC).toContain('featured as f')
     expect(VIEW_SRC).toContain('bg-surface-2')
   })
+
+  it('points the pasted skill prompt at this repository', () => {
+    // The raw URL a user copies is meant to be pasted straight into an AI
+    // agent, so it must resolve to this repo's skills/ — never the
+    // maintenance upstream this project forked away from.
+    expect(VIEW_SRC).toContain("const repo = 'Shannzx10/9router-next'")
+    expect(VIEW_SRC).not.toContain('luqman-v1')
+  })
 })

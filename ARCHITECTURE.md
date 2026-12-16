@@ -4,10 +4,10 @@ This document describes the current Go implementation. Source code is authoritat
 
 ## Version and compatibility status
 
-- Current Go release: **v1.9.9**, declared consistently by `VERSION`, `version.json`, and `internal/updater.CurrentVersion`.
-- Declared upstream baseline: [`decolua/9router` v0.5.85](https://github.com/decolua/9router). The local checked-out upstream has `package.json` version `0.5.85` and a v0.5.85 changelog; published upstream npm/Docker `latest` is v0.5.86.
-- Go v1.9.0 records selected upstream v0.5.86 parity work and explicitly deferred items in `CHANGELOG.md`. Those entries do not change the v0.5.85 manifest baseline or imply complete v0.5.86 parity.
+- Current release: **1.0.0** — the first release carrying the `9router-next` name. `VERSION` and `version.json` (`latestVersion`) agree, and the Makefile embeds `VERSION` into `internal/updater.CurrentVersion` at build time.
+- The Go line this project continues from recorded its parity work against upstream [`decolua/9router`](https://github.com/decolua/9router): `CHANGELOG.md` carries the v0.5.85 declared baseline and the partial v0.5.86 parity items verbatim; nothing here claims parity beyond what those entries ported.
 - Upstream remains the compatibility reference. Its Next.js app and shared SSE core are historical sources for API, database, auth, and routing behavior. They are **not** the current Go runtime or dashboard.
+- Subsystem fixtures carry the snapshot they were generated from (for example, the thinking-levels fixture records `upstreamVersion` v0.5.109), so a subsystem can track a newer upstream state than the declared baseline.
 
 “Parity” below means a specifically implemented contract, not a blanket claim of endpoint, provider, UI, or operational equivalence.
 

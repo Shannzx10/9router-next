@@ -9,7 +9,7 @@ This repository (`9router-next`) is the high-performance, native Golang implemen
 Whenever you implement features, fix bugs, add providers, update routing logic, or verify API parity, **always treat the upstream project as the behavioral specification**.
 
 - **Upstream Repository**: `https://github.com/decolua/9router`
-- **Local Clone Path**: `/Users/luqmannul.hakim/htdocs/9router`
+- **Local Clone Path**: none is kept on this machine — clone upstream beside this repo when doing parity work (`git clone https://github.com/decolua/9router ../9router`); these guidelines refer to that checkout as `../9router`
 
 ### Parity Protocol
 1. **Merged-Only Upstream Mandate (Strictly No Speculative Ports)**:
@@ -18,8 +18,8 @@ Whenever you implement features, fix bugs, add providers, update routing logic, 
    - **Why**: Unmerged upstream PRs and open proposals are unproven in production, frequently rejected upstream, or carry speculative headers/payloads that trigger provider WAF bans (such as GCP 403 on Antigravity or ad-gate lockouts on Free-Pi).
    - If an issue or contributor requests a feature citing an open upstream PR/issue, refuse or defer it until upstream formally merges, tests, and verifies the change in production.
 2. **Always Inspect Local Upstream First**:
-   - Before writing or modifying logic, inspect the corresponding code in `/Users/luqmannul.hakim/htdocs/9router`.
-   - Check upstream git history, PRs, issues, and vitest unit tests in `/Users/luqmannul.hakim/htdocs/9router/tests/` to understand edge cases, headers, and protocol nuances. Confirm that the reference commit is genuinely part of upstream `main` history (`git -C /Users/luqmannul.hakim/htdocs/9router branch --contains <commit>`).
+   - Before writing or modifying logic, inspect the corresponding code in your upstream checkout (`../9router`).
+   - Check upstream git history, PRs, issues, and vitest unit tests in `tests/` of that checkout to understand edge cases, headers, and protocol nuances. Confirm that the reference commit is genuinely part of upstream `main` history (`git -C ../9router branch --contains <commit>`).
 3. **Behavioral Compatibility (100% Contract Match)**:
    - Request and response schemas for `/v1/*` (Chat Completions, Messages, Embeddings, Audio, Models).
    - Dashboard endpoints `/api/*` (Connections, Combos, ProxyPools, Settings, ProviderNodes, Usage, Auth).
@@ -125,7 +125,7 @@ plugin are a merged-only behavioral reference alongside `decolua/9router`:
 
 ## 2. Architecture & Codebase Mapping
 
-| Upstream Path (`/Users/luqmannul.hakim/htdocs/9router`) | 9router-next Path | Description & Role |
+| Upstream Path (`decolua/9router` checkout) | 9router-next Path | Description & Role |
 | :--- | :--- | :--- |
 | `open-sse/translator/` | `internal/translator/` | Protocol format converters (OpenAI ↔ Claude Messages ↔ Gemini ↔ Antigravity). |
 | `open-sse/executors/` | `internal/proxy/executor/`, `internal/proxy/` | Upstream provider callers, SSE stream adapters, tool ID repair, cloaking. |
@@ -610,12 +610,12 @@ Run the suite with `cd web && bun run e2e` (needs a built `9router-next` at the 
 When tasked with syncing a feature, bugfix, or provider from upstream:
 
 1. **Investigate Upstream (Merged Code Only)**:
-   - Verify that the commit or feature is **already merged into upstream's main branch** (`git -C /Users/luqmannul.hakim/htdocs/9router branch --contains <commit>`). Never sync from open PRs, draft PRs, or open proposal issues (§1).
+   - Verify that the commit or feature is **already merged into upstream's main branch** (`git -C ../9router branch --contains <commit>`). Never sync from open PRs, draft PRs, or open proposal issues (§1).
    ```bash
    # Check recent upstream commits on main
-   git -C /Users/luqmannul.hakim/htdocs/9router log -n 5 --oneline
+   git -C ../9router log -n 5 --oneline
    # Inspect specific upstream file or test
-   cat /Users/luqmannul.hakim/htdocs/9router/open-sse/...
+   cat ../9router/open-sse/...
    ```
 2. **Locate Equivalent Component**:
    - Backend: Use the **Architecture & Codebase Mapping** table in Section 2 (`internal/...`).
@@ -633,7 +633,7 @@ When tasked with syncing a feature, bugfix, or provider from upstream:
      `tsc -b` cannot read `.svelte` files, so a Svelte script block calling a function it never imported compiles, lints and bundles clean, then throws a `ReferenceError` the first time a user clicks it (issue #130). `make vet-svelte` is the only gate that sees that class of bug.
 5. **Verify**:
    ```bash
-   rtk go test ./...
+   go test ./...
    make build
    # Any change to go.mod needs the portability gate (§4.F): the five release
    # targets must still build with CGO disabled, or the "single portable binary"
@@ -651,8 +651,8 @@ When tasked with syncing a feature, bugfix, or provider from upstream:
    go test ./web/...
    # A CHANGELOG.md hunk in a PR is a violation of §7.6. Both forms matter:
    # the committed range catches what was pushed, the worktree the rest.
-   { rtk git diff --name-only HEAD; rtk git diff --name-only main...HEAD; \
-     rtk git status --porcelain | cut -c4-; } | rtk grep -qx CHANGELOG.md \
+   { git diff --name-only HEAD; git diff --name-only main...HEAD; \
+     git status --porcelain | cut -c4-; } | grep -qx CHANGELOG.md \
      && echo "VIOLATION: CHANGELOG.md must not appear in a PR diff (§7.6)"
    ```
    That last check is the machine-checkable half of §7.6: it prints nothing on a
@@ -703,8 +703,8 @@ When tasked with syncing a feature, bugfix, or provider from upstream:
    - **Branch from clean `origin/main`**, never from `dev`, a release tag, or
      another feature branch:
      ```bash
-     rtk git fetch origin
-     rtk git worktree add ../9router-next-<slug> -b fix/<slug> origin/main
+     git fetch origin
+     git worktree add ../9router-next-<slug> -b fix/<slug> origin/main
      ```
    - Set the base explicitly, and pass the repo when creating the PR so a
      mismatched default cannot silently redirect it:
@@ -742,8 +742,8 @@ When tasked with syncing a feature, bugfix, or provider from upstream:
 
 ```bash
 # Run unit tests
-rtk go test ./...
-rtk go test ./internal/providers/... -v
+go test ./...
+go test ./internal/providers/... -v
 
 # Run the feature integration suite (real router, real DB, fake upstreams)
 make test-integration
@@ -810,10 +810,10 @@ make changelog-merge TAG=v1.9.11
 make release VER=1.9.16-exp.3          # same thing via make
 
 # Prove a PR does not touch CHANGELOG.md (prints nothing when clean)
-{ rtk git diff --name-only HEAD; rtk git diff --name-only main...HEAD; \
-  rtk git status --porcelain | cut -c4-; } | rtk grep -qx CHANGELOG.md
+{ git diff --name-only HEAD; git diff --name-only main...HEAD; \
+  git status --porcelain | cut -c4-; } | grep -qx CHANGELOG.md
 
-# Git operations (always prefix with rtk)
-rtk git status
-rtk git diff
+# Git operations
+git status
+git diff
 ```
