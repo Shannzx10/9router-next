@@ -69,7 +69,15 @@ beforeAll(async () => {
           : { session: { used: 10, total: 100, remaining: 90, resetAt: null, unlimited: false } },
         subscription: isClaude
           ? { plan: 'Max 20x' }
-          : { plan: codexPlan, expiresAt: '2026-12-09T15:04:05Z' },
+          : {
+              plan: codexPlan,
+              // Relative, not pinned to a calendar date: a stub authored with a
+              // fixed expiry rots — once the date slips into the past the
+              // badge renders "Ended <date>" where the suite pins the
+              // future-facing "Renews by". Five days out stays on the renewal
+              // side of that branch for every future run of this suite.
+              expiresAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+            },
       }),
     })
   })
@@ -107,7 +115,7 @@ async function expandGroups(): Promise<void> {
  */
 function badgeFor(name: string) {
   return page
-    .locator('div.rounded-\\[14px\\]')
+    .locator('div.rounded-\\[10px\\]')
     .filter({ hasText: name })
     .last()
     .locator('[data-plan-badge]')

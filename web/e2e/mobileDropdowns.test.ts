@@ -75,14 +75,11 @@ describe('dropdowns at 390px', () => {
     await page.getByRole('button').filter({ hasText: 'Prompt Cache' }).first().waitFor({ timeout: 15_000 })
   })
 
-  test('the section picker stays inside the viewport', async () => {
-    const box = await panelBox(page, 'Cache Analytics', 'listbox')
-    const viewport = page.viewportSize()
-
-    expect(box.x).toBeGreaterThanOrEqual(0)
-    expect(box.x + box.width).toBeLessThanOrEqual(viewport!.width)
-  })
-
+  // The section *picker* retired with the Usage redesign: the four sections
+  // render as direct tab buttons now (Overview / Cache Analytics /
+  // Compression Analytics / Details), so there is no section panel left to
+  // place — the placement bug this suite guards cannot recur for it, and
+  // the old "Cache Analytics" trigger now resolves to the nav tab itself.
   test('the cache view picker stays inside the viewport', async () => {
     const box = await panelBox(page, 'Prompt Cache', 'listbox')
     const viewport = page.viewportSize()

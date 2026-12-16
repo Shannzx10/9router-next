@@ -56,10 +56,13 @@ describe('top bar', () => {
       const menu = page.getByRole('menu')
       await menu.waitFor()
 
-      // These were six buttons in the header strip before #224. Donate, theme,
+      // These were six buttons in the header strip before #224. Donate,
       // changelog and logout are the ones that must not have been dropped in
-      // the move.
-      for (const label of ['Donate', /Switch to (light|dark) mode/, 'Change Log', 'Logout']) {
+      // the move. The theme *toggle* is gone with the families redesign —
+      // every family is a dark appearance and `.dark` is pinned
+      // unconditionally (lib/theme.ts), so there is no light mode to switch
+      // to; the picker for the families lives in Settings.
+      for (const label of ['Donate', 'Change Log', 'Logout']) {
         await menu.getByRole('menuitem', { name: label }).waitFor()
       }
 
@@ -130,18 +133,19 @@ describe('quota tracker header', () => {
       const menu = page.getByRole('menu')
       await menu.waitFor()
 
-      // Email masking and both bulk toggles plus refresh. Expiring-first and
-      // auto-refresh are menuitemcheckboxes and are asserted separately.
+      // Email masking and both bulk toggles. The manual "Refresh all" verb is
+      // gone with the auto-refresh redesign — the interval checkbox below
+      // covers it. Expiring-first and auto-refresh are menuitemcheckboxes and
+      // are asserted separately.
       for (const label of [
         /Mask emails|Show full emails/,
         'Disable depleted accounts',
         'Enable accounts with quota',
-        'Refresh all',
       ]) {
         await menu.getByRole('menuitem', { name: label }).waitFor()
       }
 
-      for (const label of ['Expiring first', 'Auto-refresh']) {
+      for (const label of ['Expiring first', /Auto-refresh/]) {
         await menu.getByRole('menuitemcheckbox', { name: label }).waitFor()
       }
 
