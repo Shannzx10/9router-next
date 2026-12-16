@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
 
-const PORT = 20484
+const PORT = 21007
 const SLOW = 60_000
 
 let app: Dashboard

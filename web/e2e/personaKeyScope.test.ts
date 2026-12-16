@@ -34,7 +34,7 @@ import type { Page } from '@playwright/test'
 
 import { createKey, startDashboard, type Dashboard } from './harness'
 
-const PORT = 20453
+const PORT = 21002
 
 /**
  * The page boots behind an auth gate and several boot fetches before any view

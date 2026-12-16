@@ -17,7 +17,7 @@ import type { Page } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
 
-const PORT = 20499
+const PORT = 21009
 
 const PROVIDER_ID = 'qoder-team'
 const PROVIDER_PATH = `/dashboard/providers/${PROVIDER_ID}`

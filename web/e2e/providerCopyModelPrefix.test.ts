@@ -25,7 +25,7 @@ import type { Page } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
 
-const PORT = 20451
+const PORT = 21001
 
 /** A provider whose published prefix differs from its internal id. */
 const PROVIDER_ID = 'opencode'

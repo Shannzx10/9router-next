@@ -18,7 +18,7 @@ import type { Page } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
 
-const PORT = 20486
+const PORT = 21008
 const SHOTS = '/tmp/antigravity/pr1599-screenshots'
 const CAPTURE = process.env.CAPTURE_SCREENSHOTS === '1'
 const SLOW = 90_000

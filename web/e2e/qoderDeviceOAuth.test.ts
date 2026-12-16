@@ -25,7 +25,7 @@ import type { Page, Request } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
 
-const PORT = 20452
+const PORT = 21012
 
 /** The provider whose Connect button must open the device flow. */
 const PROVIDER_ID = 'qoder-cn'

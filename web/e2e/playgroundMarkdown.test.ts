@@ -24,7 +24,7 @@ import type { Page } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
 
-const PORT = 20503
+const PORT = 21011
 const UPSTREAM_PORT = 20504
 const SLOW = 60_000
 const SHOTS = join(resolve(import.meta.dirname, '..', '..'), 'docs', 'screenshots')
