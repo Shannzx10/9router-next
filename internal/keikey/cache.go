@@ -68,6 +68,20 @@ func (c *Cache) Get(lookupHash string) (any, bool) {
 	return e.key, true
 }
 
+// Reset empties the cache without replacing it, so readers holding this
+// instance keep working. The integration suite needs this: every test boots a
+// fresh gateway with a fresh database in one process, and one database's
+// cached APIKey must never surface in the next.
+func (c *Cache) Reset() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = make(map[string]entry, c.max)
+	c.order = make([]string, 0, c.max)
+}
+
 // Set stores key under lookupHash, dropping expired entries and, when still
 // over capacity, the oldest entries.
 func (c *Cache) Set(lookupHash string, key any) {
@@ -135,6 +149,12 @@ var defaultAuthCache = NewCache(CacheTTL, CacheCapacity)
 
 // DefaultAuthCache returns the process-wide verification cache.
 func DefaultAuthCache() *Cache { return defaultAuthCache }
+
+// ResetAuthCacheForTesting empties the process-wide verification cache. Suite
+// harnesses that boot many gateways in one process need it: every gateway
+// owns its own database, and one database's cached APIKey — with its policy
+// id — must never surface in the next, where those rows do not exist.
+func ResetAuthCacheForTesting() { defaultAuthCache.Reset() }
 
 // InvalidateByID drops every cached row belonging to one API key id.
 //

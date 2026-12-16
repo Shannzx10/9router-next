@@ -148,6 +148,7 @@ func TestAssignedProxyPoolIsActuallyDialed(t *testing.T) {
 func TestProviderLevelPoolReachesBespokeTransport(t *testing.T) {
 	proxySrv, hits := newCountingProxy(t)
 	env := newEnv(t)
+	enableNoAuth(t, env, "mimo-free")
 	poolID := addProxyPool(t, env, "pool-a", proxySrv.URL)
 	setProviderStrategy(t, env, "mmf", poolID)
 

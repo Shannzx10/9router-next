@@ -51,6 +51,7 @@ func TestOpenCodeBridgeDoneBoundary_StrictClientParsesStream(t *testing.T) {
 	t.Cleanup(up.Close)
 
 	env := newEnv(t)
+	enableNoAuth(t, env, "opencode")
 	priority := 1
 	data := fmt.Sprintf(`{"apiKey":"public","baseUrl":%q}`, up.URL+"/inference/v1/chat/completions")
 	if err := env.Repo.CreateProviderConnectionFull(context.Background(), "conn-bridge-done", "opencode", "apikey", "OpenCode", &priority, data); err != nil {

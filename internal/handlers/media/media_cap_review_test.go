@@ -305,16 +305,26 @@ func TestMediaInputCap_AccessIsCheckedBeforeTheCap(t *testing.T) {
 	database, cleanup := setupMultimodalTestDB(t)
 	defer cleanup()
 	seedOpenAIConn(t, database, upstream.URL)
-	// The fixture schema in the media tests is the minimal one; the allowlist
-	// table is part of the real core schema, so it is created here.
-	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS api_key_model_access (
-		api_key_id TEXT NOT NULL, model TEXT NOT NULL, created_at TEXT NOT NULL,
-		PRIMARY KEY (api_key_id, model))`); err != nil {
-		t.Fatalf("create allowlist table: %v", err)
+	// Model access lives on the key's policy now (the policy-entity change).
+	// The fixture schema is still the minimal one, so the runtime tables the
+	// policy flow needs are ensured here; then a policy that does not admit
+	// whisper-1 is bound to the key, the way the migration binds a key whose
+	// legacy allowlist materialized a policy.
+	if err := db.EnsureKeiRouterTables(database); err != nil {
+		t.Fatalf("ensure runtime tables: %v", err)
 	}
 	repo := db.NewRepo(database)
-	if err := repo.SetAllowedModels("key-restricted", []string{"openai/some-other-model"}); err != nil {
-		t.Fatalf("set allowlist: %v", err)
+	pol, err := repo.CreatePolicy(db.Policy{
+		Name:        "media-restricted",
+		ModelAccess: []string{"openai/some-other-model"},
+	})
+	if err != nil {
+		t.Fatalf("CreatePolicy: %v", err)
+	}
+	if _, err := database.Exec(
+		`INSERT INTO apiKeys (id, key, name, isActive, createdAt, policyId) VALUES (?, ?, ?, 1, ?, ?)`,
+		"key-restricted", "sk-restricted", "key-restricted", "2026-01-01T00:00:00Z", pol.ID); err != nil {
+		t.Fatalf("seed policy key: %v", err)
 	}
 	handler := newTestMediaHandler(repo)
 

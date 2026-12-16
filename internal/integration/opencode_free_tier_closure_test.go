@@ -52,6 +52,7 @@ func TestFreeTierRefusal_ReportsUnavailableNotForbidden(t *testing.T) {
 	var calls int32
 	up := refusingGate(t, &calls)
 	env := newEnv(t)
+	enableNoAuth(t, env, "opencode")
 	addOpenCodeConnection(t, env, "conn-closed", up)
 
 	res := env.Post(t, "/v1/chat/completions", map[string]any{
@@ -96,6 +97,7 @@ func TestFreeTierRefusal_DoesNotCoolTheConnectionDown(t *testing.T) {
 	var calls int32
 	up := refusingGate(t, &calls)
 	env := newEnv(t)
+	enableNoAuth(t, env, "opencode")
 	addOpenCodeConnection(t, env, "conn-cool", up)
 
 	body := map[string]any{
@@ -135,6 +137,7 @@ func TestFreeTierRefusal_SurvivesATruncatedErrorBody(t *testing.T) {
 	t.Cleanup(up.Close)
 
 	env := newEnv(t)
+	enableNoAuth(t, env, "opencode")
 	addOpenCodeConnection(t, env, "conn-trunc", up)
 
 	res := env.Post(t, "/v1/chat/completions", map[string]any{

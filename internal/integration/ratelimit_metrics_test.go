@@ -63,9 +63,7 @@ func TestRateLimiterRejectsThroughRouter(t *testing.T) {
 func TestRateLimitRejectionCarriesRetryHeaders(t *testing.T) {
 	env, _ := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "headers")
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"rateLimitRpm": 1}); put.Status != http.StatusOK {
-		t.Fatalf("set rate limit: status %d", put.Status)
-	}
+	assignPolicyWith(t, env, id, map[string]any{"rateLimitRpm": 1})
 
 	env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))
 	res := env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))
@@ -120,9 +118,7 @@ func TestKeyLimitOverridesGlobalDefault(t *testing.T) {
 		t.Fatalf("set defaults: %v", err)
 	}
 	id, plaintext := limitKey(t, env, "override")
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"rateLimitRpm": 5}); put.Status != http.StatusOK {
-		t.Fatalf("set key limit: status %d", put.Status)
-	}
+	assignPolicyWith(t, env, id, map[string]any{"rateLimitRpm": 5})
 
 	for i := range 3 {
 		res := env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))
@@ -188,9 +184,7 @@ func TestMetricsCountsServedRequests(t *testing.T) {
 func TestMetricsCountsRateLimitRejections(t *testing.T) {
 	env, _ := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "metric-limited")
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"rateLimitRpm": 1}); put.Status != http.StatusOK {
-		t.Fatalf("set rate limit: status %d", put.Status)
-	}
+	assignPolicyWith(t, env, id, map[string]any{"rateLimitRpm": 1})
 
 	env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))
 	env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))

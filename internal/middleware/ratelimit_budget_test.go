@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,9 +30,16 @@ func (s *stubBudget) SpendForKeySince(_ context.Context, _, _ string) (budget.Sp
 // under test reads it through stubPolicies.
 var testPolicies = map[string]db.Policy{}
 
+// testPoliciesMu guards testPolicies: governed() runs on request goroutines —
+// TestRequireRateLimitQueuesConcurrentRequests drives two at once — and
+// stubPolicies serves reads from the limiter's own worker.
+var testPoliciesMu sync.RWMutex
+
 type stubPolicies struct{}
 
 func (stubPolicies) GetPolicy(id string) (db.Policy, error) {
+	testPoliciesMu.RLock()
+	defer testPoliciesMu.RUnlock()
 	p, ok := testPolicies[id]
 	if !ok {
 		return db.Policy{}, errors.New("policy not found")
@@ -41,6 +49,8 @@ func (stubPolicies) GetPolicy(id string) (db.Policy, error) {
 
 // budgetKey builds a key governed by a policy carrying the budget.
 func budgetKey(micros int64, tokens int64, period string, alertPct int, hardCutoff bool) *models.APIKey {
+	testPoliciesMu.Lock()
+	defer testPoliciesMu.Unlock()
 	testPolicies["budget-policy"] = db.Policy{
 		ID: "budget-policy", LimitMicros: micros, LimitTokens: tokens,
 		BudgetPeriod: period, AlertPct: alertPct, HardCutoff: hardCutoff,
@@ -55,6 +65,8 @@ func budgetRequest(key *models.APIKey) *http.Request {
 
 // policyWithBudget registers a policy carrying only a budget.
 func policyWithBudget(micros int64, period string) {
+	testPoliciesMu.Lock()
+	defer testPoliciesMu.Unlock()
 	testPolicies["p1"] = db.Policy{
 		ID: "p1", Name: "Budget policy", LimitMicros: micros,
 		BudgetPeriod: period, HardCutoff: true,
@@ -253,9 +265,11 @@ func TestBudgetRunsBeforeTPM(t *testing.T) {
 	key := budgetKey(1_000_000, 0, budget.PeriodMonthly, 0, true)
 	// A TPM limit of 1 token against a body that estimates higher, so the TPM
 	// path would refuse with 429 if it ran first.
+	testPoliciesMu.Lock()
 	pol := testPolicies["budget-policy"]
 	pol.RateLimitTPM = 1
 	testPolicies["budget-policy"] = pol
+	testPoliciesMu.Unlock()
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, budgetRequest(key))
 	if rec.Code != http.StatusPaymentRequired {
@@ -331,7 +345,9 @@ func governed(k *models.APIKey) *models.APIKey {
 	}
 	id := "test-policy-" + k.ID
 	pol.ID = id
+	testPoliciesMu.Lock()
 	testPolicies[id] = pol
+	testPoliciesMu.Unlock()
 	k.PolicyID = &id
 	return k
 }

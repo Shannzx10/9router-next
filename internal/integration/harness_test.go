@@ -17,6 +17,7 @@ import (
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlers"
 	"9router/proxy/internal/handlers/chat"
+	"9router/proxy/internal/keikey"
 	"9router/proxy/internal/modelbreaker"
 )
 
@@ -83,6 +84,12 @@ func newEnvWithTokenSaver(t *testing.T, build func(*db.Repo) *handlers.TokenSave
 	modelbreaker.ResetAll()
 	t.Cleanup(modelbreaker.ResetAll)
 
+	// The auth cache is process-wide and keyed by the key's lookup hash,
+	// while every test below boots a gateway with its own database: a row
+	// cached by one gateway — with its policy id — must never surface in the
+	// next, where those rows do not exist.
+	keikey.ResetAuthCacheForTesting()
+
 	// DATA_DIR keeps auth.CLIToken() and config.LoadConfig() from reading or
 	// writing the developer's real ~/.9router. JWT_SECRET pins the HS256
 	// session secret so a minted cookie verifies regardless of the machine.
@@ -112,6 +119,20 @@ func newEnvWithTokenSaver(t *testing.T, build func(*db.Repo) *handlers.TokenSave
 	repo := db.NewRepo(conn)
 	if err := repo.CreateApiKey("integration-key", testAPIKey, "Integration Suite", "integration-machine"); err != nil {
 		t.Fatalf("seed api key: %v", err)
+	}
+	// Every key is governed by exactly one policy (the policy-entity change):
+	// the dashboard refuses to mint one without a policyId, and the model
+	// access surfaces fail closed on a key whose policyId does not resolve.
+	// The boot migration materializes policies for older rows, but this key
+	// is seeded after the schema bootstrap, so the harness binds one itself —
+	// through the same shape production creates — or the policy-reading
+	// surfaces answer policy_unavailable instead of the contract under test.
+	seedPol, err := repo.CreatePolicy(db.Policy{Name: "integration-seed"})
+	if err != nil {
+		t.Fatalf("seed policy: %v", err)
+	}
+	if _, err := repo.RawDB().Exec(`UPDATE apiKeys SET policyId = ? WHERE id = 'integration-key'`, seedPol.ID); err != nil {
+		t.Fatalf("bind seed policy: %v", err)
 	}
 
 	ts := defaultTokenSaver(repo)

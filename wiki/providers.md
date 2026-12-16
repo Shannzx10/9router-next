@@ -45,4 +45,6 @@ Kartu provider tidak pernah menampilkan teks error mentah. Baris statusnya berup
 2. Ikuti alurnya di halaman detail: sign-in OAuth, tempel API key, atau — untuk provider custom — nama, base URL, dan key.
 3. Titik status di kartu terbarui begitu koneksi aktif.
 
+Provider langganan per-model seperti **Hoonify** sedikit berbeda: satu API key membuka tepat satu model, jadi tambahkan satu koneksi per key — gateway membaca model tiap key dari jawaban `/v1/models`-nya, menerbitkan gabungan semuanya, dan meneruskan sebuah model hanya ke key yang menyediakannya.
+
 Mulai paling gampang: sambungkan **Kiro AI** (±50 kredit gratis/bulan) atau **OpenCode Free** (tanpa auth), lalu arahkan tool kamu — lihat [Client Setup](client-setup.html).

@@ -81,6 +81,7 @@ func geminiWebFakeSite(t *testing.T, modelID, answer string) http.HandlerFunc {
 // as a chat completion the client can read.
 func TestGeminiWebServesAChatClient(t *testing.T) {
 	env := newEnv(t)
+	enableNoAuth(t, env, "gemini-web")
 	upstream := env.NewUpstream(t, geminiWebFakeSite(t, "cf41b0e0dd7d53e5", "the site answered"))
 	// The executor derives every endpoint from the base URL, so the fake site
 	// has to be the origin of the configured base URL.
@@ -133,6 +134,7 @@ func TestGeminiWebServesAChatClient(t *testing.T) {
 // document would leave it waiting for a terminator that never comes.
 func TestGeminiWebServesAStreamingChatClient(t *testing.T) {
 	env := newEnv(t)
+	enableNoAuth(t, env, "gemini-web")
 	upstream := env.NewUpstream(t, geminiWebFakeSite(t, "cf41b0e0dd7d53e5", "the site answered"))
 	env.AddConnection(t, "conn-gemini-web", "gemini-web", "Gemini Web", upstream, "")
 

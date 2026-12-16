@@ -45,6 +45,12 @@ func setupFullStackDB(t *testing.T) (*db.Repo, func()) {
 func newFullStackRouter(repo *db.Repo) http.Handler {
 	window := time.Duration(repo.GetRateLimitDefaults().WindowSeconds) * time.Second
 	rl := middleware.NewRateLimiter(window)
+	// Production wires the policy resolver and the per-period spend reader
+	// into the limiter (internal/handlers/router.go); without them the gate
+	// has no limits to enforce. The full-stack chain mirrors that wiring so
+	// the acceptance checks exercise a governed key, not an unlimited one.
+	rl.SetPolicySource(repo)
+	rl.SetBudgetReader(repo)
 	defaults := func(context.Context) middleware.Limits {
 		d := repo.GetRateLimitDefaults()
 		if !d.Enabled {
@@ -72,12 +78,19 @@ func TestFullStackQuotaRefusesRealBearerKey(t *testing.T) {
 	repo, cleanup := setupFullStackDB(t)
 	defer cleanup()
 
+	// Limits live on the key's policy now (the policy-entity change): the
+	// quota the usage is measured against is the policy's TokenQuota, not a
+	// legacy per-key column.
+	pol, err := repo.CreatePolicy(db.Policy{Name: "fullstack-budget", TokenQuota: 1000})
+	if err != nil {
+		t.Fatalf("CreatePolicy: %v", err)
+	}
 	const rawKey = "sk-fullstack-abcdefghijklmnop"
 	if err := repo.CreateApiKey("full1", rawKey, "full stack", "m"); err != nil {
 		t.Fatalf("CreateApiKey: %v", err)
 	}
-	if err := repo.SetApiKeyBudget("full1", 1000, 0); err != nil {
-		t.Fatalf("SetApiKeyBudget: %v", err)
+	if _, err := repo.RawDB().Exec(`UPDATE apiKeys SET policyId = ? WHERE id = ?`, pol.ID, "full1"); err != nil {
+		t.Fatalf("bind policy: %v", err)
 	}
 
 	router := newFullStackRouter(repo)
@@ -134,12 +147,18 @@ func TestFullStackRPMLimitEnforced(t *testing.T) {
 	repo, cleanup := setupFullStackDB(t)
 	defer cleanup()
 
+	// The per-window limit is the policy's RateLimitRPM (policy-entity): one
+	// request per window for this test.
+	pol, err := repo.CreatePolicy(db.Policy{Name: "fullstack-rpm", RateLimitRPM: 1})
+	if err != nil {
+		t.Fatalf("CreatePolicy: %v", err)
+	}
 	const rawKey = "sk-rpm-fullstack-abcdefghij"
 	if err := repo.CreateApiKey("rpm1", rawKey, "rpm", "m"); err != nil {
 		t.Fatalf("CreateApiKey: %v", err)
 	}
-	if err := repo.SetApiKeyRateLimit("rpm1", 1, 0, 0); err != nil {
-		t.Fatalf("SetApiKeyRateLimit: %v", err)
+	if _, err := repo.RawDB().Exec(`UPDATE apiKeys SET policyId = ? WHERE id = ?`, pol.ID, "rpm1"); err != nil {
+		t.Fatalf("bind policy: %v", err)
 	}
 
 	router := newFullStackRouter(repo)

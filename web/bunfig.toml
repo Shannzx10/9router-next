@@ -1,0 +1,5 @@
+[test]
+# Svelte 5 runes modules (`*.svelte.ts`) import as plain TS under `bun test`,
+# where `$state` is not defined. scripts/test-rune-shim.ts installs one inert
+# identity so those modules load; see that file for the full story.
+preload = ["./scripts/test-rune-shim.ts"]

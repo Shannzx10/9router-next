@@ -64,9 +64,7 @@ func TestRotateApiKeyKeepsPolicy(t *testing.T) {
 	env := newEnv(t)
 	id, _ := createKey(t, env, "policy survives rotation")
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"rateLimitRpm": 7}); put.Status != 200 {
-		t.Fatalf("set policy: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"rateLimitRpm": 7})
 
 	if res := env.Post(t, "/api/keys/"+id+"/rotate", nil); res.Status != 200 {
 		t.Fatalf("rotate: status %d: %s", res.Status, truncate(res.Body))

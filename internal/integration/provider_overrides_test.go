@@ -49,6 +49,7 @@ func TestProviderHeaderOverrideReachesUpstream(t *testing.T) {
 // point of the feature, and upstream's Object.assign order makes it explicit.
 func TestProviderHeaderOverrideBeatsRegistryHeader(t *testing.T) {
 	env := newEnv(t)
+	enableNoAuth(t, env, "opencode")
 	upstream := env.NewUpstream(t, chatCompletionResponder())
 	env.AddConnection(t, "conn-opencode", "opencode", "OpenCode", upstream, "sk-upstream")
 
