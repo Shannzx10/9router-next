@@ -37,7 +37,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       # golangci-lint reports an absent web/dist as `pattern dist/*: no matching
@@ -262,7 +262,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       - name: Vet
@@ -336,7 +336,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       - name: Build binary for E2E
@@ -416,7 +416,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       - name: Test service package
@@ -479,7 +479,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       # Round-robin by package, not a contiguous half: the two slowest packages
@@ -525,7 +525,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
       # `-covermode=atomic` even without -race: the default `set` mode is
       # undefined under concurrent execution, and several packages run tests in
@@ -584,7 +584,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       # `go vet ./...` skips the suite: its files are behind the "integration"
@@ -661,7 +661,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
 
       # `make cross` starts one go build per target, and Go fills the module
