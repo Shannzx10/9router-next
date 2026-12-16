@@ -23,8 +23,6 @@
   import ModelBreakerView from './components/ModelBreakerView.svelte'
   import MediaKindView from './components/media/MediaKindView.svelte'
   import MediaProviderDetail from './components/media/MediaProviderDetail.svelte'
-  import ProxyPoolsView from './components/ProxyPoolsView.svelte'
-  import ProfileSettingsView from './components/ProfileSettingsView.svelte'
   import MediaWebView from './components/media/MediaWebView.svelte'
   import QuotaTrackerView from './components/QuotaTrackerView.svelte'
   import SkillsView from './components/SkillsView.svelte'
@@ -39,7 +37,6 @@
   import { clearNotifications, syncNotifications } from './lib/notifications.svelte'
   import TerminalView from './components/TerminalView.svelte'
   import TokenSaverView from './components/TokenSaverView.svelte'
-  import JailbreakView from './components/JailbreakView.svelte'
   import PromptInjectionView from './components/PromptInjectionView.svelte'
   import TopBar from './components/TopBar.svelte'
   import CommandPalette from './components/CommandPalette.svelte'
@@ -804,7 +801,9 @@
                 />
               {/if}
             {:else if activeTab === 'proxy-pools'}
-              <ProxyPoolsView />
+              {#await import('./components/ProxyPoolsView.svelte') then mod}
+                <mod.default />
+              {/await}
             {:else if activeTab === 'model-breakers'}
               <ModelBreakerView />
             {:else if activeTab === 'skills'}
@@ -812,13 +811,17 @@
             {:else if activeTab === 'console-log' || activeTab === 'terminal'}
               <TerminalView />
             {:else if activeTab === 'settings'}
-              <ProfileSettingsView {settings} onRefresh={loadData} />
+              {#await import('./components/ProfileSettingsView.svelte') then mod}
+                <mod.default {settings} onRefresh={loadData} />
+              {/await}
             {:else if activeTab === 'security'}
               <SecurityPanel />
             {:else if activeTab === 'policies'}
               <PoliciesView />
             {:else if activeTab === 'jailbreak'}
-              <JailbreakView />
+              {#await import('./components/JailbreakView.svelte') then mod}
+                <mod.default />
+              {/await}
             {:else if activeTab === 'prompt-injection'}
               <PromptInjectionView {connections} {combos} {providerNodes} />
             {/if}

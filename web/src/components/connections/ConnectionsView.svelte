@@ -3,7 +3,6 @@
   import { hasAnyNodeLimitPatch } from '../../lib/node-limits'
   import { notifications } from '../../lib/notifications'
   import ProvidersOverviewGrid from './ProvidersOverviewGrid.svelte'
-  import ProviderDetailView from './ProviderDetailView.svelte'
   import AddCompatibleNodeModal from './AddCompatibleNodeModal.svelte'
 
   interface Props {
@@ -86,17 +85,19 @@
 </script>
 
 {#if selectedProviderId}
-  <ProviderDetailView
-    providerId={selectedProviderId}
-    {connections}
-    {providerNodes}
-    onBack={() => {
-      selectedProviderId = null
-      onBackToOverview?.()
-    }}
-    {onRefresh}
-    {onSelectProvider}
-  />
+  {#await import('./ProviderDetailView.svelte') then mod}
+    <mod.default
+      providerId={selectedProviderId}
+      {connections}
+      {providerNodes}
+      onBack={() => {
+        selectedProviderId = null
+        onBackToOverview?.()
+      }}
+      {onRefresh}
+      {onSelectProvider}
+    />
+  {/await}
 {:else}
   <ProvidersOverviewGrid
     {connections}
