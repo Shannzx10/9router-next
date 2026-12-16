@@ -99,7 +99,20 @@ export async function startDashboard(
     baseURL,
     stop: async () => {
       await browser.close()
+      // A plain SIGTERM leaves gateways behind on this codebase: the process
+      // traps it for a graceful shutdown and hangs on a live dashboard's SSE
+      // streams, so every stop() that fired mid-stream minted a zombie that
+      // squatted its port. The next run on that port then "booted" against
+      // the zombie's stale database (foreign keys from earlier suites, state
+      // from days ago) and failed in ways the code could not explain. Kill
+      // twice, then delete the directory.
       server.kill()
+      const exited = new Promise<boolean>((resolve) => server.once('exit', () => resolve(true)))
+      const graceful = await Promise.race([
+        exited,
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1_000)),
+      ])
+      if (!graceful) server.kill('SIGKILL')
       // Windows keeps the SQLite file locked briefly after the process exits,
       // so the delete is best-effort: a leftover temp dir is not a test failure.
       try {
@@ -135,57 +148,49 @@ function delay(ms: number): Promise<void> {
 }
 
 /**
- * The table row for one key.
+ * Creates a key through the UI and waits for its card to appear.
  *
- * Scoped with `filter({ hasText })` rather than `getByRole('cell', { name })`:
- * a key's name appears in four cells on the row — the selection checkbox, the
- * name cell, the token cell and the actions cell — so a cell lookup by name
- * matches all four and trips Playwright's strict mode.
- */
-export function keyRow(page: Page, keyName: string) {
-  return page.getByRole('row').filter({ hasText: keyName })
-}
-
-/**
- * Creates a key through the UI and waits for it to appear in whichever list
- * the current viewport renders.
- *
- * Below `md` that list is cards rather than table rows (issue #224), so waiting
- * on `keyRow` alone timed out on every phone-width test.
+ * A key needs a policy: the dialog preselects the first template once the
+ * policy list lands, so the submit waits for that preselection — the exact
+ * flow an operator's default path takes.
  */
 export async function createKey(page: Page, name: string): Promise<string> {
   await page.getByRole('button', { name: 'Create Key' }).click()
   await page.getByLabel('Key Name').fill(name)
-  // A key needs a policy; the dialog preselects the first template once the
-  // policy list lands, so wait for that before submitting.
   await page.waitForFunction(
     () => (document.querySelector('#key-policy-input') as HTMLSelectElement | null)?.value,
   )
   await page.getByLabel('Key Name').press('Enter')
   await page.getByRole('button', { name: 'Done' }).click()
-  await keyCard(page, name)
-    .or(keyRow(page, name))
-    .first()
-    .waitFor()
+  await keyCard(page, name).waitFor()
   return name
 }
 
 /**
- * The card for one key, in the list rendered below `md` (issue #224).
- *
- * The counterpart of `keyRow` for the phone-width layout: the list swaps the
- * table for `<li>` cards there, so a test that only knew `keyRow` found
- * nothing at 390px and passed vacuously.
+ * The card for one key. The endpoint's key list renders cards at every
+ * width now — the pre-redesign table rows are gone, so every row-scoped
+ * lookup in the suite moves to this one.
  */
 export function keyCard(page: Page, keyName: string) {
   return page.getByRole('listitem').filter({ hasText: keyName })
 }
 
-/** Opens the overflow menu on one key row. */
-export async function openRowMenu(page: Page, keyName: string): Promise<void> {
-  await keyRow(page, keyName)
-    .getByRole('button', { name: `Actions for ${keyName}` })
-    .click()
+/**
+ * Opens the per-key "Actions for <name>" kebab menu on one key card.
+ *
+ * The destructive actions (Edit / Regenerate / Pause / Delete) live behind a
+ * `more_horiz` kebab that only renders inside the card's expanded panel, so
+ * the expander has to be opened first. The expander toggles — a second click
+ * would collapse the card again — so the click is guarded by the button's
+ * own aria-expanded state.
+ */
+export async function openKeyMenu(page: Page, keyName: string): Promise<void> {
+  const card = keyCard(page, keyName)
+  const expander = card.getByRole('button').filter({ hasText: keyName }).first()
+  if ((await expander.getAttribute('aria-expanded')) !== 'true') {
+    await expander.click()
+  }
+  await card.getByRole('button', { name: `Actions for ${keyName}` }).click()
 }
 
 /**

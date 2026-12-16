@@ -13,7 +13,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { createKey, keyRow, openRowMenu, startDashboard, type Dashboard } from './harness'
+import { createKey, keyCard, openKeyMenu, startDashboard, type Dashboard } from './harness'
 
 // The whole beforeAll boots the gateway binary, launches Chromium and logs in
 // — well over bun's 5s default hook timeout on a loaded CI runner.
@@ -42,35 +42,35 @@ describe('api key row menu', () => {
     const key = await createKey(page, 'E2E Delete Guard')
 
     page.once('dialog', (d) => d.dismiss())
-    await openRowMenu(page, key)
+    await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Delete key' }).click()
     await page.waitForTimeout(500)
 
     // The row must still be there: a dismissed confirmation is a no-op.
-    await keyRow(page, key).waitFor()
+    await keyCard(page, key).waitFor()
   })
 
   test('accepting the delete dialog removes the key', async () => {
     const key = await createKey(page, 'E2E Delete Confirm')
 
     page.once('dialog', (d) => d.accept())
-    await openRowMenu(page, key)
+    await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Delete key' }).click()
 
-    await keyRow(page, key).waitFor({ state: 'detached' })
+    await keyCard(page, key).waitFor({ state: 'detached' })
   })
 
   test('dismissing the regenerate dialog keeps the current secret', async () => {
     const key = await createKey(page, 'E2E Rotate Guard')
 
-    const secretBefore = await keyRow(page, key).locator('code').innerText()
+    const secretBefore = await keyCard(page, key).locator('code').innerText()
 
     page.once('dialog', (d) => d.dismiss())
-    await openRowMenu(page, key)
+    await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Regenerate secret' }).click()
     await page.waitForTimeout(500)
 
-    const secretAfter = await keyRow(page, key).locator('code').innerText()
+    const secretAfter = await keyCard(page, key).locator('code').innerText()
 
     expect(secretAfter).toBe(secretBefore)
   })
@@ -84,7 +84,7 @@ describe('api key row menu', () => {
       void d.dismiss()
     })
 
-    await openRowMenu(page, key)
+    await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Delete key' }).click()
 
     // A prompt reading "this key" would be true of every key and useless.
@@ -111,14 +111,14 @@ describe('copying a key', () => {
 
     // The key must not be revealed: revealing first is the workaround the
     // reporter found, and it would hide the bug from this test.
-    const displayed = await keyRow(page, key).locator('code').innerText()
+    const displayed = await keyCard(page, key).locator('code').innerText()
     expect(displayed).toContain('•')
     // The mask is the same length as the secret, so the only way to tell them
     // apart is that one carries bullets and the other does not.
     expect(displayed).not.toBe(key)
 
     await app.page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-    await keyRow(page, key).getByRole('button', { name: `Copy key ${key}` }).click()
+    await keyCard(page, key).getByRole('button', { name: `Copy key ${key}` }).click()
     await app.page.waitForTimeout(300)
 
     const copied = await app.page.evaluate(() => navigator.clipboard.readText())
@@ -142,10 +142,13 @@ describe('api key batch bar', () => {
     const b = await createKey(page, 'E2E Batch B')
 
     await page.getByRole('checkbox', { name: 'Select all keys' }).check()
-    await page.getByRole('button', { name: 'Pause' }).click()
+    // exact matters twice over here: role-name matching is a case-insensitive
+    // substring, so a bare 'Pause' would also match the per-card
+    // aria-label="Pause key" once cards render it.
+    await page.getByRole('button', { name: 'Pause', exact: true }).click()
 
     for (const key of [a, b]) {
-      await keyRow(page, key).getByText('Paused').waitFor()
+      await keyCard(page, key).getByText('Paused').waitFor()
     }
   })
 })

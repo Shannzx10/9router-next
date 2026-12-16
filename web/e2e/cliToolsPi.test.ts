@@ -37,12 +37,19 @@ beforeAll(async () => {
   page = app.page
   // A fresh instance has no key, so the card would render its placeholder and
   // every paste-shaped assertion below would pass against the placeholder
-  // rather than against a real credential. Mint one first.
+  // rather than against a real credential. Mint one first — under a policy,
+  // the only way the policy-era API mints keys (policyId is required; the
+  // instance ships template policies and the dashboard preselects the first
+  // template for a new key, so the suite mirrors exactly that flow).
   seededKey = await page.evaluate(async () => {
+    const policies = (await (await fetch('/api/policies', { credentials: 'include' })).json()) as Array<
+      { id: string; isTemplate?: boolean }
+    >
+    const policyId = policies.find((p) => p.isTemplate)?.id ?? policies[0]?.id
     const res = await fetch('/api/keys', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'E2E Pi Snippet' }),
+      body: JSON.stringify({ name: 'E2E Pi Snippet', policyId }),
     })
     return (await res.json()).key as string
   })
@@ -53,24 +60,32 @@ afterAll(async () => {
   await app.stop()
 })
 
-/** The tool card with the given heading. */
+/** The tool card with the given name. Redesigned cards are <article>s whose
+ *  heading is a span.truncate inside the click-target button; the old
+ *  [role="button"] + heading-role markup is gone. */
 function card(name: string) {
-  return page.locator('[role="button"]').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  return page.locator('article').filter({ has: page.getByText(name, { exact: true }) }).first()
 }
 
-/** Opens a tool card and returns its dialog text. */
+/** Opens a tool card and returns its dialog. The shared Modal (the one
+ *  lib/ui/Modal renders with role="dialog") owns the shell — Escape, scroll
+ *  lock, the "Active token" footer. Config-type cards (Pi) open on the
+ *  "Configuration editor" tab and the pasteable snippet lives one tab over
+ *  under "Manual setup", rendered by cli-tools/CliToolConfigForm.svelte;
+ *  guide-type cards show the snippet directly, so the switch is a no-op
+ *  for them. */
 async function openTool(name: string) {
   await page.goto(`${app.baseURL}/dashboard/cli-tools`)
   await card(name).click()
-  const dialog = page.locator('.fixed.inset-0')
+  const dialog = page.getByRole('dialog')
   await dialog.waitFor({ timeout: 10_000 })
-  // Pi is a `settings` card, so the dialog opens on the Configuration Editor
-  // tab and the pasteable snippet lives one tab over. Cards that still open on
-  // the snippet have no such button, so this is a no-op for them.
-  const manualTab = dialog.getByRole('button', { name: 'Manual Shell Setup' })
+  const manualTab = dialog.getByRole('tab', { name: /manual setup/i })
   if (await manualTab.isVisible()) {
     await manualTab.click()
-    await dialog.getByText('Manual Setup Instructions').waitFor({ timeout: 10_000 })
+    // Both lanes appear in every snippet's instruction list; it only renders
+    // under Manual setup, so it doubles as the "the tab actually switched"
+    // anchor.
+    await dialog.getByText(/openai-completions/).first().waitFor({ timeout: 10_000 })
   }
   return dialog
 }
