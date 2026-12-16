@@ -35,6 +35,7 @@ func assertBucketNear(t *testing.T, rl *RateLimiter, scope string, want, toleran
 
 func TestAcquireProvider_UnlimitedProviderIsNotTracked(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	slot, refusal := rl.AcquireProvider(context.Background(), "node-nara", Limits{}, 5_000)
 	if slot != nil || refusal != nil {
@@ -47,6 +48,7 @@ func TestAcquireProvider_UnlimitedProviderIsNotTracked(t *testing.T) {
 
 func TestAcquireProvider_RPMRefusesOnceTheWindowIsFull(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	ctx := context.Background()
 	limits := Limits{RPM: 1}
 
@@ -87,6 +89,7 @@ func TestAcquireProvider_RPMRefusesOnceTheWindowIsFull(t *testing.T) {
 // admitted instead of the provider locking itself out.
 func TestAcquireProvider_ConcurrencySlotIsReleasedOnRelease(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	ctx := context.Background()
 	limits := Limits{Concurrency: 1}
 
@@ -116,6 +119,7 @@ func TestAcquireProvider_ConcurrencySlotIsReleasedOnRelease(t *testing.T) {
 
 func TestAcquireProvider_QueueTimeoutRefusalNamesTheAxis(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	ctx := context.Background()
 	limits := Limits{RPM: 1, Concurrency: 1, QueueTimeout: 30 * time.Millisecond}
 
@@ -144,6 +148,7 @@ func TestAcquireProvider_QueueTimeoutRefusalNamesTheAxis(t *testing.T) {
 
 func TestAcquireProvider_TPMRefusesPromptThatDoesNotFit(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	refused, refusal := rl.AcquireProvider(context.Background(), "node-nara", Limits{TPM: 1_000}, 5_000)
 	if refusal == nil {
@@ -166,6 +171,7 @@ func TestAcquireProvider_TPMRefusesPromptThatDoesNotFit(t *testing.T) {
 // budget on attempts that produced nothing.
 func TestAcquireProvider_RefundsTPMWhenTheQueueRefuses(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	ctx := context.Background()
 	limits := Limits{RPM: 1, TPM: 1_000}
 
@@ -188,6 +194,7 @@ func TestAcquireProvider_RefundsTPMWhenTheQueueRefuses(t *testing.T) {
 
 func TestProviderSlot_SettleCorrectsOnlyAnUnderEstimate(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	scope := ProviderScopeKey("node-nara")
 	slot, refusal := rl.AcquireProvider(context.Background(), "node-nara", Limits{TPM: 1_000}, 100)
 	if slot == nil || refusal != nil {
@@ -207,6 +214,7 @@ func TestProviderSlot_SettleCorrectsOnlyAnUnderEstimate(t *testing.T) {
 
 func TestProviderSlot_ReleaseRefundsAnUnsettledReservation(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	scope := ProviderScopeKey("node-nara")
 	slot, refusal := rl.AcquireProvider(context.Background(), "node-nara",
 		Limits{TPM: 1_000, Concurrency: 1}, 400)
@@ -226,6 +234,7 @@ func TestProviderSlot_ReleaseRefundsAnUnsettledReservation(t *testing.T) {
 
 func TestSnapshot_ExcludesStaleStamps(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	scope := ProviderScopeKey("node-nara")
 	slot, refusal := rl.AcquireProvider(context.Background(), "node-nara", Limits{RPM: 5}, 0)
 	if slot == nil || refusal != nil {

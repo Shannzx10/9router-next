@@ -16,9 +16,7 @@ import (
 func TestAdmittedRequestsCarryRemainingQuota(t *testing.T) {
 	env, _ := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "remaining")
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"rateLimitRpm": 3}); put.Status != http.StatusOK {
-		t.Fatalf("set rate limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"rateLimitRpm": 3})
 
 	res := env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))
 	if res.Status != http.StatusOK {

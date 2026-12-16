@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"9router/proxy/internal/db"
 	"9router/proxy/internal/middleware"
 	"9router/proxy/internal/models"
 )
@@ -47,15 +48,22 @@ func TestInjectContextHeadersSkipsAnUnknownWindow(t *testing.T) {
 }
 
 // TestResolveContextBudgetPrefersTheKeyCeiling proves the reported window is
-// the one the request actually had to fit in: a key with its own ceiling gets
-// that ceiling, not the model's wider window.
+// the one the request actually had to fit in: a key whose policy carries a
+// ceiling gets that ceiling, not the model's wider window. (The ceiling
+// moved from the key column to the policy; the contract is unchanged.)
 func TestResolveContextBudgetPrefersTheKeyCeiling(t *testing.T) {
 	limit := 4096
+	repo := newTestRepo(t)
+	pol, err := repo.CreatePolicy(db.Policy{Name: "capped", ContextLimit: limit})
+	if err != nil {
+		t.Fatalf("CreatePolicy: %v", err)
+	}
 	ctx := context.WithValue(context.Background(), middleware.ApiKeyContextKey, &models.APIKey{
-		ID:           "k",
-		ContextLimit: &limit,
+		ID:       "k",
+		PolicyID: &pol.ID,
 	})
-	budget := resolveContextBudget(ctx, "deepseek", "deepseek-chat", []byte(`{"messages":[{"role":"user","content":"hi"}]}`))
+	h := &ChatHandler{Repo: repo}
+	budget := h.resolveContextBudget(ctx, "deepseek", "deepseek-chat", []byte(`{"messages":[{"role":"user","content":"hi"}]}`))
 	if budget.window != limit {
 		t.Errorf("window = %d, want the key's ceiling %d", budget.window, limit)
 	}
@@ -68,7 +76,7 @@ func TestResolveContextBudgetPrefersTheKeyCeiling(t *testing.T) {
 // without a ceiling leaves the model's own window in place.
 func TestResolveContextBudgetWithoutAKeyCeilingKeepsTheModelWindow(t *testing.T) {
 	ctx := context.WithValue(context.Background(), middleware.ApiKeyContextKey, &models.APIKey{ID: "k"})
-	budget := resolveContextBudget(ctx, "deepseek", "deepseek-chat", []byte(`{"messages":[{"role":"user","content":"hi"}]}`))
+	budget := (&ChatHandler{}).resolveContextBudget(ctx, "deepseek", "deepseek-chat", []byte(`{"messages":[{"role":"user","content":"hi"}]}`))
 	if budget.window <= 0 {
 		t.Errorf("window = %d, want the model's own window", budget.window)
 	}
@@ -100,7 +108,7 @@ func TestClearContextHeadersRemovesThem(t *testing.T) {
 // took.
 func TestResolveContextBudgetCountsTheRequestInput(t *testing.T) {
 	body := []byte(`{"messages":[{"role":"user","content":"` + strings.Repeat("word ", 200) + `"}]}`)
-	budget := resolveContextBudget(context.Background(), "deepseek", "deepseek-chat", body)
+	budget := (&ChatHandler{}).resolveContextBudget(context.Background(), "deepseek", "deepseek-chat", body)
 	if budget.input <= 0 {
 		t.Errorf("input = %d, want the request's own size", budget.input)
 	}
@@ -112,7 +120,7 @@ func TestResolveContextBudgetCountsTheRequestInput(t *testing.T) {
 // TestResolveContextBudgetIgnoresABrokenBody proves an undecodable body still
 // produces a budget rather than an error.
 func TestResolveContextBudgetIgnoresABrokenBody(t *testing.T) {
-	budget := resolveContextBudget(context.Background(), "deepseek", "deepseek-chat", []byte("not json"))
+	budget := (&ChatHandler{}).resolveContextBudget(context.Background(), "deepseek", "deepseek-chat", []byte("not json"))
 	if budget.input <= 0 {
 		t.Errorf("input = %d, want a fallback count", budget.input)
 	}

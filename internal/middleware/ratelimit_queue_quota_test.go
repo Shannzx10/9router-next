@@ -18,6 +18,7 @@ import (
 // the queue behaviour a configured queueTimeoutMs buys.
 func TestAcquireQueuesUntilSlotFrees(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// Fill the single slot.
 	if _, ok := rl.Acquire(context.Background(), "k", 0, 1, 0); !ok {
@@ -50,6 +51,7 @@ func TestAcquireQueuesUntilSlotFrees(t *testing.T) {
 // with no release coming, the request is refused rather than held forever.
 func TestAcquireTimesOutWhenNoSlotFrees(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	if _, ok := rl.Acquire(context.Background(), "k", 0, 1, 0); !ok {
 		t.Fatal("first acquire should win the only slot")
 	}
@@ -73,6 +75,7 @@ func TestAcquireTimesOutWhenNoSlotFrees(t *testing.T) {
 // with no queueTimeoutMs configured is refused at once, exactly as before.
 func TestAcquireZeroTimeoutIsImmediate(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	if _, ok := rl.Acquire(context.Background(), "k", 0, 1, 0); !ok {
 		t.Fatal("first acquire should win the only slot")
 	}
@@ -90,6 +93,7 @@ func TestAcquireZeroTimeoutIsImmediate(t *testing.T) {
 // queues and never blocks, regardless of the timeout.
 func TestAcquireUnlimitedSkipsQueue(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	for i := 0; i < 50; i++ {
 		if _, ok := rl.Acquire(context.Background(), "k", 0, 0, 5*time.Second); !ok {
 			t.Fatalf("acquire %d failed despite no concurrency cap", i)
@@ -102,6 +106,7 @@ func TestAcquireUnlimitedSkipsQueue(t *testing.T) {
 // second waits, must both succeed once the first finishes.
 func TestRequireRateLimitQueuesConcurrentRequests(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	release := make(chan struct{})
 	started := make(chan struct{}, 2)
 
@@ -155,6 +160,7 @@ func TestRequireRateLimitQueuesConcurrentRequests(t *testing.T) {
 // slot in time is refused with 429 and a Retry-After, not held forever.
 func TestRequireRateLimitQueueTimeoutReturns429(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	block := make(chan struct{})
 	entered := make(chan struct{}, 1)
 
@@ -208,6 +214,7 @@ func (s stubUsage) GetApiKeyTokenUsage(string) (int, error) { return s.tokens, s
 // once the key's cumulative usage reaches the quota.
 func TestTokenQuotaRefusesExhaustedKey(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	usage := stubUsage{tokens: 5000}
 	handler := RequireRateLimit(rl, nil, usage)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -237,6 +244,7 @@ func TestTokenQuotaRefusesExhaustedKey(t *testing.T) {
 // served.
 func TestTokenQuotaAllowsKeyUnderBudget(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	usage := stubUsage{tokens: 4999}
 	handler := RequireRateLimit(rl, nil, usage)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -260,6 +268,7 @@ func TestTokenQuotaAllowsKeyUnderBudget(t *testing.T) {
 // out of a service it has always been able to call.
 func TestTokenQuotaFailsOpenOnReadError(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	usage := stubUsage{err: errors.New("db down")}
 	handler := RequireRateLimit(rl, nil, usage)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -283,6 +292,7 @@ func TestTokenQuotaFailsOpenOnReadError(t *testing.T) {
 // usage reader, so the common path pays nothing.
 func TestTokenQuotaUnsetSkipsRead(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	counting := &countingUsage{}
 	handler := RequireRateLimit(rl, nil, counting)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -314,10 +324,10 @@ func (c *countingUsage) GetApiKeyTokenUsage(string) (int, error) {
 // TestLimitsForResolvesQuotaAndQueue proves the key's own columns are what the
 // limiter reads for the new fields.
 func TestLimitsForResolvesQuotaAndQueue(t *testing.T) {
-	limits := limitsFor(context.Background(), &models.APIKey{
+	limits := limitsFor(context.Background(), governed(&models.APIKey{
 		TokenQuota:     new(1234),
 		QueueTimeoutMs: new(2500),
-	}, nil, nil)
+	}), nil, stubPolicies{})
 	if limits.TokenQuota != 1234 {
 		t.Errorf("TokenQuota = %d, want 1234", limits.TokenQuota)
 	}
@@ -330,19 +340,19 @@ func TestLimitsForResolvesQuotaAndQueue(t *testing.T) {
 // no explicit queue timeout gets the upstream-equivalent 60s default, and that
 // a key with no concurrency cap never queues at all.
 func TestLimitsForDefaultQueueTimeout(t *testing.T) {
-	capped := limitsFor(context.Background(), &models.APIKey{RateLimitConcurrency: new(3)}, nil, nil)
+	capped := limitsFor(context.Background(), governed(&models.APIKey{RateLimitConcurrency: new(3)}), nil, stubPolicies{})
 	if capped.QueueTimeout != DefaultQueueTimeout {
 		t.Errorf("capped QueueTimeout = %v, want %v", capped.QueueTimeout, DefaultQueueTimeout)
 	}
 
-	uncapped := limitsFor(context.Background(), &models.APIKey{}, nil, nil)
+	uncapped := limitsFor(context.Background(), governed(&models.APIKey{}), nil, stubPolicies{})
 	if uncapped.QueueTimeout != 0 {
 		t.Errorf("uncapped QueueTimeout = %v, want 0", uncapped.QueueTimeout)
 	}
 
 	// A key that sets its OWN queue timeout of zero-like absence but has a
 	// per-key concurrency cap keeps the documented default.
-	explicit := limitsFor(context.Background(), &models.APIKey{RateLimitConcurrency: new(2), QueueTimeoutMs: new(250)}, nil, nil)
+	explicit := limitsFor(context.Background(), governed(&models.APIKey{RateLimitConcurrency: new(2), QueueTimeoutMs: new(250)}), nil, stubPolicies{})
 	if explicit.QueueTimeout != 250*time.Millisecond {
 		t.Errorf("explicit QueueTimeout = %v, want 250ms", explicit.QueueTimeout)
 	}
@@ -358,7 +368,7 @@ func TestGlobalConcurrencyDefaultDoesNotQueue(t *testing.T) {
 	globalOnly := func(context.Context) Limits { return Limits{Concurrency: 4} }
 
 	// Key with nothing of its own: concurrency is global, so no queue.
-	l := limitsFor(context.Background(), &models.APIKey{ID: "k"}, globalOnly, nil)
+	l := limitsFor(context.Background(), governed(&models.APIKey{ID: "k"}), globalOnly, stubPolicies{})
 	if l.Concurrency != 4 {
 		t.Fatalf("Concurrency = %d, want 4 from the global fallback", l.Concurrency)
 	}
@@ -368,14 +378,14 @@ func TestGlobalConcurrencyDefaultDoesNotQueue(t *testing.T) {
 
 	// The same key, but with its own queue timeout: the operator opted in, so it
 	// applies even though the cap is global.
-	optedIn := limitsFor(context.Background(), &models.APIKey{ID: "k", QueueTimeoutMs: new(500)}, globalOnly, nil)
+	optedIn := limitsFor(context.Background(), governed(&models.APIKey{ID: "k", QueueTimeoutMs: new(500)}), globalOnly, stubPolicies{})
 	if optedIn.QueueTimeout != 500*time.Millisecond {
 		t.Errorf("opt-in QueueTimeout = %v, want 500ms", optedIn.QueueTimeout)
 	}
 
 	// The same key, but with its own concurrency cap: the documented default
 	// applies even without a global fallback.
-	perKey := limitsFor(context.Background(), &models.APIKey{ID: "k", RateLimitConcurrency: new(4)}, nil, nil)
+	perKey := limitsFor(context.Background(), governed(&models.APIKey{ID: "k", RateLimitConcurrency: new(4)}), nil, stubPolicies{})
 	if perKey.QueueTimeout != DefaultQueueTimeout {
 		t.Errorf("per-key QueueTimeout = %v, want %v", perKey.QueueTimeout, DefaultQueueTimeout)
 	}
@@ -409,6 +419,7 @@ func TestRateLimitScopeLabelsTruthfully(t *testing.T) {
 // is what the caller forwards to the metric label.
 func TestCheckReturnsRefusedScope(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// RPM: a one-request window refuses the second.
 	allowed, _, scope := rl.Check("c1", 1, 0, 0, 0)
@@ -449,6 +460,7 @@ func TestAcquireNeverExceedsCapUnderLoad(t *testing.T) {
 		deadline = 20 * time.Second
 	)
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	var inFlight int64 // current holders
 	var peak int64     // high-water mark observed
@@ -506,6 +518,7 @@ func TestAcquireNeverExceedsCapUnderLoad(t *testing.T) {
 // observable without sleeping a minute.
 func TestRequireRateLimitQueuesOnRPMLimit(t *testing.T) {
 	rl := NewRateLimiter(150 * time.Millisecond)
+	rl.SetPolicySource(stubPolicies{})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -543,6 +556,7 @@ func TestRequireRateLimitQueuesOnRPMLimit(t *testing.T) {
 // full 60s window and a short queue timeout, the request is refused with 429.
 func TestRequireRateLimitRPMQueueTimeout429(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))

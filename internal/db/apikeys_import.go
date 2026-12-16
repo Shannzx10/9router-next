@@ -3,11 +3,11 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,10 +42,15 @@ const reservedApiKeyEnv = "9ROUTER_API_KEY"
 // a UUID. Supplying the same id with the same key is the idempotent retry
 // (200 OK); a duplicate secret without a matching id is always a conflict.
 type ImportApiKeyParams struct {
-	ID            string
-	Key           string
-	Name          string
-	MachineID     string
+	ID        string
+	Key       string
+	Name      string
+	MachineID string
+	// PolicyID is the policy the imported key carries. Empty (an old
+	// export) materializes one from AllowedModels, or the Unlimited
+	// template when that is empty too — an imported key is never left
+	// without a policy.
+	PolicyID      string
 	AllowedModels []string
 }
 
@@ -82,6 +87,9 @@ func (r *Repo) ImportApiKey(ctx context.Context, p ImportApiKeyParams) (ImportAp
 		return ImportApiKeyResult{}, fmt.Errorf("import api key: %w: the key is reserved for %s", ErrApiKeyImportConflict, reservedApiKeyEnv)
 	}
 
+	if err := EnsurePolicyTemplates(r.db); err != nil {
+		return ImportApiKeyResult{}, err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ImportApiKeyResult{}, fmt.Errorf("import api key %s: begin transaction: %w", id, err)
@@ -205,42 +213,63 @@ func (r *Repo) importInsertRow(ctx context.Context, tx *sql.Tx, id string, p Imp
 	if p.MachineID != "" {
 		machineVal = p.MachineID
 	}
+	policyID, err := r.importPolicyID(ctx, tx, id, p)
+	if err != nil {
+		return nil, err
+	}
 	// isActive is a `?` bound to true rather than a literal 1: apiKeys.isActive
 	// is INTEGER on SQLite and BOOLEAN on PostgreSQL, and the literal 1 is an
 	// integer expression PostgreSQL refuses to coerce to boolean. The binding
 	// stores 1 on SQLite and TRUE on PostgreSQL.
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO apiKeys (id, key, name, machineId, isActive, createdAt, keyHash, lookupHash, keyDisplay)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, hashedKeySentinel(lookup), nameVal, machineVal, true, now, verifier, lookup, keikey.Mask(p.Key),
+		`INSERT INTO apiKeys (id, key, name, machineId, isActive, createdAt, keyHash, lookupHash, keyDisplay, policyId)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, hashedKeySentinel(lookup), nameVal, machineVal, true, now, verifier, lookup, keikey.Mask(p.Key), policyID,
 	); err != nil {
 		return nil, fmt.Errorf("import api key %s: insert: %w", id, err)
-	}
-	if err := importInsertAllowlist(ctx, tx, id, p.AllowedModels, now); err != nil {
-		return nil, err
 	}
 	return r.importReadBack(ctx, tx, id)
 }
 
-// importInsertAllowlist writes the optional per-key allowlist, trimmed and
-// deduplicated the way SetAllowedModels does it. An empty list writes nothing,
-// which leaves the allow-everything default in place.
-func importInsertAllowlist(ctx context.Context, tx *sql.Tx, id string, allowed []string, now string) error {
-	seen := make(map[string]bool, len(allowed))
-	for _, m := range allowed {
-		m = strings.TrimSpace(m)
-		if m == "" || seen[m] {
-			continue
-		}
-		seen[m] = true
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO `+modelAccessTable+` (api_key_id, model, created_at) VALUES (?, ?, ?)`,
-			id, m, now,
-		); err != nil {
-			return fmt.Errorf("import api key %s: insert allowlist %q: %w", id, m, err)
-		}
+// importPolicyID resolves the policy an imported key carries, inside the
+// import transaction: the named policy when it exists, a dedicated clone
+// when AllowedModels must land somewhere, otherwise the Unlimited
+// template. An unknown policyId is invalid, not a silent downgrade to
+// unlimited.
+func (r *Repo) importPolicyID(ctx context.Context, tx *sql.Tx, id string, p ImportApiKeyParams) (string, error) {
+	patterns := normalizePatterns(p.AllowedModels)
+	baseID := p.PolicyID
+	if baseID == "" {
+		baseID = PolicyTemplateUnlimited
 	}
-	return nil
+	var base Policy
+	row := tx.QueryRowContext(ctx, `SELECT `+policySelectCols+` FROM `+policyTable+` WHERE id = ?`, baseID)
+	base, err := scanPolicyRow(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("import api key: %w: unknown policyId %s", ErrApiKeyImportInvalid, baseID)
+	}
+	if err != nil {
+		return "", fmt.Errorf("import api key %s: read policy: %w", id, err)
+	}
+	if len(patterns) == 0 {
+		return base.ID, nil
+	}
+	clone := base
+	clone.ID = uuid.NewString()
+	clone.IsTemplate = false
+	clone.KeyCount = 0
+	clone.Name = "Migrated — " + firstNonEmpty(p.Name, id)
+	clone.Description = "Materialized from an imported key's model allowlist."
+	clone.ModelAccess = patterns
+	access, _ := json.Marshal(patterns)
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO `+policyTable+` (`+policyInsertCols+`)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		policyInsertArgs(clone, string(access), now)...); err != nil {
+		return "", fmt.Errorf("import api key %s: insert policy: %w", id, err)
+	}
+	return clone.ID, nil
 }
 
 // importReadBack loads the stored row through the shared column list, so the

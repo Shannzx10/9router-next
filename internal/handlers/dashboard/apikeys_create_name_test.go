@@ -71,6 +71,7 @@ func TestHandleCreateApiKeyNameIsTrimmedAndCapped(t *testing.T) {
 			defer cleanup()
 			router := setupTestRouter(repo)
 
+			tt.body["policyId"] = "template-unlimited"
 			raw, err := json.Marshal(tt.body)
 			if err != nil {
 				t.Fatalf("marshal body: %v", err)

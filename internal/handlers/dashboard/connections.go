@@ -524,6 +524,13 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 		dataMap["apiKey"] = apiKey
 	}
 	if len(req.ProviderSpecificData) > 0 {
+		// A token stock recorded at creation (per-key add modal) is
+		// validated and re-baselined server-side; a malformed block is
+		// refused rather than stored unreadable.
+		if !explicitID && !normalizeCreatedTokenStock(req.ProviderSpecificData) {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid providerSpecificData.tokenStock: input, output and cache must be integers >= 0 with at least one > 0")
+			return
+		}
 		dataMap["providerSpecificData"] = req.ProviderSpecificData
 	}
 	if req.TestStatus != "" {

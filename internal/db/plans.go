@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,14 +20,14 @@ import (
 
 // Plan represents a reusable policy template that API keys can inherit from.
 type Plan struct {
-	ID               string
-	TenantID         string
-	Name             string
-	Description      string
-	LimitMicros      int64
-	LimitTokens      int64
-	RPMLimit         int
-	TPMLimit         int
+	ID          string
+	TenantID    string
+	Name        string
+	Description string
+	LimitMicros int64
+	LimitTokens int64
+	RPMLimit    int
+	TPMLimit    int
 	// RPHLimit and RPDLimit are the hourly and daily request ceilings. RPM
 	// alone cannot express a reseller's daily tier without also capping the
 	// minute, and a daily ceiling is the axis abuse actually trips.
@@ -55,7 +56,7 @@ func (r *Repo) CreatePlan(p Plan) error {
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.TenantID, p.Name, p.Description, p.LimitMicros, p.LimitTokens,
 		p.RPMLimit, p.TPMLimit, p.RPHLimit, p.RPDLimit, p.ConcurrencyLimit, p.Period,
-		p.AlertPct, boolToInt(p.HardCutoff), strings.Join(p.AllowedModels, ","),
+		p.AlertPct, p.HardCutoff, strings.Join(p.AllowedModels, ","),
 		now, now,
 	)
 	if err != nil {
@@ -171,14 +172,39 @@ func (r *Repo) ListPlans(tenantID string) ([]Plan, error) {
 	return out, rows.Err()
 }
 
-// SetApiKeyPlan assigns a plan to one key. An empty planID clears the
-// assignment, which returns the key to its own columns.
+// SetApiKeyPlan is the pre-policy plan assignment, kept for internal
+// callers: it converts the plan to its policy (deterministic id, created
+// on demand for a plan written after migration) and assigns that. The
+// planId column is still written for rollback; enforcement reads policyId.
+// An empty planID assigns the Unlimited template — a key always carries
+// exactly one policy now, so "detach" means detach to unlimited.
 func (r *Repo) SetApiKeyPlan(keyID, planID string) error {
 	if r == nil || r.db == nil || keyID == "" {
 		return fmt.Errorf("plans: set for key: nil repo or empty key id")
 	}
-	_, err := r.db.Exec(`UPDATE apiKeys SET planId = ? WHERE id = ?`, planID, keyID) //nolint:noctx
-	if err != nil {
+	if err := EnsurePolicyTemplates(r.db); err != nil {
+		return err
+	}
+	policyID := PolicyTemplateUnlimited
+	if planID != "" {
+		plan, err := r.GetPlan(planID)
+		if err != nil {
+			return err
+		}
+		policyID = planPolicyID(planID)
+		if _, err := r.GetPolicy(policyID); err != nil {
+			pol := policyFromPlan(plan)
+			access, _ := json.Marshal(normalizePatterns(pol.ModelAccess))
+			now := time.Now().UTC().Format(time.RFC3339)
+			if _, err := r.db.Exec( //nolint:noctx
+				`INSERT INTO `+policyTable+` (`+policyInsertCols+`)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				policyInsertArgs(pol, string(access), now)...); err != nil {
+				return fmt.Errorf("plans: convert %s: %w", planID, err)
+			}
+		}
+	}
+	if _, err := r.db.Exec(`UPDATE apiKeys SET planId = ?, policyId = ? WHERE id = ?`, planID, policyID, keyID); err != nil { //nolint:noctx
 		return fmt.Errorf("plans: set for key %s: %w", keyID, err)
 	}
 	return nil
@@ -193,7 +219,7 @@ func (r *Repo) UpdatePlan(p Plan) error {
 		`UPDATE `+planTable+` SET name = ?, description = ?, limit_micros = ?, limit_tokens = ?, rpm_limit = ?, tpm_limit = ?, rph_limit = ?, rpd_limit = ?, concurrency_limit = ?, period = ?, alert_pct = ?, hard_cutoff = ?, allowed_models = ?, updated_at = ? WHERE id = ?`,
 		p.Name, p.Description, p.LimitMicros, p.LimitTokens,
 		p.RPMLimit, p.TPMLimit, p.RPHLimit, p.RPDLimit, p.ConcurrencyLimit, p.Period,
-		p.AlertPct, boolToInt(p.HardCutoff), strings.Join(p.AllowedModels, ","),
+		p.AlertPct, p.HardCutoff, strings.Join(p.AllowedModels, ","),
 		time.Now().UTC().Format(time.RFC3339), p.ID,
 	)
 	if err != nil {
@@ -308,7 +334,7 @@ type rowScanner interface {
 // scanPlanRow scans one row into a Plan using the shared column order.
 func scanPlanRow(row rowScanner) (Plan, error) {
 	var p Plan
-	var hardCut int
+	var hardCut any
 	var created, updated string
 	var allowedModelsStr string
 	err := row.Scan(
@@ -320,7 +346,7 @@ func scanPlanRow(row rowScanner) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	p.HardCutoff = hardCut != 0
+	p.HardCutoff = scanBool(hardCut)
 	p.CreatedAt = parsePlanTime(created)
 	p.UpdatedAt = parsePlanTime(updated)
 	p.AllowedModels = splitPlanModels(allowedModelsStr)
@@ -336,7 +362,7 @@ func scanPlanRows(rows *sql.Rows) (Plan, error) {
 // then the plan columns in the shared order.
 func scanPlanRowsPrefixed(rows *sql.Rows, keyID *string) (Plan, error) {
 	var p Plan
-	var hardCut int
+	var hardCut any
 	var created, updated string
 	var allowedModelsStr string
 	err := rows.Scan(
@@ -349,7 +375,7 @@ func scanPlanRowsPrefixed(rows *sql.Rows, keyID *string) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	p.HardCutoff = hardCut != 0
+	p.HardCutoff = scanBool(hardCut)
 	p.CreatedAt = parsePlanTime(created)
 	p.UpdatedAt = parsePlanTime(updated)
 	p.AllowedModels = splitPlanModels(allowedModelsStr)

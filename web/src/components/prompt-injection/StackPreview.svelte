@@ -1,7 +1,13 @@
 <script lang="ts">
-  import type { PromptInjectionDoc, PromptInjectionEntry } from '../../api/types'
+  import type {
+    PromptInjectionDoc,
+    PromptInjectionEntry,
+    ProviderConnection,
+    ProviderNode,
+  } from '../../api/types'
   import Button from '../../lib/ui/Button.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
+  import { resolveModelPickerGroups } from '../combos/pickerData'
   import { entryPreview } from './draft'
   import Picker from './Picker.svelte'
 
@@ -14,15 +20,24 @@
     isOpen,
     onClose,
     doc,
+    connections = [],
+    providerNodes = [],
   }: {
     isOpen: boolean
     onClose: () => void
     doc: PromptInjectionDoc | null
+    connections?: ProviderConnection[]
+    providerNodes?: ProviderNode[]
   } = $props()
 
   let model = $state('')
   let keyId = $state('')
 
+  // Variant names stay first-class options (a request may name one), so
+  // this stays a combobox rather than the modal picker; the model values
+  // are the union of the document catalogue and the shared picker's
+  // groups, because doc.models (backend static catalog) has no per-key
+  // provider models such as Hoonify's.
   let modelOptions = $derived(
     doc
       ? [
@@ -31,6 +46,9 @@
             ...Object.keys(doc.prompts),
             ...doc.models,
             ...doc.combos,
+            ...resolveModelPickerGroups(connections, providerNodes).flatMap((group) =>
+              group.models.map((m) => m.value)
+            ),
           ]),
         ].sort((a, b) => a.localeCompare(b))
       : []

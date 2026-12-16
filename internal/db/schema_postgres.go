@@ -251,6 +251,39 @@ var postgresTables = []pgTableDef{
 	},
 	// KeiRouter port tables (mirror of keiRouterTables in schema.go).
 	{
+		// Mirror of keiRouterTables' policies. 0/1 flags become BOOLEAN
+		// (is_template, hard_cutoff); timestamps and the JSON model_access
+		// stay TEXT, per the §4.H type mapping.
+		name: "policies",
+		columns: []pgColumn{
+			{"id", "TEXT PRIMARY KEY"},
+			{"tenant_id", "TEXT NOT NULL DEFAULT 'default'"},
+			{"name", "TEXT NOT NULL"},
+			{"description", "TEXT DEFAULT ''"},
+			{"is_template", "BOOLEAN NOT NULL DEFAULT FALSE"},
+			{"rate_limit_rpm", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_rph", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_rpd", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_tpm", "BIGINT NOT NULL DEFAULT 0"},
+			{"rate_limit_concurrency", "INTEGER NOT NULL DEFAULT 0"},
+			{"queue_timeout_ms", "INTEGER NOT NULL DEFAULT 0"},
+			{"token_quota", "BIGINT NOT NULL DEFAULT 0"},
+			{"context_limit", "BIGINT NOT NULL DEFAULT 0"},
+			{"limit_micros", "BIGINT NOT NULL DEFAULT 0"},
+			{"limit_tokens", "BIGINT NOT NULL DEFAULT 0"},
+			{"budget_period", "TEXT NOT NULL DEFAULT ''"},
+			{"alert_pct", "INTEGER NOT NULL DEFAULT 0"},
+			{"hard_cutoff", "BOOLEAN NOT NULL DEFAULT FALSE"},
+			{"expiry_days", "INTEGER NOT NULL DEFAULT 0"},
+			{"model_access", "TEXT NOT NULL DEFAULT '[]'"},
+			{"created_at", "TEXT NOT NULL"},
+			{"updated_at", "TEXT NOT NULL"},
+		},
+		indexes: []string{
+			"CREATE INDEX IF NOT EXISTS idx_policies_template ON policies(is_template, name)",
+		},
+	},
+	{
 		name: "api_key_model_access",
 		columns: []pgColumn{
 			{"api_key_id", "TEXT NOT NULL"},
@@ -461,6 +494,7 @@ var postgresAdditiveColumns = []pgAdditiveColumn{
 	{"apiKeys", "quotaResetId", "INTEGER DEFAULT 0"},
 	{"usageHistory", "clientKey", "TEXT DEFAULT ''"},
 	{"apiKeys", "planId", "TEXT DEFAULT ''"},
+	{"apiKeys", "policyId", "TEXT DEFAULT ''"},
 	{"apiKeys", "limitMicros", "INTEGER DEFAULT 0"},
 	{"apiKeys", "limitTokens", "INTEGER DEFAULT 0"},
 	{"apiKeys", "budgetPeriod", "TEXT DEFAULT ''"},
@@ -549,6 +583,9 @@ func schemaPostgresWithSeed(ctx context.Context, db *sql.DB, seed bool) error {
 		if err := pgAddColumnIfMissing(ctx, db, c.table, c.column, c.definition); err != nil {
 			return err
 		}
+	}
+	if err := MigratePolicies(db); err != nil {
+		return err
 	}
 	if seed {
 		if _, err := db.ExecContext(ctx,

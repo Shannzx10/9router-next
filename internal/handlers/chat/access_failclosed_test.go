@@ -106,7 +106,7 @@ func TestModelAccess_FailClosedSemantics(t *testing.T) {
 	t.Run("restricted_empty_403", func(t *testing.T) {
 		_, r2, c2 := setupFailClosedTestDB(t)
 		defer c2()
-		_ = r2.SetAllowedModels("k-empty", []string{SentinelDenyAll})
+		seedPolicyKey(t, r2, "k-empty", []string{SentinelDenyAll})
 		h2 := NewChatHandler(r2)
 		err := h2.checkModelAccess(&models.APIKey{ID: "k-empty"}, "gpt-4o")
 		if err == nil || !IsModelNotAllowed(err) {
@@ -132,7 +132,7 @@ func TestModelAccess_FailClosedSemantics(t *testing.T) {
 	t.Run("combo_leaves_isolation", func(t *testing.T) {
 		_, r3, c3 := setupFailClosedTestDB(t)
 		defer c3()
-		_ = r3.SetAllowedModels("k-c", []string{"smart-mix"})
+		seedPolicyKey(t, r3, "k-c", []string{"smart-mix"})
 		h3 := NewChatHandler(r3)
 		if err := h3.checkModelAccess(&models.APIKey{ID: "k-c"}, "smart-mix"); err != nil {
 			t.Fatalf("combo error: %v", err)

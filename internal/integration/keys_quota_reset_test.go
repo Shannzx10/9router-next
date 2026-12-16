@@ -19,9 +19,7 @@ func TestQuotaResetReopensAnExhaustedKey(t *testing.T) {
 	id, plaintext := limitKey(t, env, "quota-reset")
 
 	// A budget of one token: any real completion blows straight through it.
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"tokenQuota": 1}); put.Status != http.StatusOK {
-		t.Fatalf("set token quota: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"tokenQuota": 1})
 
 	first := env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))
 	if first.Status != http.StatusOK {

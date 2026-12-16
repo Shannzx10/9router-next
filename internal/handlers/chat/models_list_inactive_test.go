@@ -29,6 +29,9 @@ func TestHandleModels_DefaultModeIgnoresOnlyInactiveConnections(t *testing.T) {
 		t.Fatalf("seed active kiro: %v", err)
 	}
 
+	// No-auth providers are off by default; opt opencode in so the
+	// no-active-connection answer is its subset rather than empty.
+	enableNoAuthProviders(t, database, "opencode")
 	h := NewChatHandler(db.NewRepo(database))
 
 	active := fetchModels(t, h, "")

@@ -117,12 +117,12 @@ func TestHandleUpdateApiKey_RejectsUnusableContractFields(t *testing.T) {
 	}{
 		{
 			name:    "expiry the auth middleware cannot parse",
-			body:    `{"expiresAt":"31-12-2026","rateLimitRpm":42}`,
+			body:    `{"expiresAt":"31-12-2026"}`,
 			wantMsg: "expiresAt must be an RFC3339 timestamp",
 		},
 		{
 			name:    "metadata that is not an object",
-			body:    `{"metadata":"not json","rateLimitRpm":42}`,
+			body:    `{"metadata":"not json"}`,
 			wantMsg: "metadata must be a JSON object",
 		},
 		{
@@ -168,8 +168,7 @@ func TestHandleUpdateApiKey_RejectsUnusableContractFields(t *testing.T) {
 
 	t.Run("a usable contract is stored", func(t *testing.T) {
 		body := `{"expiresAt":"2027-06-30T00:00:00Z",` +
-			`"metadata":"{\"customerId\":\"acme\",\"priceCents\":5000,\"billingCycle\":\"monthly\"}",` +
-			`"rateLimitRpm":42}`
+			`"metadata":"{\"customerId\":\"acme\",\"priceCents\":5000,\"billingCycle\":\"monthly\"}"}`
 		if rec := put(body); rec.Code != http.StatusOK {
 			t.Fatalf("PUT %s = %d, want 200: %s", body, rec.Code, rec.Body.String())
 		}
@@ -189,9 +188,6 @@ func TestHandleUpdateApiKey_RejectsUnusableContractFields(t *testing.T) {
 		}
 		if meta["customerId"] != "acme" || meta["priceCents"] != float64(5000) {
 			t.Errorf("metadata = %v, want the customer and price that were sent", meta)
-		}
-		if stored.RateLimitRPM == nil || *stored.RateLimitRPM != 42 {
-			t.Errorf("rateLimitRpm = %v, want the limit that travelled with the accepted policy", stored.RateLimitRPM)
 		}
 	})
 }

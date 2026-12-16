@@ -488,10 +488,13 @@ func (h *ChatHandler) appendVariants(ctx context.Context, data []ModelInfoObject
 		}
 		variant := snap.variants[name]
 		seen[name] = true
-		entry := ModelInfoObject{ID: name, Object: "model", OwnedBy: "variant"}
+		entry := ModelInfoObject{ID: name, Object: "model", OwnedBy: "variant", Backing: variant.Model}
 		if alias, modelID := h.variantBackingLeaf(ctx, variant.Model); alias != "" && modelID != "" {
 			caps := providers.GetCapabilitiesDetailForModel(alias, modelID)
 			entry.Capabilities = &caps
+			entry.ContextLength = optionalTokenLimit(caps.ContextWindow)
+			entry.MaxCompletionTokens = optionalTokenLimit(caps.MaxOutput)
+			entry.ThinkingLevels = providers.GetThinkingLevels(alias, modelID)
 		}
 		data = append(data, entry)
 	}

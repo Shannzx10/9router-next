@@ -19,9 +19,7 @@ func TestQuotaExhaustionAnswers429(t *testing.T) {
 	env, upstream := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "quota-429")
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"tokenQuota": 1}); put.Status != http.StatusOK {
-		t.Fatalf("set token quota: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"tokenQuota": 1})
 
 	first := env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false), WithAPIKey(plaintext))
 	if first.Status != http.StatusOK {
@@ -91,9 +89,7 @@ func TestKeyContextLimitTrimsTheRequest(t *testing.T) {
 	}
 	unbounded := len(upstream.Last(t).Body)
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"contextLimit": 200}); put.Status != http.StatusOK {
-		t.Fatalf("set context limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"contextLimit": 200})
 
 	after := env.Post(t, "/v1/chat/completions", body, WithAPIKey(plaintext))
 	if after.Status != http.StatusOK {
@@ -130,9 +126,7 @@ func TestKeyContextLimitLeavesOtherKeysAlone(t *testing.T) {
 		"max_tokens": 4000,
 	}
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"contextLimit": 200}); put.Status != http.StatusOK {
-		t.Fatalf("set context limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"contextLimit": 200})
 
 	env.Post(t, "/v1/chat/completions", body, WithAPIKey(plaintext))
 	bounded := len(upstream.Last(t).Body)

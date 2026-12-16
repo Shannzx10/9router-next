@@ -2,11 +2,15 @@
   import { onMount } from 'svelte'
   import {
     api,
+    type Combo,
     type PromptInjectionDoc,
     type PromptInjectionEntry,
     type PromptInjectionVariant,
     type PromptTemplate,
+    type ProviderConnection,
+    type ProviderNode,
   } from '../api/client'
+  import ModelPickerModal from './combos/ModelPickerModal.svelte'
   import { notifications } from '../lib/notifications'
   import Button from '../lib/ui/Button.svelte'
   import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
@@ -18,7 +22,6 @@
   import ListEmpty from './prompt-injection/ListEmpty.svelte'
   import ModelSection from './prompt-injection/ModelSection.svelte'
   import PageHeader from './prompt-injection/PageHeader.svelte'
-  import Picker from './prompt-injection/Picker.svelte'
   import StackPreview from './prompt-injection/StackPreview.svelte'
   import SummaryTiles from './prompt-injection/SummaryTiles.svelte'
   import TemplatesSection from './prompt-injection/TemplatesSection.svelte'
@@ -41,6 +44,20 @@
   // A request stacks its matches: global → key → variant → model → key+model.
   // Data lives in the `promptInjections` kv scope; templates in
   // `promptPresets` are a library only and never fire on their own.
+  //
+  // Model choices come from the shared ModelPickerModal (the Playground /
+  // Combos picker), fed by the same connections/combos/providerNodes props.
+  // The document's own `models` list is the backend static catalog, which
+  // has no entry for per-key providers like Hoonify — their models only
+  // exist in the frontend catalog the picker resolves — so a picker built
+  // on doc.models silently hid every Hoonify model.
+  interface Props {
+    connections?: ProviderConnection[]
+    combos?: Combo[]
+    providerNodes?: ProviderNode[]
+  }
+
+  let { connections = [], combos = [], providerNodes = [] }: Props = $props()
 
   let doc = $state<PromptInjectionDoc | null>(null)
   let loading = $state(true)
@@ -262,6 +279,11 @@
   let draft = $state<EntryDraft>(emptyDraft())
   let tplName = $state('')
   let savingTpl = $state(false)
+  // Shared model picker (Playground/Combos). A variant backing may be a
+  // combo name; a per-model coordinate may not, so combos are offered only
+  // in the variant editor.
+  let modelPickerOpen = $state(false)
+  let modelPickerCombos = $derived(editorKind === 'variant' ? combos : [])
 
   const editorTitles: Record<EditorKind, string> = {
     variant: 'Variant',
@@ -951,6 +973,35 @@
   {/if}
 </div>
 
+{#snippet modelField(label: string, placeholder: string)}
+  <div>
+    <span class={labelCls}>{label}</span>
+    <button
+      type="button"
+      onclick={() => (modelPickerOpen = true)}
+      aria-label={label}
+      class="flex h-11 w-full cursor-pointer items-center gap-2 rounded-lg border bg-surface-2 px-3 text-left transition-colors hover:border-brand-500/50 focus:border-brand-500 focus:outline-none {attemptedSave &&
+      modelProblem
+        ? 'border-error'
+        : 'border-border'}"
+    >
+      <span
+        class="min-w-0 flex-1 truncate font-mono text-sm {fModel
+          ? 'text-text-main'
+          : 'text-text-subtle'}"
+      >
+        {fModel || placeholder}
+      </span>
+      <span class="material-symbols-outlined shrink-0 text-[19px] text-text-muted" aria-hidden="true">
+        expand_more
+      </span>
+    </button>
+    {#if attemptedSave && modelProblem}
+      <p class="mt-1 text-[10px] text-error">{modelProblem}</p>
+    {/if}
+  </div>
+{/snippet}
+
 <Modal
   isOpen={editorOpen}
   onClose={() => (editorOpen = false)}
@@ -977,13 +1028,7 @@
           <p class="mt-1 text-[10px] text-text-subtle">No “/” — clients request this exact name as the model.</p>
         {/if}
       </div>
-      <Picker
-        label="Backing — a provider/model or a combo name"
-        bind:value={fModel}
-        options={[...(doc?.combos ?? []), ...(doc?.models ?? [])]}
-        placeholder="provider/model or combo"
-        error={fieldError(modelProblem)}
-      />
+      {@render modelField('Backing — a provider/model or a combo name', 'Select a model or combo…')}
       <div>
         <span class={labelCls}>Locked sampling <span class="normal-case tracking-normal text-text-subtle">(optional — overrides the client)</span></span>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1010,7 +1055,7 @@
           {/if}
         </div>
       {/if}
-      <Picker label="Model" bind:value={fModel} options={doc?.models ?? []} placeholder="provider/model" error={fieldError(modelProblem)} />
+      {@render modelField('Model', 'Select a model…')}
     {:else if editorKind === 'key'}
       <div>
         <span class={labelCls}>API key</span>
@@ -1074,7 +1119,31 @@
   {/snippet}
 </Modal>
 
-<StackPreview isOpen={previewOpen} onClose={() => (previewOpen = false)} {doc} />
+<ModelPickerModal
+  isOpen={modelPickerOpen}
+  target="injection"
+  {connections}
+  combos={modelPickerCombos}
+  {providerNodes}
+  addedModelValues={fModel ? [fModel] : []}
+  onSelect={(val) => {
+    fModel = val
+    modelPickerOpen = false
+  }}
+  onDeselect={() => {
+    fModel = ''
+    modelPickerOpen = false
+  }}
+  onClose={() => (modelPickerOpen = false)}
+/>
+
+<StackPreview
+  isOpen={previewOpen}
+  onClose={() => (previewOpen = false)}
+  {doc}
+  {connections}
+  {providerNodes}
+/>
 
 <input
   bind:this={importFileEl}

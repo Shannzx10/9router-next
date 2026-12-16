@@ -39,7 +39,7 @@ const BatchSize = 1000
 var importOrder = []string{
 	"providerconnections", "accounts", "providernodes",
 	"proxypools", "aliases",
-	"apikeys", "api_key_budgets", "rate_limits",
+	"policies", "apikeys", "api_key_budgets", "rate_limits",
 	"settings", "vault",
 	"usage_history", "usage_windows", "requestdetails",
 	"cache_analytics", "schema_migrations",

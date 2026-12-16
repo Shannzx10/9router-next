@@ -13,6 +13,7 @@ import (
 // overtake an earlier one, which is the fairness the queue exists to provide.
 func TestQueueIsFIFO(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "fifo"
 
 	// Hold the only concurrency slot.
@@ -140,6 +141,7 @@ func TestQueueRPMTimeoutRefuses(t *testing.T) {
 // getting RPM 429s once its window filled with refused requests.
 func TestQueueAdmitIsAtomicOnBothAxes(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "atomic"
 
 	// RPM room for 5 requests, concurrency cap of 1.
@@ -169,6 +171,7 @@ func TestQueueAdmitIsAtomicOnBothAxes(t *testing.T) {
 // entry is reclaimed.
 func TestQueueSoakNoQueueLeak(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	for i := 0; i < 500; i++ {
 		key := keyName(i)

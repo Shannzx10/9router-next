@@ -7,7 +7,7 @@
   // Credentials and the blocked-key rule are shared with credential.ts
   // (issue #154).
   import { onMount } from 'svelte'
-  import { api, type ProviderConnection } from '../../api/client'
+  import { api, type ProviderConnection, type TokenStockAmounts } from '../../api/client'
   import Modal from '../../lib/ui/Modal.svelte'
   import {
     credentialPlaceholder,
@@ -22,6 +22,8 @@
   } from '../../lib/privacy'
   import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { fetchProviderModelsData, isChatModel } from './types'
+  import { connectionModelId, type PerKeyModelTab } from './perKeyModelTabs'
+  import { formatTokenAmount, parseTokenAmount } from './tokenStock'
 
   export interface ConnectionUpdate {
     name?: string
@@ -35,6 +37,13 @@
     ignoreRateLimit?: boolean
     /** Partial provider-specific data; the backend merges it into the row. */
     providerSpecificData?: Record<string, unknown>
+    /**
+     * Per-key token stock change, present only when the operator actually
+     * edited the amounts: amounts record a new stock (baseline resets),
+     * null removes tracking. Absent means untouched — a plain rename must
+     * never reset the usage baseline.
+     */
+    tokenStock?: TokenStockAmounts | null
   }
 
   type TestStatus = 'ok' | 'error' | null
@@ -53,6 +62,21 @@
      * call site instead.
      */
     onSaveError: (message: string) => void
+    /**
+     * Catalog models for a per-key provider (Hoonify), where each key
+     * unlocks exactly one model. When given, the modal shows a model
+     * dropdown seeded from the connection's current assignment and every
+     * save writes it back as the enabledModels pin — so renaming a legacy
+     * key (whose tab assignment still came from its name) can no longer
+     * orphan it from its model tab. Omit for ordinary providers.
+     */
+    perKeyModels?: PerKeyModelTab[]
+    /**
+     * The connection's recorded token stock (per-key providers), prefilled
+     * into the stock fields; null/omitted when none is configured. Only
+     * rendered alongside perKeyModels.
+     */
+    initialTokenStock?: TokenStockAmounts | null
     /** Label for the Test Connection action. */
     testLabel?: string
     /** True to show a spinner glyph beside Test while it runs. */
@@ -64,6 +88,8 @@
     onClose,
     onSave,
     onSaveError,
+    perKeyModels = [],
+    initialTokenStock = null,
     testLabel = 'Test Connection',
     testSpinner = true
   }: Props = $props()
@@ -99,6 +125,75 @@
   let isCheckingKey = $state(false)
 
   const isOAuth = $derived(connection.authType === 'oauth')
+
+  // Per-key model assignment. Seeded from the same resolution the model
+  // tabs group by (pin, then assignedModel, then legacy name match), so
+  // the dropdown opens on the tab the key currently sits in. Empty means
+  // unresolved — the operator picks explicitly; save never guesses.
+  const isPerKey = $derived(perKeyModels.length > 0)
+  let selectedModelId = $state(connectionModelId(connection, perKeyModels) ?? '')
+
+  // Token stock (per-key only), edited here rather than in a dialog of its
+  // own: one Edit modal per key. Prefill in the shorthand the bars print
+  // ("15M"), but only when that form round-trips exactly — formatTokenAmount
+  // rounds for display, and prefilling "1.23M" for a recorded 1,234,567
+  // would shrink the stock (and reset its baseline) on an unchanged save.
+  // A lossy amount prefills as its exact number.
+  function seedStock(amount: number | undefined): string {
+    if (amount === undefined) return ''
+    const formatted = formatTokenAmount(amount)
+    return parseTokenAmount(formatted) === amount ? formatted : String(amount)
+  }
+  const STOCK_FIELDS = [
+    { key: 'input', label: 'Input', placeholder: 'e.g. 2M' },
+    { key: 'output', label: 'Output', placeholder: 'e.g. 1M' },
+    { key: 'cache', label: 'Cache', placeholder: 'e.g. 15M' },
+  ] as const
+  type StockFieldKey = (typeof STOCK_FIELDS)[number]['key']
+  let stockValues = $state<Record<StockFieldKey, string>>({
+    input: seedStock(initialTokenStock?.input),
+    output: seedStock(initialTokenStock?.output),
+    cache: seedStock(initialTokenStock?.cache),
+  })
+  let stockFieldErrors = $state<Partial<Record<StockFieldKey, string>>>({})
+
+  /**
+   * The stock change this save carries: undefined when the amounts match
+   * what is recorded (baseline untouched), null when all three were
+   * cleared over a recorded stock, amounts when they changed. Returns
+   * 'invalid' after painting field errors for a partial or unparseable set.
+   */
+  function stockChange(): TokenStockAmounts | null | undefined | 'invalid' {
+    const raw = STOCK_FIELDS.map(({ key }) => stockValues[key].trim())
+    if (raw.every((v) => v === '')) {
+      stockFieldErrors = {}
+      return initialTokenStock ? null : undefined
+    }
+    const amounts = {} as TokenStockAmounts
+    const errors: Partial<Record<StockFieldKey, string>> = {}
+    for (const { key, label } of STOCK_FIELDS) {
+      const parsed = parseTokenAmount(stockValues[key])
+      if (parsed === null) {
+        errors[key] = `Enter the ${label.toLowerCase()} stock, like 2M or 2000000 — or clear all three.`
+      } else {
+        amounts[key] = parsed
+      }
+    }
+    if (Object.keys(errors).length === 0 && amounts.input + amounts.output + amounts.cache === 0) {
+      errors.input = 'At least one bucket needs a stock above zero — or clear all three.'
+    }
+    stockFieldErrors = errors
+    if (Object.keys(errors).length > 0) return 'invalid'
+    if (
+      initialTokenStock &&
+      amounts.input === initialTokenStock.input &&
+      amounts.output === initialTokenStock.output &&
+      amounts.cache === initialTokenStock.cache
+    ) {
+      return undefined
+    }
+    return amounts
+  }
 
   // Codex accounts are subscribed to a subset of the catalogue, and asking one
   // for a model it was not granted answers 400. The backend already skips an
@@ -187,6 +282,10 @@
   }
 
   async function save() {
+    // Validate the stock fields before anything is written: a partial set
+    // blocks the whole save rather than silently dropping the stock edit.
+    const stock = isPerKey ? stockChange() : undefined
+    if (stock === 'invalid') return
     isSaving = true
     try {
       const submitted = submittedConnectionName(name, originalName, seededName)
@@ -210,6 +309,16 @@
           payload.providerSpecificData = { enabledModels }
         }
       }
+      if (isPerKey && selectedModelId) {
+        // Always written, even when unchanged: a legacy key grouped by
+        // name alone gets its pin persisted by this save, so the rename
+        // in the same payload cannot orphan it from its model tab.
+        payload.providerSpecificData = {
+          ...payload.providerSpecificData,
+          enabledModels: [selectedModelId],
+        }
+      }
+      if (stock !== undefined) payload.tokenStock = stock
       const rotation = credentialUpdate(apiKey)
       if (rotation) {
         // A key the provider rejects is never written: the stored one is the
@@ -247,6 +356,79 @@
           class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-text-main focus:outline-none focus:border-primary"
         />
       </div>
+
+      {#if isPerKey}
+        <div>
+          <label class="block text-xs font-medium text-text-muted mb-1" for="edit-conn-model">
+            Model for this key
+          </label>
+          <div class="relative">
+            <select
+              id="edit-conn-model"
+              bind:value={selectedModelId}
+              class="w-full appearance-none px-2.5 py-1.5 pr-8 text-xs border border-border rounded-md bg-background text-text-main focus:outline-none focus:border-primary cursor-pointer"
+            >
+              {#if !selectedModelId}
+                <option value="" disabled>Select the model this key unlocks</option>
+              {/if}
+              {#each perKeyModels as m (m.id)}
+                <option value={m.id}>{m.name}</option>
+              {/each}
+            </select>
+            <div class="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none text-text-muted">
+              <span class="material-symbols-outlined text-[18px]">expand_more</span>
+            </div>
+          </div>
+          <p class="mt-1 text-[11px] text-text-subtle">
+            The key stays in this model's tab whatever it is renamed to.
+          </p>
+        </div>
+      {/if}
+
+      {#if isPerKey}
+        <div>
+          <span class="block text-xs font-medium text-text-muted mb-1">Token stock</span>
+          <div class="grid grid-cols-3 gap-2">
+            {#each STOCK_FIELDS as field (field.key)}
+              <div>
+                <label class="block text-[11px] text-text-subtle mb-1" for="edit-conn-stock-{field.key}">
+                  {field.label}
+                </label>
+                <input
+                  id="edit-conn-stock-{field.key}"
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  placeholder={field.placeholder}
+                  bind:value={stockValues[field.key]}
+                  oninput={() => {
+                    if (stockFieldErrors[field.key]) {
+                      stockFieldErrors = { ...stockFieldErrors, [field.key]: undefined }
+                    }
+                  }}
+                  aria-invalid={stockFieldErrors[field.key] ? true : undefined}
+                  class="w-full px-2.5 py-1.5 text-xs font-mono text-center border rounded-md bg-background text-text-main focus:outline-none {stockFieldErrors[
+                    field.key
+                  ]
+                    ? 'border-error focus:border-error'
+                    : 'border-border focus:border-primary'}"
+                />
+              </div>
+            {/each}
+          </div>
+          {#each STOCK_FIELDS as field (field.key)}
+            {#if stockFieldErrors[field.key]}
+              <p class="mt-1 text-xs text-error">{stockFieldErrors[field.key]}</p>
+            {/if}
+          {/each}
+          <p class="mt-1 text-[11px] text-text-subtle">
+            Shorthand works (15M, 500k). Changing the amounts resets the usage baseline to now;
+            leaving them as-is keeps it. Clear all three to stop tracking. Remaining stock is
+            estimated from gateway usage.
+          </p>
+        </div>
+      {/if}
 
       {#if connection.email}
         <div>

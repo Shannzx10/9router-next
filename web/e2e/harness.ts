@@ -156,6 +156,11 @@ export function keyRow(page: Page, keyName: string) {
 export async function createKey(page: Page, name: string): Promise<string> {
   await page.getByRole('button', { name: 'Create Key' }).click()
   await page.getByLabel('Key Name').fill(name)
+  // A key needs a policy; the dialog preselects the first template once the
+  // policy list lands, so wait for that before submitting.
+  await page.waitForFunction(
+    () => (document.querySelector('#key-policy-input') as HTMLSelectElement | null)?.value,
+  )
   await page.getByLabel('Key Name').press('Enter')
   await page.getByRole('button', { name: 'Done' }).click()
   await keyCard(page, name)

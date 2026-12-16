@@ -35,30 +35,17 @@ func TestApiKeyBudgetRoundTrip(t *testing.T) {
 		t.Fatalf("SetApiKeyBudget: %v", err)
 	}
 
-	got, err = r.GetApiKeyByID("k1")
+	// The legacy setter writes the key's policy (copy-on-write), never a
+	// per-key column enforcement would read.
+	pol, err := r.GetPolicyForKeyID("k1")
 	if err != nil {
-		t.Fatalf("GetApiKeyByID after set: %v", err)
+		t.Fatal(err)
 	}
-	if v := derefIntTest(got.TokenQuota); v != 250000 {
-		t.Errorf("TokenQuota = %d, want 250000", v)
+	if pol.TokenQuota != 250000 || pol.QueueTimeoutMs != 30000 {
+		t.Errorf("policy quota/queue = %d/%d, want 250000/30000", pol.TokenQuota, pol.QueueTimeoutMs)
 	}
-	if v := derefIntTest(got.QueueTimeoutMs); v != 30000 {
-		t.Errorf("QueueTimeoutMs = %d, want 30000", v)
-	}
-
-	// The listing path uses the same scanner and must agree.
-	keys, err := r.GetApiKeys()
-	if err != nil {
-		t.Fatalf("GetApiKeys: %v", err)
-	}
-	if len(keys) != 1 {
-		t.Fatalf("GetApiKeys returned %d keys, want 1", len(keys))
-	}
-	if v := derefIntTest(keys[0].TokenQuota); v != 250000 {
-		t.Errorf("listed TokenQuota = %d, want 250000", v)
-	}
-	if v := derefIntTest(keys[0].QueueTimeoutMs); v != 30000 {
-		t.Errorf("listed QueueTimeoutMs = %d, want 30000", v)
+	if pol.IsTemplate {
+		t.Error("setter must clone the template, not edit it")
 	}
 }
 
@@ -134,24 +121,22 @@ func TestRateLimitAndBudgetAreIndependentColumns(t *testing.T) {
 		t.Fatalf("SetApiKeyBudget: %v", err)
 	}
 
-	got, err := r.GetApiKeyByID("kind")
-	if err != nil || got == nil {
-		t.Fatalf("GetApiKeyByID: %v", err)
+	pol, err := r.GetPolicyForKeyID("kind")
+	if err != nil {
+		t.Fatal(err)
 	}
-	assertIntPtr(t, "RateLimitRPM", got.RateLimitRPM, 11)
-	assertIntPtr(t, "RateLimitTPM", got.RateLimitTPM, 22)
-	assertIntPtr(t, "RateLimitConcurrency", got.RateLimitConcurrency, 33)
-	assertIntPtr(t, "TokenQuota", got.TokenQuota, 44)
-	assertIntPtr(t, "QueueTimeoutMs", got.QueueTimeoutMs, 55)
-
+	if pol.RateLimitRPM != 11 || pol.RateLimitTPM != 22 || pol.RateLimitConcurrency != 33 ||
+		pol.TokenQuota != 44 || pol.QueueTimeoutMs != 55 {
+		t.Errorf("policy = %+v, want 11/22/33/44/55", pol)
+	}
 	// Rewriting only the rate limits must leave the budget as set.
 	if err := r.SetApiKeyRateLimit("kind", 1, 2, 3); err != nil {
 		t.Fatalf("SetApiKeyRateLimit (second): %v", err)
 	}
-	got, _ = r.GetApiKeyByID("kind")
-	assertIntPtr(t, "RateLimitRPM", got.RateLimitRPM, 1)
-	assertIntPtr(t, "TokenQuota", got.TokenQuota, 44)
-	assertIntPtr(t, "QueueTimeoutMs", got.QueueTimeoutMs, 55)
+	pol, _ = r.GetPolicyForKeyID("kind")
+	if pol.RateLimitRPM != 1 || pol.TokenQuota != 44 || pol.QueueTimeoutMs != 55 {
+		t.Errorf("policy after rate rewrite = %+v", pol)
+	}
 }
 
 func assertIntPtr(t *testing.T, name string, got *int, want int) {
@@ -215,22 +200,14 @@ func TestSetApiKeyPeriodBudgetRoundTrip(t *testing.T) {
 	if err := r.SetApiKeyPeriodBudget("pb", 2_500_000, 500_000, "daily", 90, true); err != nil {
 		t.Fatalf("SetApiKeyPeriodBudget: %v", err)
 	}
-	got, err = r.GetApiKeyByID("pb")
-	if err != nil || got == nil {
-		t.Fatalf("GetApiKeyByID after set: %v", err)
-	}
-	if got.LimitMicros != 2_500_000 || got.LimitTokens != 500_000 {
-		t.Errorf("limits = %d/%d, want 2500000/500000", got.LimitMicros, got.LimitTokens)
-	}
-	if got.BudgetPeriod != "daily" || got.AlertPct != 90 || !got.HardCutoff {
-		t.Errorf("budget = %q/%d/%v, want daily/90/true", got.BudgetPeriod, got.AlertPct, got.HardCutoff)
-	}
-	// The listing path uses the same reader and must agree.
-	keys, err := r.GetApiKeys()
+	pol, err := r.GetPolicyForKeyID("pb")
 	if err != nil {
-		t.Fatalf("GetApiKeys: %v", err)
+		t.Fatal(err)
 	}
-	if len(keys) != 1 || keys[0].LimitMicros != 2_500_000 {
-		t.Errorf("listed LimitMicros = %d, want 2500000", keys[0].LimitMicros)
+	if pol.LimitMicros != 2_500_000 || pol.LimitTokens != 500_000 {
+		t.Errorf("policy limits = %d/%d, want 2500000/500000", pol.LimitMicros, pol.LimitTokens)
+	}
+	if pol.BudgetPeriod != "daily" || pol.AlertPct != 90 || !pol.HardCutoff {
+		t.Errorf("policy budget = %q/%d/%v, want daily/90/true", pol.BudgetPeriod, pol.AlertPct, pol.HardCutoff)
 	}
 }

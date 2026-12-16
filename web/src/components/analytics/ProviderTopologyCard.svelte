@@ -453,7 +453,7 @@
     >
       <span class="mr-2 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black p-1.5">
         <img
-          src="/favicon.svg?v=black"
+          src="/favicon.svg?v=padded"
           alt="9router-next"
           class="h-full w-full object-contain {activeCount > 0 ? 'topology-router-icon' : ''}"
           loading="lazy"

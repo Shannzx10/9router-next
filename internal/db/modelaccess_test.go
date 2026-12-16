@@ -8,6 +8,7 @@ import (
 
 func TestModelAccess_EmptyMeansAllowAll(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
+	seedModelAccessKey(t, repo, "key-1")
 
 	got, err := repo.GetAllowedModels("key-without-allowlist")
 	if err != nil {
@@ -35,6 +36,7 @@ func TestModelAccess_EmptyMeansAllowAll(t *testing.T) {
 
 func TestModelAccess_SetAllowedModelsReplacesAndDedupes(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
+	seedModelAccessKey(t, repo, "key-1")
 
 	if err := repo.SetAllowedModels("key-1", []string{"a", "b", "c"}); err != nil {
 		t.Fatalf("first set: %v", err)
@@ -60,6 +62,7 @@ func TestModelAccess_SetAllowedModelsReplacesAndDedupes(t *testing.T) {
 
 func TestModelAccess_IsolatedPerKey(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
+	seedModelAccessKey(t, repo, "key-1")
 
 	if err := repo.SetAllowedModels("key-1", []string{"gpt-4o"}); err != nil {
 		t.Fatalf("set key-1: %v", err)
@@ -117,6 +120,7 @@ func TestModelAccess_GetAllowedModelsForKeys(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := openEphemeralSchemaDB(t)
+			seedModelAccessKey(t, repo, "key-1")
 			tt.setup(t, repo)
 
 			got, err := repo.GetAllowedModelsForKeys(tt.ids)
@@ -148,6 +152,7 @@ func TestModelAccess_GetAllowedModelsForKeys(t *testing.T) {
 
 func TestModelAccess_AgreesWithSingleKeyRead(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
+	seedModelAccessKey(t, repo, "key-1")
 
 	if err := repo.SetAllowedModels("key-1", []string{"a", "b"}); err != nil {
 		t.Fatalf("set: %v", err)
@@ -185,6 +190,7 @@ func TestModelAccess_NilRepoAndEmptyIDDegrade(t *testing.T) {
 	}
 
 	repo := openEphemeralSchemaDB(t)
+	seedModelAccessKey(t, repo, "key-1")
 	if err := repo.SetAllowedModels("", []string{"a"}); err == nil {
 		t.Error("an empty apiKey id must be rejected, not silently stored")
 	}
@@ -192,6 +198,7 @@ func TestModelAccess_NilRepoAndEmptyIDDegrade(t *testing.T) {
 
 func TestModelAccess_TableExistsOnFreshSchema(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
+	seedModelAccessKey(t, repo, "key-1")
 	if !repo.HasAllowedModelsTable() {
 		t.Fatal("EnsureCoreSchema must create api_key_model_access")
 	}
@@ -201,4 +208,11 @@ func TestModelAccess_TableExistsOnFreshSchema(t *testing.T) {
 		t.Fatalf("temp dir: %v", err)
 	}
 	_ = fmt.Sprint()
+}
+
+func seedModelAccessKey(t *testing.T, repo *Repo, id string) {
+	t.Helper()
+	if err := repo.CreateApiKey(id, "sk-"+id, id, "m"); err != nil {
+		t.Fatalf("seed key %s: %v", id, err)
+	}
 }

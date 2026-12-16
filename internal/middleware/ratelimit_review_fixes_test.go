@@ -17,6 +17,7 @@ import (
 // parked and then be granted a slot and dispatched upstream for nobody.
 func TestAcquireLeavesQueueOnContextCancel(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "ctx-cancel"
 
 	// Hold the only slot so the next acquire has to park.
@@ -68,6 +69,7 @@ func TestAcquireLeavesQueueOnContextCancel(t *testing.T) {
 // already done never enters the queue at all.
 func TestAcquireAlreadyCancelledContextDoesNotPark(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "ctx-pre"
 
 	if _, ok := rl.Acquire(context.Background(), key, 0, 1, 0); !ok {
@@ -107,6 +109,7 @@ func TestAcquireAlreadyCancelledContextDoesNotPark(t *testing.T) {
 // that were never served.
 func TestRefundTPMReturnsQueueRefusalCharge(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "tpm-refund"
 
 	// Charge the bucket directly, as the middleware would before Acquire.
@@ -137,6 +140,7 @@ func TestRefundTPMReturnsQueueRefusalCharge(t *testing.T) {
 // headroom than the key was ever given, so a bad refund cannot loosen the limit.
 func TestRefundTPMIsCappedAtBucketLimit(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "tpm-cap"
 
 	if !rl.checkTPM(key, 100, 10, time.Now()) {
@@ -157,6 +161,7 @@ func TestRefundTPMIsCappedAtBucketLimit(t *testing.T) {
 // cap a request is refused immediately instead of parking another goroutine.
 func TestQueueDepthCapRefuses(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.maxQueueDepth = 3
 
 	const key = "depth"
@@ -185,6 +190,7 @@ func TestQueueDepthCapRefuses(t *testing.T) {
 // cap: the excess request gets a 429 rather than waiting.
 func TestQueueDepthCapThroughMiddleware(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.maxQueueDepth = 1
 
 	block := make(chan struct{})
@@ -246,6 +252,7 @@ func TestQueueDepthCapThroughMiddleware(t *testing.T) {
 // spare key is named, so the only question is whether the sweep honours it.
 func TestEvictionSparesAdmittingKey(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.maxKeys = 4
 
 	const keep = "admitting-key"
@@ -279,6 +286,7 @@ func TestEvictionSparesAdmittingKey(t *testing.T) {
 // either waste a slot of capacity or admit one goroutine past the bound.
 func TestQueueDepthCapExactBoundary(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.maxQueueDepth = 2
 
 	const key = "depth-exact"
@@ -333,6 +341,7 @@ func TestQueueDepthZeroFallsBackToDefault(t *testing.T) {
 // request can park again. This ties fix #2 (cancel) to fix #5 (depth).
 func TestCancelledWaiterFreesItsQueueSlot(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.maxQueueDepth = 1
 
 	const key = "cancel-free"
@@ -371,6 +380,7 @@ func TestCancelledWaiterFreesItsQueueSlot(t *testing.T) {
 // a no-op, not a panic or a spurious bucket creation.
 func TestRefundTPMNoBucketIsSafe(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.RefundTPM("never-charged", 1000, 500)
 	if _, exists := rl.tokens["never-charged"]; exists {
 		t.Error("refund created a token bucket for a key that was never charged")
@@ -386,6 +396,7 @@ func TestRefundTPMNoBucketIsSafe(t *testing.T) {
 // under-estimate.
 func TestRefundTPMThenSettleIsConsistent(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "refund-settle"
 
 	// Charge 300 of a 1000 bucket.
@@ -419,14 +430,14 @@ func TestLimitsForGlobalDefaultDisabled(t *testing.T) {
 	disabled := func(context.Context) Limits { return Limits{} }
 
 	// A key with no columns of its own: nothing applies.
-	l := limitsFor(context.Background(), &models.APIKey{ID: "k"}, disabled, nil)
+	l := limitsFor(context.Background(), governed(&models.APIKey{ID: "k"}), disabled, stubPolicies{})
 	if l.Concurrency != 0 || l.QueueTimeout != 0 {
 		t.Errorf("disabled defaults produced %+v, want zero limits", l)
 	}
 
 	// A key with its own concurrency cap still gets the documented default even
 	// with global defaults off.
-	perKey := limitsFor(context.Background(), &models.APIKey{ID: "k", RateLimitConcurrency: new(2)}, disabled, nil)
+	perKey := limitsFor(context.Background(), governed(&models.APIKey{ID: "k", RateLimitConcurrency: new(2)}), disabled, stubPolicies{})
 	if perKey.QueueTimeout != DefaultQueueTimeout {
 		t.Errorf("per-key capped QueueTimeout = %v, want %v", perKey.QueueTimeout, DefaultQueueTimeout)
 	}
@@ -439,13 +450,13 @@ func TestLimitsForPerKeyOverridesGlobal(t *testing.T) {
 	global := func(context.Context) Limits { return Limits{RPM: 10, TPM: 100, Concurrency: 2} }
 
 	// Key raises every axis and sets its own queue timeout.
-	l := limitsFor(context.Background(), &models.APIKey{
+	l := limitsFor(context.Background(), governed(&models.APIKey{
 		ID:                   "k",
 		RateLimitRPM:         new(50),
 		RateLimitTPM:         new(500),
 		RateLimitConcurrency: new(8),
 		QueueTimeoutMs:       new(250),
-	}, global, nil)
+	}), global, stubPolicies{})
 	if l.RPM != 50 || l.TPM != 500 || l.Concurrency != 8 {
 		t.Errorf("per-key limits did not win: %+v", l)
 	}
@@ -461,6 +472,7 @@ func TestLimitsForPerKeyOverridesGlobal(t *testing.T) {
 // still pass if the middleware forgot to call it — this one would not.
 func TestMiddlewareRefundsTPMOnQueueRefusal(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "mw-refund"
 
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -532,6 +544,7 @@ func TestMiddlewareRefundsTPMOnQueueRefusal(t *testing.T) {
 // observable as a rise above that level rather than being clipped at the limit.
 func TestMiddlewareDoesNotRefundOnTPMRefusal(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "mw-tpm-refuse"
 
 	// Drain a 1000-token bucket to ~100 with charges that succeed.
@@ -579,6 +592,7 @@ func TestMiddlewareQueueRefusalLeavesNoTPMCharge(t *testing.T) {
 	// refund shows up as a real drop rather than being refilled away during the
 	// test.
 	rl := NewRateLimiter(time.Hour)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "mw-nocharge"
 
 	mkReq := func(content string) *http.Request {

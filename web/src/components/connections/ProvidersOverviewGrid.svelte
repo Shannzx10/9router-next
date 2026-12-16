@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ChevronDown, Download, Plus, Search } from 'lucide-svelte'
   import type { Snippet } from 'svelte'
-  import type { ProviderConnection, ProviderNode } from '../../api/client'
+  import { api, type ProviderConnection, type ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
   import { PROVIDER_CATALOG, isChatProvider, isProviderCatalogLoaded, loadProviderCatalog } from '../../lib/providers'
   import ProviderCard from './ProviderCard.svelte'
@@ -37,6 +37,20 @@
       () => (catalogReady = true)
     )
   })
+  // No-auth providers are off by default: the list reads the same
+  // settings.enabledNoAuthProviders opt-in the detail page toggles, so a
+  // disabled provider never shows Ready here while Disabled there.
+  let enabledNoAuthProviders = $state<string[]>([])
+  $effect(() => {
+    api
+      .getSettings()
+      .then((s) => (enabledNoAuthProviders = s.enabledNoAuthProviders ?? []))
+      .catch(() => (enabledNoAuthProviders = []))
+  })
+  const isNoAuthEnabled = (p: { id: string; alias?: string }) =>
+    enabledNoAuthProviders.includes(p.id) ||
+    (!!p.alias && enabledNoAuthProviders.includes(p.alias))
+
   let statusFilter = $state<'all' | 'connected' | 'error' | 'disabled' | 'not_connected'>('all')
   let showAllApikey = $state(false)
 
@@ -101,9 +115,9 @@
   let freeTierProviders = $derived.by(() => {
     void catalogReady
     return PROVIDER_CATALOG
-      .filter((p) => isChatProvider(p) && !p.hidden && (p.category === 'free' || p.category === 'freeTier') && matchesSearch(p.name, searchQuery, p.id, p.alias) && matchesFilter(getProviderStats(connections, p.id), statusFilter, p.noAuth))
+      .filter((p) => isChatProvider(p) && !p.hidden && (p.category === 'free' || p.category === 'freeTier') && matchesSearch(p.name, searchQuery, p.id, p.alias) && matchesFilter(getProviderStats(connections, p.id), statusFilter, p.noAuth, !!p.noAuth && !isNoAuthEnabled(p)))
       .map((p) => ({ ...p, stats: getProviderStats(connections, p.id) }))
-      .sort((a, b) => (b.stats.connected > 0 || b.noAuth ? 1 : 0) - (a.stats.connected > 0 || a.noAuth ? 1 : 0) || a.name.localeCompare(b.name))
+      .sort((a, b) => (b.stats.connected > 0 || (b.noAuth && isNoAuthEnabled(b)) ? 1 : 0) - (a.stats.connected > 0 || (a.noAuth && isNoAuthEnabled(a)) ? 1 : 0) || a.name.localeCompare(b.name))
   })
 
   // 4. API Key Providers
@@ -336,6 +350,7 @@
             name={p.name}
             stats={p.stats}
             noAuth={p.noAuth}
+            noAuthEnabled={isNoAuthEnabled(p)}
             onClick={() => onSelectProvider(p.id)}
             onToggleAll={(active) => onToggleAll(p.id, active)}
           />

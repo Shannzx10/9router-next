@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"9router/proxy/internal/db"
 )
 
-// TestUpdateApiKeyBudgetRoundTrip proves the two governance fields added
-// alongside the per-window rates survive a PUT and are reflected in the list,
-// and that an update omitting them leaves the stored values alone.
+// TestUpdateApiKeyBudgetRoundTrip proves policy governance fields are
+// reflected in the key list, and a rename leaves them alone.
 func TestUpdateApiKeyBudgetRoundTrip(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
@@ -21,34 +22,21 @@ func TestUpdateApiKeyBudgetRoundTrip(t *testing.T) {
 
 	id, _ := createTestKey(t, router, "Budget Key")
 
-	// Seed a rate limit first so the "omitted field is preserved" assertion has
-	// something to protect.
-	seed, _ := json.Marshal(map[string]any{
-		"rateLimitRpm":         60,
-		"rateLimitTpm":         10000,
-		"rateLimitConcurrency": 4,
-		"tokenQuota":           500000,
-		"queueTimeoutMs":       15000,
+	// The limits live on a policy assigned to the key.
+	pol, err := repo.CreatePolicy(db.Policy{
+		Name: "budgeted", RateLimitRPM: 60, RateLimitTPM: 10000,
+		RateLimitConcurrency: 4, TokenQuota: 500000, QueueTimeoutMs: 15000,
 	})
-	req := httptest.NewRequest(http.MethodPut, "/api/keys/"+id, bytes.NewReader(seed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, _ := json.Marshal(map[string]any{"policyId": pol.ID})
+	req := httptest.NewRequest(http.MethodPut, "/api/keys/"+id+"/policy", bytes.NewReader(seed))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("update expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-
-	var limits struct {
-		Limits map[string]int `json:"limits"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &limits); err != nil {
-		t.Fatalf("unmarshal update response: %v", err)
-	}
-	if limits.Limits["tokenQuota"] != 500000 {
-		t.Errorf("response tokenQuota = %d, want 500000", limits.Limits["tokenQuota"])
-	}
-	if limits.Limits["queueTimeoutMs"] != 15000 {
-		t.Errorf("response queueTimeoutMs = %d, want 15000", limits.Limits["queueTimeoutMs"])
+		t.Fatalf("assign expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	row := listKeys(t, router)
@@ -85,9 +73,8 @@ func TestUpdateApiKeyBudgetRoundTrip(t *testing.T) {
 	}
 }
 
-// TestUpdateApiKeyRejectsNegativeBudget proves a negative quota or queue timeout
-// is refused rather than persisted as something the limiter would read as
-// "unlimited" while the dashboard showed a configured limit.
+// TestUpdateApiKeyRejectsNegativeBudget proves legacy per-key governance
+// fields are refused on key update — they belong to the policy now.
 func TestUpdateApiKeyRejectsNegativeBudget(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()

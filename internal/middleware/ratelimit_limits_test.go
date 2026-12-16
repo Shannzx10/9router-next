@@ -18,6 +18,7 @@ import (
 // a 429 tells the operator which window tripped.
 func TestCheckWithWindowsBlocksDailyCeiling(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "daily"
 
 	for i := range 3 {
@@ -43,6 +44,7 @@ func TestCheckWithWindowsBlocksDailyCeiling(t *testing.T) {
 // so adding the longer ceilings did not weaken the short one.
 func TestCheckWithWindowsKeepsMinuteWindow(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "burst"
 
 	for range 2 {
@@ -64,6 +66,7 @@ func TestCheckWithWindowsKeepsMinuteWindow(t *testing.T) {
 // them disagree about how many requests were admitted.
 func TestWindowSpansShareOneStampList(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "shared"
 
 	for range 5 {
@@ -84,6 +87,7 @@ func TestWindowSpansShareOneStampList(t *testing.T) {
 // that never set a limit must not grow a per-key timestamp list it never reads.
 func TestNoCeilingStoresNoStamps(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "uncapped"
 
 	if allowed, _, _ := rl.CheckWithWindows(key, 0, 0, 0, 0, 0, 0); !allowed {
@@ -101,6 +105,7 @@ func TestNoCeilingStoresNoStamps(t *testing.T) {
 // it is enforced against the address rather than the key.
 func TestAcquireIPBlocksPastHostCeiling(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	limits := IPLimits{PerMinute: 2}
 
 	for i := range 2 {
@@ -122,6 +127,7 @@ func TestAcquireIPBlocksPastHostCeiling(t *testing.T) {
 // what every install that never set one must pay.
 func TestAcquireIPWithoutCeilingIsFree(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	if _, ok := rl.AcquireIP(context.Background(), "203.0.113.7", IPLimits{}, 0); !ok {
 		t.Fatal("an unconfigured IP ceiling refused a request")
@@ -150,6 +156,7 @@ func TestIPScopeKeyIsNamespaced(t *testing.T) {
 // client hammer the endpoint all day.
 func TestWindowRetryAfterUsesTheBlockingWindow(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "hint"
 
 	// One request per day: the day window is what refuses the next one.
@@ -181,6 +188,7 @@ func TestWindowRetryAfterUsesTheBlockingWindow(t *testing.T) {
 // the unbounded client-keyed map AGENTS.md §4.G forbids.
 func TestAcquireIPConcurrencyMapStaysBounded(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.maxKeys = 20
 	limits := IPLimits{Concurrency: 5}
 

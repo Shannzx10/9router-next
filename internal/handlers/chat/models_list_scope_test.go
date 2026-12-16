@@ -107,6 +107,7 @@ func TestHandleModels_ConnectedModeFreshInstall(t *testing.T) {
 		t.Fatalf("delete disabled: %v", err)
 	}
 
+	enableNoAuthProviders(t, database, "opencode")
 	h := NewChatHandler(db.NewRepo(database))
 	all := fetchModels(t, h, "")
 	connected := fetchModels(t, h, "?connected=1")
@@ -214,6 +215,7 @@ func TestHandleModels_ConnectedModeKeepsNoAuthAlongsideConnections(t *testing.T)
 		t.Fatalf("seed kiro: %v", err)
 	}
 
+	enableNoAuthProviders(t, database, "opencode")
 	h := NewChatHandler(db.NewRepo(database))
 	ids := fetchModels(t, h, "?connected=1").idSet()
 
@@ -246,6 +248,7 @@ func TestHandleModels_ConnectedModeConnectionOwnsItsCatalog(t *testing.T) {
 		t.Fatalf("seed opencode: %v", err)
 	}
 
+	enableNoAuthProviders(t, database, "opencode")
 	h := NewChatHandler(db.NewRepo(database))
 	ids := fetchModels(t, h, "?connected=1").idSet()
 
@@ -354,6 +357,7 @@ func TestHandleModels_DisabledModelsStillWin(t *testing.T) {
 
 	// Prove the model is listed before it is disabled, otherwise the
 	// assertions below pass with the filter removed.
+	enableNoAuthProviders(t, database, "opencode")
 	h := NewChatHandler(db.NewRepo(database))
 	queries := []string{"", "?connected=1", "?all=1"}
 	for _, query := range queries {

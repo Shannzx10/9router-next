@@ -87,6 +87,7 @@ func TestEstimatePromptTokensScalesWithContent(t *testing.T) {
 // same fixed amount.
 func TestRequireRateLimitChargesRealTokens(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	// Room for roughly one small request and nothing for a large one.
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -118,6 +119,7 @@ func TestRequireRateLimitChargesRealTokens(t *testing.T) {
 // on intact — reading the body to size the charge must not starve the handler.
 func TestRequireRateLimitLeavesBodyReadable(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const body = `{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`
 
 	var seen string
@@ -150,6 +152,7 @@ func TestRequireRateLimitLeavesBodyReadable(t *testing.T) {
 // large uploads are not buffered twice.
 func TestRequireRateLimitDoesNotBufferWhenTPMUnset(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	var reads int
 	guard := &countingBody{inner: io.NopCloser(strings.NewReader(`{"messages":[{"role":"user","content":"hi"}]}`)), reads: &reads}
 
@@ -186,5 +189,5 @@ func (c *countingBody) Close() error { return c.inner.Close() }
 
 // withAPIKey installs an authenticated key on the request context.
 func withAPIKey(req *http.Request, k *models.APIKey) context.Context {
-	return context.WithValue(req.Context(), ApiKeyContextKey, k)
+	return context.WithValue(req.Context(), ApiKeyContextKey, governed(k))
 }

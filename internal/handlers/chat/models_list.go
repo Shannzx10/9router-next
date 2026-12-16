@@ -43,6 +43,12 @@ type ModelInfoObject struct {
 	// buildModelsList (getThinkingLevels → model.thinking_levels).
 	ThinkingLevels []string                   `json:"thinking_levels,omitempty"`
 	Pricing        *pricing.OpenRouterPricing `json:"pricing,omitempty"`
+	// Backing is the provider/model (or combo) a prompt-injection variant
+	// entry resolves to. Never serialized: it exists so the per-key access
+	// filter can match a variant by its backing exactly as dispatch does
+	// (accessCandidatesCtx resolves the variant before matching), keeping
+	// listing and dispatch in agreement.
+	Backing string `json:"-"`
 }
 
 // ConnectionHasCredential reports whether a provider connection carries auth
@@ -315,7 +321,7 @@ func modelsListModeString(mode ModelsListMode) string {
 
 // connectedProviderIDs is the set of provider ids with at least one active
 // connection, plus every noAuth registry provider (usable with no credential).
-func (h *ChatHandler) connectedProviderIDs(conns []*models.ProviderConnection) map[string]bool {
+func (h *ChatHandler) connectedProviderIDs(ctx context.Context, conns []*models.ProviderConnection) map[string]bool {
 	ids := make(map[string]bool, len(conns))
 	for _, conn := range conns {
 		if conn == nil || conn.Provider == "" || conn.IsActive == 0 {
@@ -326,7 +332,11 @@ func (h *ChatHandler) connectedProviderIDs(conns []*models.ProviderConnection) m
 			ids[canon] = true
 		}
 	}
+	disabledNoAuth := h.disabledNoAuthProviders(ctx)
 	for id, cfg := range providers.KnownProviders {
+		if isDisabledNoAuthProvider(disabledNoAuth, id) {
+			continue
+		}
 		// No Hidden check here. This map only answers "is this provider
 		// reachable", and a hidden provider is reachable — it routes traffic
 		// from an existing connection. Being offered is a different question,
@@ -335,6 +345,11 @@ func (h *ChatHandler) connectedProviderIDs(conns []*models.ProviderConnection) m
 		// dump the catalog with no `usable` filter at all.
 		if cfg.NoAuth {
 			ids[id] = true
+		}
+	}
+	for _, meta := range providers.NoAuthProviders() {
+		if !isDisabledNoAuthProvider(disabledNoAuth, meta.ID) {
+			ids[meta.ID] = true
 		}
 	}
 	return ids
@@ -396,7 +411,7 @@ func (h *ChatHandler) buildModelsListResult(ctx context.Context, mode ModelsList
 		activeCount++
 	}
 	activeConns := activeConnections(allConns)
-	usable := h.connectedProviderIDs(allConns)
+	usable := h.connectedProviderIDs(ctx, allConns)
 
 	data := h.buildModelsListForMode(ctx, mode, allConns, activeConns, usable)
 	return ModelsListResult{Models: data, Mode: modelsListModeString(mode), Connections: activeCount}
@@ -464,6 +479,7 @@ func (h *ChatHandler) buildModelsListForMode(
 		return false
 	}
 	filterConnected := mode == modeListConnected && usable != nil
+	disabledNoAuth := h.disabledNoAuthProviders(ctx)
 
 	// 1. Combos first (upstream pushes them before provider models).
 	data = h.appendCombos(data, seen)
@@ -504,6 +520,9 @@ func (h *ChatHandler) buildModelsListForMode(
 			if hiddenProvider(alias) {
 				continue
 			}
+			if isDisabledNoAuthProvider(disabledNoAuth, alias) {
+				continue
+			}
 			for _, mID := range models {
 				if isDisabled(alias, mID) || !isLLMModelEntry(alias, alias, alias, mID, false) {
 					continue
@@ -535,6 +554,9 @@ func (h *ChatHandler) buildModelsListForMode(
 		if hiddenProvider(conn.Provider) {
 			continue
 		}
+		if isDisabledNoAuthProvider(disabledNoAuth, conn.Provider) {
+			continue
+		}
 		if filterConnected && !isUsableProvider(conn.Provider, usable) {
 			continue
 		}
@@ -564,7 +586,7 @@ func (h *ChatHandler) buildModelsListForMode(
 	// must be byte-stable across calls (TestHandleModels_StableKeyOrder).
 	noAuthIDs := make([]string, 0, 8)
 	for id, cfg := range providers.KnownProviders {
-		if cfg.NoAuth && !cfg.Hidden {
+		if cfg.NoAuth && !cfg.Hidden && !isDisabledNoAuthProvider(disabledNoAuth, id) {
 			noAuthIDs = append(noAuthIDs, id)
 		}
 	}
@@ -603,7 +625,7 @@ func (h *ChatHandler) buildModelsListForMode(
 	// enabledModels / live catalog has decided its model set, and re-adding the
 	// static catalog here would re-publish models the connection pinned out.
 	if filterConnected {
-		data = appendNoAuthCatalogModels(data, seen, order, isDisabled)
+		data = appendNoAuthCatalogModels(data, seen, order, isDisabled, disabledNoAuth)
 	}
 
 	return finalizeModels(data)
@@ -910,6 +932,7 @@ func appendNoAuthCatalogModels(
 	seen map[string]bool,
 	connected []string,
 	isDisabled func(provider, modelID string) bool,
+	disabledNoAuth map[string]bool,
 ) []ModelInfoObject {
 	covered := make(map[string]bool, len(connected)*2)
 	for _, provID := range connected {
@@ -930,7 +953,10 @@ func appendNoAuthCatalogModels(
 		if canon := providers.ResolveAlias(alias); canon != alias && providers.GetProviderAlias(canon) != alias {
 			continue
 		}
-		if !providers.IsNoAuthProvider(alias) {
+		if !providers.IsNoAuthProvider(alias) && !providers.IsNoAuthMeta(alias) {
+			continue
+		}
+		if isDisabledNoAuthProvider(disabledNoAuth, alias) {
 			continue
 		}
 		// Hidden providers serve traffic without being offered. Checked on the

@@ -3,80 +3,25 @@ package dashboard
 import (
 	json "encoding/json/v2"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
-	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlerutil"
-	"9router/proxy/internal/log"
 )
 
-// Per-API-key model access control (F-7) — dashboard surface.
+// Model access — dashboard surface (read-only; writes go to the policy).
 //
 // This file is a sibling of apikeys.go on purpose: the two are owned by
 // different slices and must not collide.
 
-// HandleGetApiKeyModels handles GET /api/keys/{id}/models.
-// Returns the key's allowlist patterns. An empty list means "no allowlist",
-// which the chat gate reads as allow-everything.
+// HandleGetApiKeyModels handles GET /api/keys/{id}/models: the model
+// access of the key's policy. An empty list means "no restriction".
 func (h *DashboardHandler) HandleGetApiKeyModels(w http.ResponseWriter, r *http.Request) {
 	id := getURLParam(r, "id")
 	if id == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing apiKey id")
 		return
 	}
-
-	allowed, err := h.Repo.GetAllowedModels(id)
-	if err != nil {
-		log.Error("apikeys", "read model allowlist failed", "error", err, "id", id)
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to read model allowlist")
-		return
-	}
-
-	// `access` reports the EFFECTIVE policy: the key's own rows unioned with
-	// the rows its plan grants. The chat gate unions the two (see
-	// withPlanPatterns in internal/handlers/chat/access.go) and can only widen,
-	// so the key's rows alone would understate what a plan-bound key may call.
-	// `models` above stays the key's own rows — that is the field this endpoint
-	// has always written, and silently rewriting it to include a plan would make
-	// a subsequent read-modify-write through it promote the plan's rows onto the
-	// key.
-	effective, err := h.effectiveAccessPatterns(id, allowed)
-	if err != nil {
-		// The plan half is unknown, so the union is unknown. Reporting the own
-		// rows as `access` would describe a policy the gate is not enforcing;
-		// reporting the key as restricted keeps the two consistent in the safe
-		// direction, the same way the gate fails closed.
-		log.Error("apikeys", "read plan for key access failed; reporting the key as restricted", "error", err, "id", id)
-		effective = []string{db.SentinelDenyAll}
-	}
-
-	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"id":     id,
-		"models": allowed,
-		// The same policy in the shape the Node dashboard reads, so a client
-		// that speaks only `access` still sees this key's restriction.
-		"access": accessFromPatterns(effective),
-	})
-}
-
-// HandleSetApiKeyModels handles PUT /api/keys/{id}/models.
-// Replaces the allowlist in one transaction. Accepts either
-// {"models": ["a", "b"]} or a bare ["a", "b"] body. An empty list clears the
-// allowlist and restores the allow-everything default.
-func (h *DashboardHandler) HandleSetApiKeyModels(w http.ResponseWriter, r *http.Request) {
-	id := getURLParam(r, "id")
-	if id == "" {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing apiKey id")
-		return
-	}
-
-	// The allowlist table has no foreign key, so a write for an unknown id
-	// commits cleanly — rows land for a key that does not exist and the
-	// operator is told the restriction was saved. Every sibling key route
-	// resolves the row first and answers 404; without that check here, a
-	// typo in the panel silently restricts nothing while reporting success.
 	existing, err := h.Repo.GetApiKeyByID(id)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
@@ -86,30 +31,44 @@ func (h *DashboardHandler) HandleSetApiKeyModels(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusNotFound, "api key not found")
 		return
 	}
-
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read request body")
-		return
+	pol, err := h.Repo.GetPolicyForKeyID(id)
+	models := []string{}
+	if err == nil && pol.ModelAccess != nil {
+		models = pol.ModelAccess
 	}
-	defer r.Body.Close()
-
-	allowed, err := parseModelAllowlist(body)
-	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-
-	if err := h.Repo.SetAllowedModels(id, allowed); err != nil {
-		log.Error("apikeys", "write model allowlist failed", "error", err, "id", id)
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to save model allowlist")
-		return
-	}
-
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"id":     id,
-		"models": allowed,
+		"id":         id,
+		"models":     models,
+		"access":     accessFromPatterns(models),
+		"policyId":   pol.ID,
+		"policyName": pol.Name,
+	})
+}
+
+// HandleSetApiKeyModels handles PUT /api/keys/{id}/models. Model access
+// lives on the policy now, and a policy may govern many keys: writing it
+// through one key would silently change the others. The route answers 409
+// naming the policy to edit instead.
+func (h *DashboardHandler) HandleSetApiKeyModels(w http.ResponseWriter, r *http.Request) {
+	id := getURLParam(r, "id")
+	if id == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing apiKey id")
+		return
+	}
+	existing, err := h.Repo.GetApiKeyByID(id)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if existing == nil {
+		handlerutil.WriteJSONError(w, http.StatusNotFound, "api key not found")
+		return
+	}
+	pol, _ := h.Repo.GetPolicyForKeyID(id)
+	handlerutil.WriteJSON(w, http.StatusConflict, map[string]any{
+		"error":      "model access is managed on the key's policy; edit PUT /api/policies/" + pol.ID + " (modelAccess) instead",
+		"policyId":   pol.ID,
+		"policyName": pol.Name,
 	})
 }
 

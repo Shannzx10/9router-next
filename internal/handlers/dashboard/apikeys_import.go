@@ -21,6 +21,7 @@ type importApiKeyRequest struct {
 	Key           string   `json:"key"`
 	Name          string   `json:"name"`
 	MachineID     string   `json:"machineId"`
+	PolicyID      string   `json:"policyId"`
 	AllowedModels []string `json:"allowedModels"`
 }
 
@@ -66,6 +67,7 @@ func (h *DashboardHandler) HandleImportApiKey(w http.ResponseWriter, r *http.Req
 		Key:           req.Key,
 		Name:          req.Name,
 		MachineID:     req.MachineID,
+		PolicyID:      strings.TrimSpace(req.PolicyID),
 		AllowedModels: req.AllowedModels,
 	})
 	switch {
@@ -91,14 +93,15 @@ func (h *DashboardHandler) HandleImportApiKey(w http.ResponseWriter, r *http.Req
 	if allowed == nil {
 		allowed = []string{}
 	}
-	handlerutil.WriteJSON(w, status, importApiKeyResponse(result, allowed))
+	pol, _ := h.Repo.GetPolicyForKeyID(result.Key.ID)
+	handlerutil.WriteJSON(w, status, importApiKeyResponse(result, allowed, pol))
 }
 
 // importApiKeyResponse renders the stored row with the columns an importer
 // needs and nothing else. keyHash and lookupHash are deliberately absent: the
 // first is a verifier and the second an index, and neither is a value a client
 // has any use for.
-func importApiKeyResponse(result db.ImportApiKeyResult, allowedModels []string) map[string]any {
+func importApiKeyResponse(result db.ImportApiKeyResult, allowedModels []string, pol db.Policy) map[string]any {
 	k := result.Key
 	if k == nil {
 		return map[string]any{"status": "ok", "created": result.Created}
@@ -111,6 +114,8 @@ func importApiKeyResponse(result db.ImportApiKeyResult, allowedModels []string) 
 		"name":          k.Name,
 		"machineId":     k.MachineID,
 		"allowedModels": allowedModels,
+		"policyId":      pol.ID,
+		"policyName":    pol.Name,
 		"isActive":      k.IsActive,
 		"createdAt":     k.CreatedAt,
 	}

@@ -43,6 +43,7 @@ func TestModelLookup_AgreesWithConnectedListing(t *testing.T) {
 	resetModelScopeDB(t, database)
 	seedActiveKiro(t, database)
 
+	enableNoAuthProviders(t, database, "opencode")
 	h := NewChatHandler(db.NewRepo(database))
 	// The model has to be advertised before the lookup can be said to agree
 	// with it, otherwise this asserts nothing.

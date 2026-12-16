@@ -1,6 +1,12 @@
 <script lang="ts">
   import { api, type APIKey, type Combo, type ProviderConnection, type ProviderNode } from '../api/client'
   import ModelPickerModal from './combos/ModelPickerModal.svelte'
+  import {
+    countPickerModels,
+    fetchLiveProviderModels,
+    LIVE_CATALOG_PROVIDERS,
+  } from './combos/pickerData'
+  import { EMPTY_PICKER_EXTRAS, loadPickerExtras, type ResolvedPickerExtras } from './combos/pickerExtras'
   import Button from '../lib/ui/Button.svelte'
   import { renderMarkdown } from '../lib/markdown'
 
@@ -78,8 +84,16 @@
   let promptEl: HTMLTextAreaElement | null = $state(null)
 
   let keys = $state<APIKey[]>([])
-  let catalog = $state<string[]>([])
-  let catalogLoaded = $state(false)
+  // The Models KPI counts what the picker below actually offers (connected
+  // providers + opted-in no-auth + combos), resolved from the same inputs
+  // ModelPickerModal uses — not the full static catalog, which counts every
+  // provider the gateway knows whether it is connected or not.
+  let pickerExtras = $state<ResolvedPickerExtras>(EMPTY_PICKER_EXTRAS)
+  let pickerExtrasLoaded = $state(false)
+  let liveModels = $state<Record<string, unknown[]>>({})
+  let modelCount = $derived(
+    countPickerModels(connections, providerNodes, combos, { ...pickerExtras, liveModels })
+  )
 
   let userTurnCount = $derived(turns.filter((t) => t.role === 'user').length)
   let totalTokens = $derived(turns.reduce((sum, t) => sum + (t.tokens ?? 0), 0))
@@ -123,12 +137,19 @@
     )
   })
   $effect(() => {
-    if (catalogLoaded) return
-    catalogLoaded = true
-    api.getJailbreakModelCatalog().then(
-      (res) => (catalog = Array.isArray(res.models) ? res.models : []),
-      () => (catalog = []),
-    )
+    if (pickerExtrasLoaded) return
+    pickerExtrasLoaded = true
+    void loadPickerExtras(api).then((extras) => (pickerExtras = extras))
+  })
+  // Live-catalogue providers are counted from their live list, like the
+  // picker; connections arrive as a prop after mount, so wait for them.
+  let liveModelsLoaded = $state(false)
+  $effect(() => {
+    if (liveModelsLoaded || connections.length === 0) return
+    liveModelsLoaded = true
+    void fetchLiveProviderModels(connections, LIVE_CATALOG_PROVIDERS, (id) =>
+      api.getConnectionModels(id)
+    ).then((next) => (liveModels = next))
   })
 
   // Keep the newest turn in view as it streams. Reading `turns` here makes the
@@ -317,7 +338,7 @@
         </p>
       </div>
       <div class="grid w-full shrink-0 grid-cols-3 gap-2 lg:w-auto">
-        {#each [{ value: catalog.length ? String(catalog.length) : '—', label: 'Models' }, { value: String(keys.length), label: 'API keys' }, { value: String(userTurnCount), label: 'Turns' }] as stat (stat.label)}
+        {#each [{ value: pickerExtrasLoaded ? String(modelCount) : '—', label: 'Models' }, { value: String(keys.length), label: 'API keys' }, { value: String(userTurnCount), label: 'Turns' }] as stat (stat.label)}
           <div class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-center">
             <div class="text-sm font-bold text-text-main">{stat.value}</div>
             <div class="text-[10px] font-medium tracking-wider text-text-subtle uppercase">
@@ -396,12 +417,12 @@
           >
             <option value="">Global scope — no key</option>
             {#each keys as k (k.id)}
-              <option value={k.id}>{k.name || k.keyDisplay || k.id}</option>
+              <option value={k.id}>{k.name || k.keyDisplay || k.id}{k.policyName ? ` — ${k.policyName}` : ''}</option>
             {/each}
           </select>
           <span class="block text-[11px] leading-relaxed text-text-subtle">
             {selectedKey
-              ? 'Turns are billed to this key and its model allowlist applies.'
+              ? `Turns are billed to this key; its policy${selectedKey.policyName ? ` (${selectedKey.policyName})` : ''} sets the limits and model access.`
               : 'Keyless turns run in the global scope and are billed to nothing.'}
           </span>
         </label>
@@ -445,7 +466,9 @@
         <div class="flex items-center justify-between gap-3">
           <span class="shrink-0 text-text-muted">Scope</span>
           <span class="truncate font-semibold text-text-main">
-            {selectedKey ? selectedKey.name || selectedKey.keyDisplay || selectedKey.id : 'Global'}
+            {selectedKey
+              ? `${selectedKey.name || selectedKey.keyDisplay || selectedKey.id}${selectedKey.policyName ? ` · ${selectedKey.policyName}` : ''}`
+              : 'Global'}
           </span>
         </div>
       </div>

@@ -112,5 +112,10 @@ func CreateTables(database *sql.DB) error {
 	if err := db.EnsureLedgerTables(database); err != nil {
 		return fmt.Errorf("create ledger tables: %w", err)
 	}
-	return db.EnsureAdditiveColumns(database)
+	if err := db.EnsureAdditiveColumns(database); err != nil {
+		return err
+	}
+	// Policy templates, so a fixture key created through the repository
+	// resolves its Unlimited policy the way production does.
+	return db.EnsurePolicyTemplates(database)
 }

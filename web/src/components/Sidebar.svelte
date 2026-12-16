@@ -42,7 +42,7 @@
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
   const displayBrandName = $derived(brandName || '9router-next')
-  const displayBrandLogo = $derived(brandLogo || '/favicon.svg?v=black')
+  const displayBrandLogo = $derived(brandLogo || '/favicon.svg?v=padded')
 
   // Which accordions are open, by id, and which labelled groups are collapsed.
   // Two sets rather than one, because the two answer opposite questions: an
@@ -198,12 +198,12 @@
       title={iconRail ? displayBrandName : undefined}
     >
       <div
-        class="flex items-center justify-center size-9 rounded-[10px] flex-shrink-0 group-hover:scale-105 transition-transform overflow-hidden {displayBrandLogo === '/favicon.svg?v=black' ? 'bg-black p-1.5' : 'bg-black'}"
+        class="flex items-center justify-center size-9 rounded-[10px] flex-shrink-0 group-hover:scale-105 transition-transform overflow-hidden {displayBrandLogo === '/favicon.svg?v=padded' ? 'bg-black' : 'bg-black'}"
       >
         <img
           src={displayBrandLogo}
           alt={displayBrandName}
-          class="w-full h-full {displayBrandLogo === '/favicon.svg?v=black' ? 'object-contain' : 'object-cover'}"
+          class="w-full h-full {displayBrandLogo === '/favicon.svg?v=padded' ? 'object-contain' : 'object-cover'}"
         />
       </div>
       {#if !iconRail}

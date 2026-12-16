@@ -88,10 +88,7 @@ func TestPlaygroundChatAttributesUsageToKey(t *testing.T) {
 func TestPlaygroundChatEnforcesKeyAllowlist(t *testing.T) {
 	env, _ := newProviderEnv(t)
 
-	body := map[string]any{"models": []string{"openai/gpt-5-mini"}}
-	if res := env.Put(t, "/api/keys/integration-key/models", body); res.Status != http.StatusOK {
-		t.Fatalf("restrict key models = %d, want 200 (body: %s)", res.Status, truncate(res.Body))
-	}
+	assignPolicyWith(t, env, "integration-key", map[string]any{"modelAccess": []string{"openai/gpt-5-mini"}})
 
 	res := env.Post(t, "/api/playground/chat", map[string]any{
 		"model":  "deepseek/deepseek-chat",

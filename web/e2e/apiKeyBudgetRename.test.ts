@@ -1,0 +1,101 @@
+/**
+ * Rename, budget read and quota reset on an API key.
+ *
+ * These three verbs came back once the backend grew their contracts
+ * (PUT /api/keys/{id}, GET /api/keys/{id}/budget,
+ * POST /api/keys/{id}/reset-quota). Each assertion is the observable result
+ * an operator sees: the card carries the new name after saving, the expanded
+ * detail shows spent against the policy's ceilings, and accepting the reset
+ * confirmation reports the reset — a helper-level test would pass with the
+ * buttons wired to nothing.
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { keyCard, startDashboard, type Dashboard } from './harness'
+
+const SLOW = 60_000
+
+let app: Dashboard
+let page: Dashboard['page']
+
+beforeAll(async () => {
+  app = await startDashboard(20541)
+  page = app.page
+}, SLOW)
+
+afterAll(async () => {
+  await app?.stop()
+})
+
+/** Seeds a quota+budget policy and a key under it, through the dashboard API. */
+async function seedKey(name: string): Promise<void> {
+  await page.evaluate(async (keyName) => {
+    const policyRes = await fetch('/api/policies', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: `E2E Budget ${keyName}`,
+        description: '',
+        rateLimitRpm: 0,
+        rateLimitRph: 0,
+        rateLimitRpd: 0,
+        rateLimitTpm: 0,
+        rateLimitConcurrency: 0,
+        queueTimeoutMs: 0,
+        tokenQuota: 250_000,
+        contextLimit: 0,
+        limitMicros: 10_000_000,
+        limitTokens: 1_000_000,
+        budgetPeriod: 'monthly',
+        alertPct: 80,
+        hardCutoff: true,
+        expiryDays: 0,
+        modelAccess: [],
+      }),
+    })
+    if (!policyRes.ok) throw new Error(`policy create: ${policyRes.status}`)
+    const policy = await policyRes.json()
+    const keyRes = await fetch('/api/keys', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: keyName, policyId: policy.id }),
+    })
+    if (!keyRes.ok) throw new Error(`key create: ${keyRes.status}`)
+  }, name)
+  await page.reload()
+  await keyCard(page, name).waitFor()
+}
+
+describe('api key rename, budget and quota reset', () => {
+  test('renaming in the edit dialog renames the card', async () => {
+    await seedKey('E2E Rename Before')
+
+    await keyCard(page, 'E2E Rename Before')
+      .getByRole('button', { name: 'Actions for E2E Rename Before' })
+      .click()
+    await page.getByRole('menuitem', { name: 'Edit key' }).click()
+    await page.locator('#edit-key-name').fill('E2E Rename After')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+
+    await keyCard(page, 'E2E Rename After').waitFor()
+    expect(await keyCard(page, 'E2E Rename Before').count()).toBe(0)
+  }, SLOW)
+
+  test('expanded detail shows spent vs ceiling and resets the quota', async () => {
+    await seedKey('E2E Budget Key')
+    const card = keyCard(page, 'E2E Budget Key')
+
+    // The card header is the expand toggle.
+    await card.getByRole('button', { name: /E2E Budget Key/ }).first().click()
+
+    await card.getByText('Quota & budget').waitFor()
+    // Period cost and lifetime quota, each spent against its own ceiling.
+    await card.getByText('$0.00 / $10.00').waitFor()
+    await card.getByText('0 / 250K tok').waitFor()
+
+    page.once('dialog', (d) => d.accept())
+    await card.getByRole('button', { name: 'Reset quota for E2E Budget Key' }).click()
+    await page.getByText(/Quota reset for "E2E Budget Key"/).waitFor()
+  }, SLOW)
+})

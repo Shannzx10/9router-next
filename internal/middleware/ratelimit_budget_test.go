@@ -25,18 +25,27 @@ func (s *stubBudget) SpendForKeySince(_ context.Context, _, _ string) (budget.Sp
 	return s.spend, s.err
 }
 
-// budgetKey builds a key carrying the budget columns directly, which is the
-// shape limitsFor reads when no plan is assigned.
-func budgetKey(micros int64, tokens int64, period string, alertPct int, hardCutoff bool) *models.APIKey {
-	return &models.APIKey{
-		ID:           "budget",
-		Key:          "sk-budget-abcdefghijklmnop",
-		LimitMicros:  micros,
-		LimitTokens:  tokens,
-		BudgetPeriod: period,
-		AlertPct:     alertPct,
-		HardCutoff:   hardCutoff,
+// testPolicies is the policy registry budgetKey writes into; each limiter
+// under test reads it through stubPolicies.
+var testPolicies = map[string]db.Policy{}
+
+type stubPolicies struct{}
+
+func (stubPolicies) GetPolicy(id string) (db.Policy, error) {
+	p, ok := testPolicies[id]
+	if !ok {
+		return db.Policy{}, errors.New("policy not found")
 	}
+	return p, nil
+}
+
+// budgetKey builds a key governed by a policy carrying the budget.
+func budgetKey(micros int64, tokens int64, period string, alertPct int, hardCutoff bool) *models.APIKey {
+	testPolicies["budget-policy"] = db.Policy{
+		ID: "budget-policy", LimitMicros: micros, LimitTokens: tokens,
+		BudgetPeriod: period, AlertPct: alertPct, HardCutoff: hardCutoff,
+	}
+	return &models.APIKey{ID: "budget", Key: "<redacted>", PolicyID: new("budget-policy")}
 }
 
 func budgetRequest(key *models.APIKey) *http.Request {
@@ -44,27 +53,11 @@ func budgetRequest(key *models.APIKey) *http.Request {
 	return req.WithContext(withAPIKey(req, key))
 }
 
-// stubPlan is a policy.PlanSource answering one fixed plan.
-type stubPlan struct {
-	plan db.Plan
-}
-
-func (s stubPlan) GetPlan(id string) (db.Plan, error) {
-	if s.plan.ID == id {
-		return s.plan, nil
-	}
-	return db.Plan{}, nil
-}
-
-// planWithBudget builds a plan carrying only a budget, which is all the
-// precedence tests need.
-func planWithBudget(micros int64, period string) db.Plan {
-	return db.Plan{
-		ID:          "p1",
-		Name:        "Budget plan",
-		LimitMicros: micros,
-		Period:      period,
-		HardCutoff:  true,
+// policyWithBudget registers a policy carrying only a budget.
+func policyWithBudget(micros int64, period string) {
+	testPolicies["p1"] = db.Policy{
+		ID: "p1", Name: "Budget policy", LimitMicros: micros,
+		BudgetPeriod: period, HardCutoff: true,
 	}
 }
 
@@ -73,6 +66,7 @@ func planWithBudget(micros int64, period string) db.Plan {
 // period reset so a client can back off for the right length of time.
 func TestBudgetRefusesExhaustedKey(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.SetBudgetReader(&stubBudget{spend: budget.Spend{Micros: 2_000_000, Tokens: 10}})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -99,6 +93,7 @@ func TestBudgetRefusesExhaustedKey(t *testing.T) {
 // when no cost ceiling is configured, with the token counts in the headers.
 func TestBudgetTokenAxisRefusal(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.SetBudgetReader(&stubBudget{spend: budget.Spend{Micros: 0, Tokens: 5000}})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -122,6 +117,7 @@ func TestBudgetTokenAxisRefusal(t *testing.T) {
 // operator asked to be told, not to be cut off.
 func TestBudgetSoftCeilingAlertsButServes(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	reader := &stubBudget{spend: budget.Spend{Micros: 1_500_000, Tokens: 10}}
 	rl.SetBudgetReader(reader)
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -145,6 +141,7 @@ func TestBudgetSoftCeilingAlertsButServes(t *testing.T) {
 // warning header below the ceiling, which is the whole point of the threshold.
 func TestBudgetAlertThresholdHeader(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.SetBudgetReader(&stubBudget{spend: budget.Spend{Micros: 850_000, Tokens: 0}})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -166,6 +163,7 @@ func TestBudgetAlertThresholdHeader(t *testing.T) {
 // is not touched on the hot path for the overwhelmingly common case.
 func TestBudgetUnarmedKeyCostsNoRead(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	reader := &stubBudget{spend: budget.Spend{Micros: 9_999_999}}
 	rl.SetBudgetReader(reader)
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -191,6 +189,7 @@ func TestBudgetUnarmedKeyCostsNoRead(t *testing.T) {
 // not an access grant.
 func TestBudgetReadFailureFailsOpen(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.SetBudgetReader(&stubBudget{err: errors.New("db down")})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -208,6 +207,7 @@ func TestBudgetReadFailureFailsOpen(t *testing.T) {
 // normally rather than dereferencing nil.
 func TestBudgetNoReaderWiredFailsOpen(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -224,6 +224,7 @@ func TestBudgetNoReaderWiredFailsOpen(t *testing.T) {
 // otherwise sends the client into a retry loop that can only fail.
 func TestBudgetTotalPeriodHasNoRetryAfter(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.SetBudgetReader(&stubBudget{spend: budget.Spend{Micros: 5_000_000, Tokens: 0}})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -244,6 +245,7 @@ func TestBudgetTotalPeriodHasNoRetryAfter(t *testing.T) {
 // bucket's 429. A client reading 429 would go looking at the wrong limit.
 func TestBudgetRunsBeforeTPM(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.SetBudgetReader(&stubBudget{spend: budget.Spend{Micros: 2_000_000, Tokens: 0}})
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -251,7 +253,9 @@ func TestBudgetRunsBeforeTPM(t *testing.T) {
 	key := budgetKey(1_000_000, 0, budget.PeriodMonthly, 0, true)
 	// A TPM limit of 1 token against a body that estimates higher, so the TPM
 	// path would refuse with 429 if it ran first.
-	key.RateLimitTPM = new(1)
+	pol := testPolicies["budget-policy"]
+	pol.RateLimitTPM = 1
+	testPolicies["budget-policy"] = pol
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, budgetRequest(key))
 	if rec.Code != http.StatusPaymentRequired {
@@ -259,41 +263,75 @@ func TestBudgetRunsBeforeTPM(t *testing.T) {
 	}
 }
 
-// TestBudgetKeyColumnOverridesPlan proves the key's own budget columns win over
-// its plan's, the same precedence rateLimitRPM already uses. The plan is the
-// template; the key column is the override.
-func TestBudgetKeyColumnOverridesPlan(t *testing.T) {
+// TestBudgetKeyPolicyGoverns proves the key's assigned policy is the only
+// budget source: another policy existing in the registry does not leak in.
+func TestBudgetKeyPolicyGoverns(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	reader := &stubBudget{spend: budget.Spend{Micros: 1_500_000, Tokens: 0}}
 	rl.SetBudgetReader(reader)
-	rl.SetPlanSource(stubPlan{plan: planWithBudget(10_000_000, budget.PeriodTotal)})
+	policyWithBudget(10_000_000, budget.PeriodTotal)
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	// The key's own $1 monthly ceiling must win over the plan's $10 lifetime
-	// one, so this request is refused rather than served.
+	// The key's $1 monthly policy ceiling refuses; the $10 policy it is not
+	// assigned to is irrelevant.
 	key := budgetKey(1_000_000, 0, budget.PeriodMonthly, 0, true)
-	key.PlanID = new("p1")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, budgetRequest(key))
 	if rec.Code != http.StatusPaymentRequired {
-		t.Fatalf("status = %d, want 402 (the key's own ceiling wins)", rec.Code)
+		t.Fatalf("status = %d, want 402 (the assigned policy ceiling governs)", rec.Code)
 	}
 }
 
-// TestBudgetPlanAppliesWhenKeyHasNone proves the plan's budget governs a key
-// that sets no columns of its own, which is the whole point of a template.
-func TestBudgetPlanAppliesWhenKeyHasNone(t *testing.T) {
+// TestBudgetPolicyApplies proves the assigned policy's budget governs.
+func TestBudgetPolicyApplies(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	rl.SetBudgetReader(&stubBudget{spend: budget.Spend{Micros: 2_000_000, Tokens: 0}})
-	rl.SetPlanSource(stubPlan{plan: planWithBudget(1_000_000, budget.PeriodMonthly)})
+	policyWithBudget(1_000_000, budget.PeriodMonthly)
 	handler := RequireRateLimit(rl, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	key := &models.APIKey{ID: "planonly", Key: "sk-planonly-abcdefghij", PlanID: new("p1")}
+	key := &models.APIKey{ID: "policyonly", Key: "sk-policy-only", PolicyID: new("p1")}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, budgetRequest(key))
 	if rec.Code != http.StatusPaymentRequired {
-		t.Fatalf("status = %d, want 402 (the plan's ceiling governs)", rec.Code)
+		t.Fatalf("status = %d, want 402 (the policy ceiling governs)", rec.Code)
 	}
+}
+
+// governed converts a test key carrying legacy limit fields into a key
+// governed by a registered policy with the same values, so limiter tests
+// exercise the policy path. Keys already carrying a PolicyID pass through.
+func governed(k *models.APIKey) *models.APIKey {
+	if k == nil || (k.PolicyID != nil && *k.PolicyID != "") {
+		return k
+	}
+	deref := func(v *int) int {
+		if v == nil {
+			return 0
+		}
+		return *v
+	}
+	pol := db.Policy{
+		RateLimitRPM: deref(k.RateLimitRPM), RateLimitTPM: deref(k.RateLimitTPM),
+		RateLimitRPH: deref(k.RateLimitRPH), RateLimitRPD: deref(k.RateLimitRPD),
+		RateLimitConcurrency: deref(k.RateLimitConcurrency),
+		QueueTimeoutMs:       deref(k.QueueTimeoutMs),
+		TokenQuota:           deref(k.TokenQuota), ContextLimit: deref(k.ContextLimit),
+		LimitMicros: k.LimitMicros, LimitTokens: k.LimitTokens,
+		BudgetPeriod: k.BudgetPeriod, AlertPct: k.AlertPct, HardCutoff: k.HardCutoff,
+	}
+	if pol.RateLimitRPM == 0 && pol.RateLimitTPM == 0 && pol.RateLimitRPH == 0 &&
+		pol.RateLimitRPD == 0 && pol.RateLimitConcurrency == 0 && pol.QueueTimeoutMs == 0 &&
+		pol.TokenQuota == 0 && pol.ContextLimit == 0 && pol.LimitMicros == 0 &&
+		pol.LimitTokens == 0 && pol.AlertPct == 0 && !pol.HardCutoff {
+		return k
+	}
+	id := "test-policy-" + k.ID
+	pol.ID = id
+	testPolicies[id] = pol
+	k.PolicyID = &id
+	return k
 }

@@ -10,19 +10,22 @@
   the verbs used constantly and hiding them behind a menu made the common path
   slower. The menu holds the verbs that are occasional or destructive.
 
-  A key's policy modal now also renames the key, so editing a key is one dialog
-  rather than a rename field in the table plus a separate policy dialog.
+  A key carries no limits of its own — its policy does — so the row names the
+  policy, the expanded detail reads the limits off that policy, and editing a
+  key is reassigning it to another policy.
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { Activity, Check, ChevronDown, CircleCheck, Copy, Eye, EyeOff, Key, Layers, Pause, Plus, RotateCcw, RotateCw, Search, Shield, Trash2, Wallet } from 'lucide-svelte'
-  import { api, type APIKey, type ApiKeyBudget, type Plan } from '../../api/client'
+  import { Activity, Check, ChevronDown, CircleCheck, Copy, Eye, EyeOff, Gauge, Key, Layers, Pause, Plus, RotateCcw, RotateCw, Search, Shield, Trash2 } from 'lucide-svelte'
+  import { api, type APIKey, type ApiKeyBudget, type Policy } from '../../api/client'
   import { notifications } from '../../lib/notifications'
   import { copyToClipboard } from '../../lib/clipboard'
   import Card from '../../lib/ui/Card.svelte'
   import Menu from '../../lib/ui/Menu.svelte'
   import MenuItem from '../../lib/ui/MenuItem.svelte'
-  import ApiKeyPolicyModal from './ApiKeyPolicyModal.svelte'
+  import ApiKeyEditModal from './ApiKeyEditModal.svelte'
+  import PolicyChips from '../policies/PolicyChips.svelte'
+  import { budgetRows, hasPeriodBudget, hasQuotaOrBudget } from './keyBudget'
   import {
     batchSummary,
     isBatchBusy,
@@ -34,9 +37,11 @@
     apiKeys?: APIKey[]
     onRefresh?: () => void
     onCreate?: () => void
+    /** Opens the Policies page (from the edit dialog's guidance). */
+    onOpenPolicies?: () => void
   }
 
-  let { apiKeys = [], onRefresh, onCreate }: Props = $props()
+  let { apiKeys = [], onRefresh, onCreate, onOpenPolicies }: Props = $props()
 
   let shownKeyIds = $state<Set<string>>(new Set())
   // Which cards are open. Empty by default: a list of keys is read as names and
@@ -44,7 +49,7 @@
   // worked on. An operator opening one key does not open the other eleven.
   let expandedIds = $state<Set<string>>(new Set())
   let copiedId = $state<string | null>(null)
-  let policyKey = $state<APIKey | null>(null)
+  let editKey = $state<APIKey | null>(null)
   let busyId = $state<string | null>(null)
   let selectedIds = $state<string[]>([])
   let batchBusy = $state(false)
@@ -92,7 +97,7 @@
     const term = searchTerm.trim().toLowerCase()
     let list = apiKeys.filter((k) => {
       if (term) {
-        const haystack = `${k.name || ''} ${k.keyDisplay || ''}`.toLowerCase()
+        const haystack = `${k.name || ''} ${k.keyDisplay || ''} ${k.policyName || ''}`.toLowerCase()
         if (!haystack.includes(term)) return false
       }
       // Active: forward shows live keys, reverse shows paused ones. Both phases
@@ -260,44 +265,57 @@
     for (const timer of revealTimers.values()) clearTimeout(timer)
     revealTimers.clear()
   })
-  // Full key info, fetched lazily the first time a card expands: the model
-  // allowlist and the live period budget are per-key reads the list payload
-  // does not carry, and a dozen keys should not mean a dozen extra requests
-  // for a panel nobody opened. Plans resolve once and cache.
-  let keyModels = $state(new Map<string, string[]>())
-  let keyBudgets = $state(new Map<string, ApiKeyBudget | null>())
-  let detailLoading = $state(new Set<string>())
-  let plansCache = $state<Plan[] | null>(null)
+  // The policies behind the keys, fetched once the first card expands: the
+  // list payload names each key's policy, and the expanded detail reads the
+  // limits off the policy itself rather than mirroring them per key.
+  let policiesCache = $state<Policy[] | null>(null)
+  let policiesLoading = $state(false)
 
-  async function loadKeyDetail(k: APIKey): Promise<void> {
-    if (keyModels.has(k.id) || detailLoading.has(k.id)) return
-    detailLoading = new Set(detailLoading).add(k.id)
+  async function loadPolicies(): Promise<void> {
+    if (policiesCache !== null || policiesLoading) return
+    policiesLoading = true
     try {
-      const [modelsRes, budgetRes] = await Promise.all([
-        api.getApiKeyModels(k.id).catch(() => null),
-        api.getKeyBudget(k.id).catch(() => null),
-      ])
-      if (modelsRes) keyModels = new Map(keyModels).set(k.id, modelsRes.models ?? [])
-      keyBudgets = new Map(keyBudgets).set(k.id, budgetRes)
-      if (k.planId && plansCache === null) {
-        const res = await api.getPlans().catch(() => null)
-        plansCache = res?.plans ?? []
-      }
+      const res = await api.getPolicies().catch(() => null)
+      policiesCache = Array.isArray(res) ? res : []
     } finally {
-      const next = new Set(detailLoading)
-      next.delete(k.id)
-      detailLoading = next
+      policiesLoading = false
     }
   }
 
-  function planName(planId?: string): string {
-    if (!planId) return 'No plan'
-    return plansCache?.find((pl) => pl.id === planId)?.name ?? 'Plan'
+  function policyFor(k: APIKey): Policy | null {
+    return policiesCache?.find((pol) => pol.id === k.policyId) ?? null
   }
 
-  // Micros to dollars, two decimals, the same shape the policy dialog uses.
-  function fmtMicros(micros: number): string {
-    return `$${(micros / 1_000_000).toFixed(2)}`
+  // Period-budget spend per key, fetched when its card expands — and only
+  // when its policy actually carries a period ceiling, so expanding an
+  // unrestricted key costs no request. A refetch keeps the previous read on
+  // screen until the new one lands; a failure is kept beside the card so it
+  // can say so instead of rendering a confident zero.
+  let budgetById = $state<Record<string, ApiKeyBudget>>({})
+  let budgetErrorById = $state<Record<string, string>>({})
+
+  async function loadBudget(id: string): Promise<void> {
+    try {
+      const budget = await api.getApiKeyBudget(id)
+      budgetById = { ...budgetById, [id]: budget }
+      if (budgetErrorById[id]) {
+        const next = { ...budgetErrorById }
+        delete next[id]
+        budgetErrorById = next
+      }
+    } catch (err) {
+      budgetErrorById = {
+        ...budgetErrorById,
+        [id]: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  // Expanding loads the policies first (the ceilings live there), then the
+  // spend read for keys whose policy has a period budget to spend against.
+  async function onExpand(k: APIKey): Promise<void> {
+    await loadPolicies()
+    if (hasPeriodBudget(policyFor(k))) void loadBudget(k.id)
   }
 
   function toggleExpanded(id: string) {
@@ -350,45 +368,45 @@
     return String(n)
   }
 
-  // Status, policy and creation date share one multi-line cell rather than
-  // three columns: an operator reads them as facts about the same key, and the
-  // separate columns made the table wider than the row content justified.
-  function policyBadges(k: APIKey): { caption: string; value: string; tone: 'info' | 'danger' }[] {
+  // The expanded detail's spec rows: what the key's policy allows, read off
+  // the policy so the card can never disagree with the Policies page.
+  function policyRows(k: APIKey): { caption: string; value: string; tone: 'info' | 'danger' }[] {
     const rows: { caption: string; value: string; tone: 'info' | 'danger' }[] = []
-    // Rate ceilings group into one row: as separate pills ("60/min",
-    // "1,000/hour", "5 conc") they clumped into an unreadable cluster, and
-    // they are one fact — how fast this key may call — told in several units.
-    const rate: string[] = []
-    if ((k.rateLimitRpm ?? 0) > 0) rate.push(`${k.rateLimitRpm}/min`)
-    if ((k.rateLimitRph ?? 0) > 0) rate.push(`${(k.rateLimitRph ?? 0).toLocaleString()}/hour`)
-    if ((k.rateLimitRpd ?? 0) > 0) rate.push(`${(k.rateLimitRpd ?? 0).toLocaleString()}/day`)
-    if ((k.rateLimitTpm ?? 0) > 0) rate.push(`${(k.rateLimitTpm ?? 0).toLocaleString()} tok/min`)
-    if ((k.rateLimitConcurrency ?? 0) > 0) rate.push(`${(k.rateLimitConcurrency ?? 0).toLocaleString()} conc`)
-    rows.push({ caption: 'Rate limit', value: rate.length > 0 ? rate.join(' · ') : 'Unlimited', tone: 'info' })
-    rows.push({
-      caption: 'Queue timeout',
-      value: (k.queueTimeoutMs ?? 0) > 0 ? `${(k.queueTimeoutMs ?? 0).toLocaleString()} ms` : 'Server default',
-      tone: 'info',
-    })
-    rows.push({
-      caption: 'Context limit',
-      value: (k.contextLimit ?? 0) > 0 ? `${compactTokens(k.contextLimit ?? 0)} ctx` : 'Model default',
-      tone: 'info',
-    })
-    // Lifetime token quota (the period budget is its own section below). The
-    // spent side travels with the ceiling (#365): a figure naming only the
-    // limit leaves an operator unable to tell a key at 2% of its budget from
-    // one already refusing traffic, and exhausted reads as danger.
-    if ((k.tokenQuota ?? 0) > 0) {
-      const quota = k.tokenQuota ?? 0
-      const used = k.usedTokens ?? 0
+    const policy = policyFor(k)
+    rows.push({ caption: 'Policy', value: k.policyName || policy?.name || '—', tone: 'info' })
+    if (!policy) {
       rows.push({
-        caption: 'Lifetime quota',
-        value: `${compactTokens(used)} / ${compactTokens(quota)} tok`,
-        tone: used >= quota ? 'danger' : 'info',
+        caption: 'Limits',
+        value: policiesLoading || policiesCache === null ? 'Loading…' : 'Policy not found',
+        tone: 'info',
       })
     } else {
-      rows.push({ caption: 'Lifetime quota', value: 'Unlimited', tone: 'info' })
+      const rate: string[] = []
+      if (policy.rateLimitRpm > 0) rate.push(`${policy.rateLimitRpm}/min`)
+      if (policy.rateLimitRph > 0) rate.push(`${policy.rateLimitRph.toLocaleString()}/hour`)
+      if (policy.rateLimitRpd > 0) rate.push(`${policy.rateLimitRpd.toLocaleString()}/day`)
+      if (policy.rateLimitTpm > 0) rate.push(`${compactTokens(policy.rateLimitTpm)} tok/min`)
+      if (policy.rateLimitConcurrency > 0) rate.push(`${policy.rateLimitConcurrency} conc`)
+      rows.push({ caption: 'Rate limit', value: rate.length > 0 ? rate.join(' · ') : 'Unlimited', tone: 'info' })
+      if (policy.limitMicros > 0 || policy.limitTokens > 0) {
+        const budget: string[] = []
+        if (policy.limitMicros > 0) budget.push(`$${(policy.limitMicros / 1_000_000).toLocaleString()}`)
+        if (policy.limitTokens > 0) budget.push(`${compactTokens(policy.limitTokens)} tok`)
+        rows.push({
+          caption: `Budget (${policy.budgetPeriod})`,
+          value: budget.join(' · ') + (policy.hardCutoff ? ' · hard cutoff' : ''),
+          tone: 'info',
+        })
+      }
+      if (policy.contextLimit > 0) {
+        rows.push({ caption: 'Context limit', value: `${compactTokens(policy.contextLimit)} ctx`, tone: 'info' })
+      }
+      const patterns = policy.modelAccess ?? []
+      rows.push({
+        caption: 'Model access',
+        value: patterns.length === 0 ? 'All models' : `${patterns.length} pattern${patterns.length === 1 ? '' : 's'}`,
+        tone: 'info',
+      })
     }
     if ((k.expiresAt ?? '') !== '') {
       const expired = isExpired(k)
@@ -403,19 +421,6 @@
       rows.push({ caption: 'Expiry', value: 'Never', tone: 'info' })
     }
     return rows
-  }
-
-  // Clearing a spent budget is the recoverable direction — the usage history
-  // stays, the key just stops being charged for it — so it runs without a
-  // confirmation, unlike a rotate or a delete.
-  function handleResetQuota(k: APIKey) {
-    return runExclusive(k.id, async () => {
-      const res = await api.resetApiKeyQuota(k.id)
-      notifications.success(
-        `Token budget reset for "${keyLabel(k)}": ${compactTokens(res.usedTokens)} of ${compactTokens(res.tokenQuota)} spent.`,
-      )
-      onRefresh?.()
-    })
   }
 
   async function runExclusive(id: string, work: () => Promise<void>) {
@@ -455,6 +460,26 @@
     if (!confirm(`Permanently delete "${keyLabel(k)}"? This cannot be undone.`)) return
     await runExclusive(k.id, async () => {
       await api.deleteApiKey(k.id)
+      onRefresh?.()
+    })
+  }
+
+  // Reset restamps the lifetime-quota baseline: the key counts from zero
+  // against its policy's tokenQuota again, usage history untouched. It does
+  // not clear period-budget spend — that rolls on its own window — and the
+  // confirm says so, because "reset quota" next to a budget bar otherwise
+  // promises both.
+  function handleResetQuota(k: APIKey) {
+    if (
+      !confirm(
+        `Reset the lifetime quota for "${keyLabel(k)}"? Its token usage counts from zero again. ` +
+          'Usage history is kept, and any per-period budget spend is unchanged.',
+      )
+    )
+      return
+    return runExclusive(k.id, async () => {
+      await api.resetApiKeyQuota(k.id)
+      notifications.success(`Quota reset for "${keyLabel(k)}" — lifetime usage counts from zero again.`)
       onRefresh?.()
     })
   }
@@ -750,27 +775,13 @@
         {fullWidth}
         minWidth="13rem"
       >
-        <MenuItem label="Edit key &amp; policy" icon="tune" onSelect={() => (policyKey = k)} />
+        <MenuItem label="Edit key" icon="edit" onSelect={() => (editKey = k)} />
         <MenuItem
           label="Regenerate secret"
           icon="autorenew"
           disabled={busyId !== null}
           onSelect={() => handleRotate(k)}
         />
-
-        {#if (k.tokenQuota ?? 0) > 0}
-          <!-- Metered keys get a reset (#365), and it is offered whether or not
-               the budget is spent: an operator raising a ceiling for next month
-               wants the same control as one clearing an exhausted key. The note
-               says what will be cleared. -->
-          <MenuItem
-            label="Reset token quota"
-            icon="restart_alt"
-            note={compactTokens(k.usedTokens ?? 0)}
-            disabled={busyId !== null}
-            onSelect={() => handleResetQuota(k)}
-          />
-        {/if}
 
         <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
@@ -794,7 +805,7 @@
     {/snippet}
 
     <!-- Issue #199 collapses status, policy and created date into one
-         multi-line cell. KeiRouter keeps plan/access as a single
+         multi-line cell. KeiRouter keeps policy/access as a single
          middot-separated line (Keys.tsx:206-212); the stacked layout here is
          the requested divergence, with the same rhythm: content line first,
          muted `Created …` beneath. -->
@@ -877,7 +888,7 @@
       </div>
     {/snippet}
     {#snippet policyCell(k: APIKey)}
-      {@const rows = policyBadges(k)}
+      {@const rows = policyRows(k)}
       <!-- Policy as a spec sheet, not a cluster of pills: one row per fact,
            caption on the left, value on the right, defaults spelled out so
            the panel is the key's complete info at a glance. -->
@@ -904,64 +915,21 @@
         </span>
       </div>
     {/snippet}
-    {#snippet budgetCell(k: APIKey)}
-      {@const budget = keyBudgets.get(k.id)}
-      {@const armed = (k.limitMicros ?? 0) > 0 || (k.limitTokens ?? 0) > 0 || !!budget?.armed}
-      {@const period = budget?.period || k.budgetPeriod || 'monthly'}
-      <div class="space-y-1.5">
-        {@render specRow('Plan', planName(k.planId))}
-        {#if armed}
-          {#if (budget?.limitMicros ?? k.limitMicros ?? 0) > 0}
-            {@render specRow(
-              'Cost budget',
-              budget
-                ? `${fmtMicros(budget.spentMicros)} / ${fmtMicros(budget.limitMicros)}`
-                : `Up to ${fmtMicros(k.limitMicros ?? 0)}`,
-              budget?.status === 'exhausted',
-            )}
-          {/if}
-          {#if (budget?.limitTokens ?? k.limitTokens ?? 0) > 0}
-            {@render specRow(
-              'Token budget',
-              budget
-                ? `${compactTokens(budget.spentTokens)} / ${compactTokens(budget.limitTokens)} tok`
-                : `Up to ${compactTokens(k.limitTokens ?? 0)} tok`,
-              budget?.status === 'exhausted',
-            )}
-          {/if}
-          {@render specRow('Period', period.charAt(0).toUpperCase() + period.slice(1))}
-          {@render specRow(
-            'Alert at',
-            (budget?.alertPct ?? k.alertPct ?? 0) > 0 ? `${budget?.alertPct ?? k.alertPct}%` : 'Off',
-          )}
-          {@render specRow(
-            'On exhaust',
-            (budget?.hardCutoff ?? k.hardCutoff) ? 'Refuses requests (402)' : 'Warning only',
-          )}
-          {#if budget}
-            {@render specRow('Status', budget.status === 'ok' ? 'OK' : budget.status === 'approaching' ? 'Approaching' : 'Exhausted', budget.status === 'exhausted')}
-            {@render specRow('Resets', budget.resetAt ? new Date(budget.resetAt).toLocaleDateString() : 'Never')}
-          {/if}
-        {:else}
-          {@render specRow('Period budget', 'None')}
-        {/if}
-      </div>
-    {/snippet}
     {#snippet accessCell(k: APIKey)}
-      {@const models = keyModels.get(k.id)}
+      {@const policy = policyFor(k)}
+      {@const patterns = policy?.modelAccess ?? []}
       <div class="space-y-1.5">
-        {#if models === undefined}
-          <span class="text-text-subtle text-[11px]">{detailLoading.has(k.id) ? 'Loading…' : '—'}</span>
-        {:else if models.length === 0}
+        {#if !policy}
+          <span class="text-text-subtle text-[11px]">{policiesLoading ? 'Loading…' : '—'}</span>
+        {:else if patterns.length === 0}
           {@render specRow('Access', 'All models')}
         {:else}
-          {@render specRow('Restricted to', `${models.length} pattern${models.length === 1 ? '' : 's'}`)}
           <div class="flex flex-wrap gap-1 pt-0.5">
-            {#each models.slice(0, 12) as m (m)}
-              <span class="rounded-md border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] text-text-muted">{m}</span>
+            {#each patterns.slice(0, 12) as m (m)}
+              <span class="rounded-md border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] {m.startsWith('!') ? 'text-rose-500' : 'text-text-muted'}">{m}</span>
             {/each}
-            {#if models.length > 12}
-              <span class="px-1 py-0.5 text-[10px] text-text-subtle">+{models.length - 12} more</span>
+            {#if patterns.length > 12}
+              <span class="px-1 py-0.5 text-[10px] text-text-subtle">+{patterns.length - 12} more</span>
             {/if}
           </div>
         {/if}
@@ -977,34 +945,6 @@
           {@render specRow('Machine ID', k.machineId)}
         {/if}
       </div>
-      {#if (k.tokenQuota ?? 0) > 0}
-        <div class="mt-2.5">
-          {@render usageCell(k)}
-        </div>
-      {/if}
-    {/snippet}
-    {#snippet usageCell(k: APIKey)}
-      {@const quota = k.tokenQuota ?? 0}
-      {@const used = k.usedTokens ?? 0}
-      {#if quota > 0}
-        <div class="space-y-1 min-w-[110px]">
-          <div class="flex justify-between items-center text-[11px]">
-            <span class="text-text-muted">Budget</span>
-            <span class="text-text-main font-medium font-mono">
-              {compactTokens(used)}
-              <span class="text-text-subtle">/ {compactTokens(quota)}</span>
-            </span>
-          </div>
-          <div class="w-full bg-surface-2 rounded-full h-1.5 overflow-hidden border border-border/50">
-            <div
-              class="h-1.5 rounded-full transition-all {used >= quota ? 'bg-danger' : 'bg-brand-500'}"
-              style="width: {Math.min(100, Math.round((used / quota) * 100))}%"
-            ></div>
-          </div>
-        </div>
-      {:else}
-        <span class="text-text-subtle text-[11px]">unmetered</span>
-      {/if}
     {/snippet}
     {#snippet statusCell(k: APIKey)}
       {@const active = isActive(k)}
@@ -1089,7 +1029,7 @@
               type="button"
               onclick={() => {
                 toggleExpanded(k.id)
-                if (!expanded) void loadKeyDetail(k)
+                if (!expanded) void onExpand(k)
               }}
               aria-expanded={expanded}
               class="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
@@ -1097,6 +1037,15 @@
               <span class="min-w-0 flex-1 truncate text-sm font-semibold text-text-main">
                 {k.name || 'Client Token'}
               </span>
+              {#if k.policyName}
+                <span
+                  class="hidden min-[420px]:inline-flex max-w-[40%] shrink-0 items-center gap-1 truncate rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-text-muted"
+                  title={`Policy: ${k.policyName}`}
+                >
+                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">policy</span>
+                  <span class="truncate">{k.policyName}</span>
+                </span>
+              {/if}
               <span
                 class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 {active
                   ? 'bg-success/10'
@@ -1115,10 +1064,18 @@
 
           {@render secretCell(k)}
 
+          {#if k.policyName}
+            <p class="flex items-center gap-1.5 text-[11px] text-text-muted min-[420px]:hidden">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">policy</span>
+              <span class="truncate">{k.policyName}</span>
+            </p>
+          {/if}
+
           {#if expanded}
-            <!-- The key's full info: limits, period budget, model access and
-                 activity, each its own labelled section. Everything the
-                 policy dialog can set is readable here without opening it. -->
+            <!-- The key's full info: its policy's limits, model access and
+                 activity, each its own labelled section. The limits are the
+                 policy's, read live, so this panel and the Policies page
+                 always agree. -->
             <div
               class="grid grid-cols-1 gap-5 rounded-lg border border-border-subtle bg-surface-2/50 p-4 min-[420px]:grid-cols-2"
             >
@@ -1127,18 +1084,14 @@
                   class="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle"
                 >
                   <Shield class="h-3.5 w-3.5" />
-                  Limits
+                  Policy limits
                 </p>
                 {@render policyCell(k)}
-              </div>
-              <div class="min-w-0">
-                <p
-                  class="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle"
-                >
-                  <Wallet class="h-3.5 w-3.5" />
-                  Budget
-                </p>
-                {@render budgetCell(k)}
+                {#if policyFor(k)}
+                  <div class="mt-2.5">
+                    <PolicyChips policy={policyFor(k)!} />
+                  </div>
+                {/if}
               </div>
               <div class="min-w-0">
                 <p
@@ -1148,10 +1101,8 @@
                   Model access
                 </p>
                 {@render accessCell(k)}
-              </div>
-              <div class="min-w-0">
                 <p
-                  class="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle"
+                  class="mb-2 mt-5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle"
                 >
                   <Activity class="h-3.5 w-3.5" />
                   Activity
@@ -1159,6 +1110,98 @@
                 {@render activityCell(k)}
               </div>
             </div>
+            {#if hasQuotaOrBudget(policyFor(k))}
+              {@const policy = policyFor(k)!}
+              {@const budget = budgetById[k.id] ?? null}
+              {@const rows = budgetRows(policy, budget, k.usedTokens ?? 0)}
+              <!-- Spent against ceiling, for the ceilings this key's policy
+                   actually sets. Period rows come from the budget read;
+                   the lifetime row from the list's usedTokens. Reset lives
+                   here, beside the lifetime bar it restamps, and only when
+                   there is a lifetime quota to reset. -->
+              <div class="space-y-3 rounded-[10px] border border-border-subtle bg-surface-2/50 p-4">
+                <p
+                  class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-subtle"
+                >
+                  <Gauge class="h-3.5 w-3.5" />
+                  Quota &amp; budget
+                </p>
+                {#each rows as row (row.id)}
+                  <div class="space-y-1">
+                    <div class="flex items-baseline justify-between gap-3 text-[11px]">
+                      <span class="shrink-0 text-text-subtle">{row.label}</span>
+                      <span
+                        class="text-right font-mono font-medium {row.tone === 'danger'
+                          ? 'text-danger'
+                          : row.tone === 'warn'
+                            ? 'text-warning'
+                            : 'text-text-main'}"
+                      >
+                        {row.value}
+                      </span>
+                    </div>
+                    <div
+                      class="h-1.5 overflow-hidden rounded-[10px] bg-surface-3"
+                      role="progressbar"
+                      aria-label={`${row.label}: ${row.value}`}
+                      aria-valuenow={Math.round(row.pct)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <div
+                        class="h-full rounded-[10px] {row.tone === 'danger'
+                          ? 'bg-danger'
+                          : row.tone === 'warn'
+                            ? 'bg-warning'
+                            : 'bg-brand-500'}"
+                        style={`width: ${row.pct}%`}
+                      ></div>
+                    </div>
+                  </div>
+                {/each}
+                {#if hasPeriodBudget(policy) && !budget && !budgetErrorById[k.id]}
+                  <p class="text-[11px] text-text-subtle">Loading budget…</p>
+                {/if}
+                {#if budgetErrorById[k.id]}
+                  <p class="flex flex-wrap items-center gap-2 text-[11px] text-rose-600 dark:text-rose-400" role="alert">
+                    <span>Budget could not be loaded: {budgetErrorById[k.id]}</span>
+                    <button
+                      type="button"
+                      onclick={() => loadBudget(k.id)}
+                      class="rounded-[10px] border border-border bg-surface px-2.5 py-1 font-semibold text-text-main transition-colors hover:bg-surface-3 cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </p>
+                {/if}
+                {#if budget?.note}
+                  <p class="text-[11px] leading-relaxed text-text-subtle">{budget.note}</p>
+                {:else if budget?.status === 'exhausted'}
+                  <p class="text-[11px] leading-relaxed text-danger">
+                    {budget.hardCutoff
+                      ? 'Period budget exhausted — requests are refused until it resets.'
+                      : 'Period budget exhausted — warning only, requests still run.'}
+                  </p>
+                {/if}
+                {#if budget && budget.period !== 'total' && budget.resetAt && !budget.resetAt.startsWith('0001-')}
+                  <p class="text-[11px] text-text-subtle">
+                    Period resets {new Date(budget.resetAt).toLocaleString()}.
+                  </p>
+                {/if}
+                {#if policy.tokenQuota > 0}
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onclick={() => handleResetQuota(k)}
+                    aria-label={`Reset quota for ${keyLabel(k)}`}
+                    class="flex min-h-9 items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 py-2 text-[11px] font-semibold text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RotateCcw class="w-3.5 h-3.5" />
+                    Reset quota
+                  </button>
+                {/if}
+              </div>
+            {/if}
             <div class="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
               <button
                 type="button"
@@ -1178,14 +1221,13 @@
   {/if}
 </Card>
 
-{#if policyKey}
-  <ApiKeyPolicyModal
-    apiKey={policyKey}
-    onClose={() => (policyKey = null)}
+{#if editKey}
+  <ApiKeyEditModal
+    apiKey={editKey}
+    onClose={() => (editKey = null)}
+    {onOpenPolicies}
     onSaved={() => {
-      /* The rename lives in the same dialog, so the list is stale until the
-         parent re-reads it. */
-      policyKey = null
+      editKey = null
       onRefresh?.()
     }}
   />

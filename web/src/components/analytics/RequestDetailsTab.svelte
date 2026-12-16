@@ -130,7 +130,7 @@
 <UsageDashboard />
 
 {#if isPanelVisible('details.requests')}
-<Card padding="none" class="overflow-hidden border border-border">
+<Card radius="10px" padding="none" class="overflow-hidden border border-border">
   <div class="flex flex-col gap-3 border-b border-border bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
     <div class="flex min-w-0 items-center gap-2">
       <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">

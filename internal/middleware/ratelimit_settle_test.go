@@ -16,6 +16,7 @@ import (
 // permanently over- or under-charged.
 func TestRequireRateLimitExposesReservationToHandler(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	var reserved int
 	var hadReservation bool
@@ -50,6 +51,7 @@ func TestRequireRateLimitExposesReservationToHandler(t *testing.T) {
 // over-stating its prompt. This is the contract the chat handler relies on.
 func TestSettleReconcilesUnderEstimate(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// Charge 100 prompt tokens against a 1000 TPM bucket.
 	if ok, _, _ := rl.Check("settle", 0, 1000, 0, 100); !ok {
@@ -84,6 +86,7 @@ func TestSettleReconcilesUnderEstimate(t *testing.T) {
 // reservation → settle hand-off.
 func TestSettleThroughContext(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	key := &models.APIKey{ID: "ctx-settle", RateLimitTPM: new(1000)}
 
 	// Seed the bucket with a charge so SettleTokenUsage has one to adjust.
@@ -114,6 +117,7 @@ func TestSettleThroughContext(t *testing.T) {
 // bucket that does not exist.
 func TestSettleNoopWithoutReservation(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	// No Check, so no bucket exists for this key.
 	rl.SettleTokenUsage("never-charged", 1000, 10, 500)
 	if _, exists := rl.tokens["never-charged"]; exists {

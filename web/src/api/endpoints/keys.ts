@@ -1,17 +1,24 @@
-import type { APIKey, APIKeyPolicy, ApiKeyBudget, GuardrailLog, GuardrailPolicy, Plan, PlanInput, VaultStatus } from '../types'
+import type {
+  APIKey,
+  ApiKeyBudget,
+  ApiKeyQuotaReset,
+  GuardrailLog,
+  GuardrailPolicy,
+  VaultStatus,
+} from '../types'
 import { request } from '../runtime'
 
 const keysEndpoints = {
-  // API Keys
+  // API Keys. A key carries no limits of its own: it is minted under exactly
+  // one policy (policyId is required) and governed by that policy until it is
+  // reassigned.
   getApiKeys: () => request<APIKey[]>('/api/keys'),
   createApiKey: (payload: {
-    name?: string
-    machineId?: string
-    key?: string
-    /** Lifetime token budget. 0 means unlimited. */
-    tokenQuota?: number
-    /** Context window one request from this key may use, in tokens. 0 means the model's own window. */
-    contextLimit?: number
+    name: string
+    /** The policy governing the new key. Required — there is no policy-less key. */
+    policyId: string
+    /** RFC3339 UTC. Omitted means the policy's expiryDays (or never) applies. */
+    expiresAt?: string
   }) =>
     request<{ success: boolean; id: string; key: string }>('/api/keys', {
       method: 'POST',
@@ -31,59 +38,46 @@ const keysEndpoints = {
     request<{ status: string; id: string; key: string }>(`/api/keys/${encodeURIComponent(id)}/rotate`, {
       method: 'POST',
     }),
-  /**
-   * Clears a key's spent token budget (#365). The server stamps the usage mark
-   * the budget is measured from, so the key starts over while its history stays
-   * intact, and the response carries the spend it now has (0).
-   */
-  resetApiKeyQuota: (id: string) =>
-    request<{ status: string; id: string; usedTokens: number; tokenQuota: number; quotaResetId: number }>(
-      `/api/keys/${encodeURIComponent(id)}/reset-quota`,
-      { method: 'POST' },
-    ),
   setApiKeyActive: (id: string, isActive: boolean) =>
     request<{ status: string; id: string; isActive: boolean }>(
       `/api/keys/${encodeURIComponent(id)}/toggle`,
       { method: 'PUT', body: JSON.stringify({ isActive }) },
     ),
 
-  // F-1/F-14 per-key governance. Omitted fields are left unchanged server-side,
-  // so a partial update never resets a limit the operator did not touch.
-  updateApiKeyPolicy: (id: string, policy: APIKeyPolicy) =>
-    request<{ status: string; id: string }>(`/api/keys/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: JSON.stringify(policy),
-    }),
-  getApiKeyModels: (id: string) =>
-    request<{ id: string; models: string[] }>(`/api/keys/${encodeURIComponent(id)}/models`),
-  /**
-   * The key's period budget as the engine sees it — ceiling, open-window spend
-   * and status. The spend is read-only context for the policy modal; it is not
-   * part of what a save writes.
-   */
-  getKeyBudget: (id: string) => request<ApiKeyBudget>(`/api/keys/${encodeURIComponent(id)}/budget`),
-  setApiKeyModels: (id: string, models: string[]) =>
-    request<{ id: string; models: string[] }>(`/api/keys/${encodeURIComponent(id)}/models`, {
-      method: 'PUT',
-      body: JSON.stringify({ models }),
-    }),
+  /** Reassigns the key to another policy; its limits change with the policy. */
+  setApiKeyPolicy: (id: string, policyId: string) =>
+    request<{ status: string; id: string; policyId: string; policyName: string }>(
+      `/api/keys/${encodeURIComponent(id)}/policy`,
+      { method: 'PUT', body: JSON.stringify({ policyId }) },
+    ),
 
-  // F-3 plan templates: the reusable policy a key inherits from.
-  getPlans: () => request<{ plans: Plan[] }>('/api/plans'),
-  getPlan: (id: string) => request<Plan>(`/api/plans/${encodeURIComponent(id)}`),
-  createPlan: (plan: PlanInput) =>
-    request<Plan>('/api/plans', { method: 'POST', body: JSON.stringify(plan) }),
-  updatePlan: (id: string, plan: PlanInput) =>
-    request<Plan>(`/api/plans/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: JSON.stringify(plan),
+  /**
+   * Partial update of the fields that belong to the key itself: rename,
+   * expiry, metadata, and/or policy reassignment, in one call. An omitted
+   * field keeps its stored value; `name: ''` clears the name.
+   */
+  updateApiKey: (
+    id: string,
+    payload: { name?: string; expiresAt?: string; metadata?: string; policyId?: string },
+  ) =>
+    request<{ status: string; id: string; policyId: string; policyName: string }>(
+      `/api/keys/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+
+  /** Spent vs ceiling for the key's policy budget in the current window. */
+  getApiKeyBudget: (id: string) =>
+    request<ApiKeyBudget>(`/api/keys/${encodeURIComponent(id)}/budget`),
+
+  /**
+   * Restamps the lifetime token-quota baseline, so the key counts from zero
+   * again without deleting usage history. It does not clear the per-period
+   * budget spend — that rolls on its own window.
+   */
+  resetApiKeyQuota: (id: string) =>
+    request<ApiKeyQuotaReset>(`/api/keys/${encodeURIComponent(id)}/reset-quota`, {
+      method: 'POST',
     }),
-  deletePlan: (id: string) =>
-    request<{ status: string; id: string }>(`/api/plans/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
-  getPlanKeys: (id: string) =>
-    request<{ id: string; keys: number }>(`/api/plans/${encodeURIComponent(id)}/keys`),
 
   // F-5 credential vault
   getVaultStatus: () => request<VaultStatus>('/api/vault/status'),

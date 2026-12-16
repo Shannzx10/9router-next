@@ -6,6 +6,7 @@
     type ConnectionUsageResponse,
     type CreateConnectionPayload,
     type FreebuffSessionStatusResponse,
+    type ConnectionTokenStock,
     type ProviderConnection,
     type ProviderNode,
     type ModelCaps,
@@ -35,7 +36,10 @@
   } from '../../lib/oauth-handoff'
   import { runAutoclawCaptcha, type AutoclawCaptchaConfig } from '../../lib/autoclawCaptcha'
   import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
-  import { groupConnectionsByModel, OTHER_MODEL_TAB } from './perKeyModelTabs'
+  import {
+    groupConnectionsByModel,
+    needsModelAssignment,
+  } from './perKeyModelTabs'
   import { copyToClipboard } from '../../lib/clipboard'
   import { inferModelKind, customModelKeyFor } from '../../lib/modelKindInference'
   import type { CustomModelType } from './modelTypeOptions'
@@ -92,6 +96,8 @@
     type ProbeStatus
   } from './connectionProbe'
   import EditConnectionModal, { type ConnectionUpdate } from './EditConnectionModal.svelte'
+  import TokenStockBars from './TokenStockBars.svelte'
+  import TokenStockSummaryCard from './TokenStockSummaryCard.svelte'
   import ModelImportPreview from './ModelImportPreview.svelte'
   import { buildImportPreviewActiveIds, type ImportPreviewModel } from './modelImportPreview'
   import AddConnectionModal from './AddConnectionModal.svelte'
@@ -270,6 +276,33 @@
       ? (modelGroups.find((g) => g.tab.id === activeModelTab)?.connections ?? [])
       : providerConnections
   )
+  // Legacy per-key connections (added before model tabs) carry no
+  // enabledModels pin, so their tab comes from assignedModel, the display
+  // name, or nothing — and a rename orphans them. There is no Other tab
+  // to catch them, so ask the server to prove each unpinned key's model
+  // from its live catalogue and persist the pin; from then on tab and
+  // router read the same durable assignment. Attempted ids are
+  // remembered for the life of the page so a key discovery cannot place
+  // is not re-probed on every render — it stays visible in the first tab
+  // and the edit dialog's model dropdown is the manual path.
+  const modelAssignmentAttempted = new Set<string>()
+  $effect(() => {
+    if (!isPerKeyProvider) return
+    const pending = providerConnections.filter(
+      (c) =>
+        needsModelAssignment(c, perKeyModelTabs) && !modelAssignmentAttempted.has(c.id),
+    )
+    if (pending.length === 0) return
+    for (const c of pending) modelAssignmentAttempted.add(c.id)
+    void (async () => {
+      try {
+        const res = await api.assignPerKeyModels(providerId)
+        if (Object.keys(res.assigned ?? {}).length > 0) onRefresh()
+      } catch {
+        // Keys stay grouped by name/first tab; the edit dialog can pin them.
+      }
+    })()
+  })
   let bannedConnections = $derived(modelTabConnections.filter(isBannedConnection))
   let errorConnections = $derived(
     modelTabConnections.filter((c) => !isBannedConnection(c) && isTabErrorConnection(c))
@@ -301,6 +334,40 @@
     if (connTab === 'error') return !isBannedConnection(c) && isTabErrorConnection(c)
     return !isBannedConnection(c) && !isTabErrorConnection(c)
   }
+
+  // Token stock (per-key providers only): each key is a prepaid bucket of
+  // input/output/cache tokens, so its row carries stock bars under the
+  // model tab it belongs to. Other providers never load or show this.
+  let tokenStocks = $state<Record<string, ConnectionTokenStock>>({})
+
+  async function loadTokenStock() {
+    if (!isPerKeyProvider) {
+      tokenStocks = {}
+      return
+    }
+    const pid = providerId
+    try {
+      const res = await api.getTokenStock(pid)
+      // A slow answer for the previous provider must not paint its stocks
+      // onto this one's rows.
+      if (pid === providerId) tokenStocks = res.stocks ?? {}
+    } catch {
+      // No bars beat wrong bars: rows fall back to the "Set token stock"
+      // prompt, and a save attempt surfaces the real error in the modal.
+      if (pid === providerId) tokenStocks = {}
+    }
+  }
+
+  // Reload when the provider changes and when its connection set does (a
+  // key added or removed). The joined id list is the dependency, so a
+  // rename or a priority swap — same ids, new array — does not refetch.
+  let tokenStockConnectionIds = $derived(providerConnections.map((c) => c.id).join(','))
+  $effect(() => {
+    if (!isPerKeyProvider) return
+    void tokenStockConnectionIds
+    void loadTokenStock()
+  })
+
 
   // Risk notice is driven by the connection's auth type (OAuth / subscription
   // providers) and the upstream registry notice text — never by a hardcoded
@@ -875,6 +942,34 @@
 
   // Settings & Strategies
   let settings = $state<Settings | null>(null)
+  // No-auth providers are OFF by default: only an explicit opt-in in
+  // settings.enabledNoAuthProviders publishes/routes them. The header
+  // toggle below is that opt-in.
+  let isNoAuthEnabled = $derived(
+    (settings?.enabledNoAuthProviders ?? []).includes(providerId)
+  )
+  let isSavingNoAuthToggle = $state(false)
+  async function handleToggleNoAuthProvider(targetEnabled: boolean) {
+    const current = settings?.enabledNoAuthProviders ?? []
+    const next = targetEnabled
+      ? [...new Set([...current, providerId])]
+      : current.filter((id) => id !== providerId)
+    isSavingNoAuthToggle = true
+    try {
+      await api.updateSettings({ enabledNoAuthProviders: next })
+      if (settings) settings.enabledNoAuthProviders = next
+      else settings = { enabledNoAuthProviders: next }
+      notifications.success(
+        targetEnabled
+          ? `${providerId} enabled — its models now appear in /v1/models`
+          : `${providerId} disabled — its models are removed from /v1/models`
+      )
+    } catch (err) {
+      notifications.error(`Toggle provider failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      isSavingNoAuthToggle = false
+    }
+  }
   let isRoundRobin = $state(false)
   let stickyLimit = $state('1')
   let thinkingLevel = $state('auto')
@@ -2046,7 +2141,19 @@
 
   async function saveEditingConnection(payload: ConnectionUpdate) {
     if (!editingConnection) return
-    await api.updateConnection(editingConnection.id, payload)
+    const { tokenStock, ...connectionPayload } = payload
+    await api.updateConnection(editingConnection.id, connectionPayload)
+    // Present only when the operator changed the amounts in the modal:
+    // amounts re-baseline the stock, null stops tracking. Absent (a plain
+    // rename) leaves the recorded stock and its baseline untouched.
+    if (tokenStock !== undefined) {
+      if (tokenStock === null) {
+        await api.clearTokenStock(editingConnection.id)
+      } else {
+        await api.setTokenStock(editingConnection.id, tokenStock)
+      }
+      await loadTokenStock()
+    }
     editingConnection = null
     onRefresh()
   }
@@ -3153,11 +3260,14 @@
   async function handleAddKeyConnection(payload: CreateConnectionPayload) {
     addConnectionError = ''
     try {
-      // Added from inside a model tab: pin the key to that model via
-      // enabledModels (the routing filter), so it files under the tab
-      // immediately and can never serve another model's requests.
+      // The modal's model dropdown owns the enabledModels pin (the routing
+      // filter) and token stock; the active tab is only a fallback for a
+      // payload that arrived without a pin, so a key the operator filed
+      // under a different model in the dropdown is never re-pinned here.
       const modelPin =
-        isPerKeyProvider && activeModelTab && activeModelTab !== OTHER_MODEL_TAB
+        isPerKeyProvider &&
+        activeModelTab &&
+        !payload.providerSpecificData?.enabledModels
           ? { enabledModels: [activeModelTab] }
           : {}
       await api.createConnection({
@@ -3722,7 +3832,14 @@
                    pure clutter (and providers without a notice box,
                    like DeepSeek Web, showed a stray "Sign up / Learn
                    more" that duplicated the connect flow's own link). -->
-              {#if isProviderAllDisabled}
+              {#if isNoAuth && !isNoAuthEnabled}
+                <Badge variant="default" size="sm">
+                  <span class="flex items-center gap-1">
+                    <PauseCircle class="w-3 h-3" />
+                    Disabled
+                  </span>
+                </Badge>
+              {:else if isProviderAllDisabled}
                 <Badge variant="default" size="sm">
                   <span class="flex items-center gap-1">
                     <PauseCircle class="w-3 h-3" />
@@ -3732,7 +3849,12 @@
               {/if}
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-text-muted">
-              {#if isNoAuth}
+              {#if isNoAuth && !isNoAuthEnabled}
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="size-1.5 rounded-full bg-text-subtle"></span>
+                  Disabled — turn it on to publish its models
+                </span>
+              {:else if isNoAuth}
                 <span class="inline-flex items-center gap-1.5">
                   <span class="size-1.5 rounded-full bg-success"></span>
                   Ready — no auth needed
@@ -3761,7 +3883,18 @@
           </div>
         </div>
 
-          {#if providerConnections.length > 0}
+          {#if isNoAuth}
+            <div class="flex shrink-0 items-center gap-2 pt-1.5">
+              <span class="text-xs font-medium text-text-muted">{isNoAuthEnabled ? 'On' : 'Off'}</span>
+              <Toggle
+                size="sm"
+                checked={isNoAuthEnabled}
+                disabled={isSavingNoAuthToggle}
+                onChange={handleToggleNoAuthProvider}
+                title={isNoAuthEnabled ? 'Disable this no-auth provider (remove its models from /v1/models)' : 'Enable this no-auth provider (publish its models in /v1/models)'}
+              />
+            </div>
+          {:else if providerConnections.length > 0}
             <div class="shrink-0 pt-1.5">
               <Toggle
                 size="sm"
@@ -3922,7 +4055,11 @@
         <div class="flex-1 min-w-0">
           <p class="text-sm font-medium text-text-main">No authentication required</p>
           <p class="text-xs text-text-muted mt-0.5">
-            This provider is ready to use. Optionally route requests through a proxy pool to bypass IP-based limits.
+            {#if isNoAuthEnabled}
+              This provider is enabled and ready to use. Optionally route requests through a proxy pool to bypass IP-based limits.
+            {:else}
+              This provider is off by default: its models are not published in /v1/models and requests are not routed to it. Use the toggle above to turn it on.
+            {/if}
           </p>
         </div>
         {#if savedFreeProxy}
@@ -4017,6 +4154,13 @@
       </div>
     </div>
   {:else}
+  <!-- 2b. Token stock by model (per-key providers only): the prepaid
+       Input/Output/Cache buckets totalled per model, above the keys
+       themselves. Other providers have no per-key stock to total. -->
+  {#if isPerKeyProvider}
+    <TokenStockSummaryCard groups={modelGroups} stocks={tokenStocks} />
+  {/if}
+
   <!-- 3. Connections Card -->
   <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
     <!-- Header -->
@@ -4225,7 +4369,7 @@
         <div class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <span class="material-symbols-outlined text-[20px]">{isOAuth ? 'lock' : 'key'}</span>
         </div>
-        {#if isPerKeyProvider && modelTabConnections.length === 0 && activeModelTab !== OTHER_MODEL_TAB}
+        {#if isPerKeyProvider && modelTabConnections.length === 0}
           {@const emptyModelName = perKeyModelTabs.find((m) => m.id === activeModelTab)?.name}
           <p class="text-sm font-medium text-text-main">No {emptyModelName} key yet</p>
           <p class="max-w-64 text-xs leading-relaxed text-text-muted">
@@ -4601,6 +4745,12 @@
                     </Menu>
                 </div>
               </div>
+              {#if isPerKeyProvider}
+                <TokenStockBars
+                  stock={tokenStocks[conn.id] ?? null}
+                  onSetUp={() => openEditConnection(conn)}
+                />
+              {/if}
             </div>
           </div>
         {/if}
@@ -5675,11 +5825,14 @@
 {#if editingConnection}
   <EditConnectionModal
     connection={editingConnection}
+    perKeyModels={isPerKeyProvider ? perKeyModelTabs : []}
+    initialTokenStock={tokenStocks[editingConnection.id]?.stock ?? null}
     onClose={() => (editingConnection = null)}
     onSave={saveEditingConnection}
     onSaveError={(message) => notifications.error(message)}
   />
 {/if}
+
 
 <!-- 5. Add Custom Model Modal -->
 <AddCustomModelModal
@@ -5735,12 +5888,13 @@
   isCompatible={!!selectedNode}
   isAnthropic={selectedNode?.apiType === 'responses'}
   existingNames={connections.map((c) => c.name).filter((n): n is string => !!n)}
-  defaultName={isPerKeyProvider && activeModelTab && activeModelTab !== OTHER_MODEL_TAB
+  defaultName={isPerKeyProvider && activeModelTab
     ? (perKeyModelTabs.find((m) => m.id === activeModelTab)?.name ?? '')
     : ''}
-  defaultEnabledModels={isPerKeyProvider && activeModelTab && activeModelTab !== OTHER_MODEL_TAB
+  defaultEnabledModels={isPerKeyProvider && activeModelTab
     ? [activeModelTab]
     : []}
+  perKeyModels={isPerKeyProvider ? perKeyModelTabs : []}
   {proxyPools}
   error={addConnectionError}
   onClose={() => {

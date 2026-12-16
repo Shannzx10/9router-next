@@ -16,6 +16,7 @@ func TestQueueNoLostWakeupHammer(t *testing.T) {
 	const rounds = 400
 	for r := 0; r < rounds; r++ {
 		rl := NewRateLimiter(time.Minute)
+		rl.SetPolicySource(stubPolicies{})
 		const key = "hammer"
 
 		if _, ok := rl.Acquire(context.Background(), key, 0, 1, 0); !ok {
@@ -53,6 +54,7 @@ func TestQueueNoLostWakeupHammer(t *testing.T) {
 // to acquire without waiting for A.
 func TestQueueWaitDoesNotBlockOtherCallers(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// Saturate A so its next acquire parks.
 	if _, ok := rl.Acquire(context.Background(), "A", 0, 1, 0); !ok {
@@ -84,6 +86,7 @@ func TestQueueWaitDoesNotBlockOtherCallers(t *testing.T) {
 // decrement) would leave the counter above zero at the end.
 func TestQueueSoakNoSlotLeak(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const (
 		keys    = 20
 		cap     = 3

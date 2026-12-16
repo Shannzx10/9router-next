@@ -36,6 +36,10 @@ type UsageByAPIKeyItem struct {
 	// Active reports whether the key is still enabled. A key that was deleted
 	// is reported as inactive too.
 	Active bool `json:"active"`
+	// PolicyID/PolicyName name the policy governing the key, for the
+	// panel's policy chip. Empty for a deleted key.
+	PolicyID   string `json:"policyId,omitempty"`
+	PolicyName string `json:"policyName,omitempty"`
 	// Requests, Errors, PromptTokens, CompletionTokens, CachedTokens and Cost
 	// are the window's totals for this key.
 	Requests         int     `json:"requests"`
@@ -112,6 +116,8 @@ func (h *DashboardHandler) HandleGetUsageByAPIKey(w http.ResponseWriter, r *http
 				item.Name = apiKeyLabel(info.name, info.display, row.ClientKey)
 				item.KeyDisplay = info.display
 				item.Active = info.active
+				item.PolicyID = info.policyID
+				item.PolicyName = info.policyName
 				// The ledger's own mask is what the row carries, so the
 				// panel shows the same string the ledger holds.
 				item.Key = row.ClientKey
@@ -136,10 +142,12 @@ func (h *DashboardHandler) HandleGetUsageByAPIKey(w http.ResponseWriter, r *http
 
 // usageClientKeyInfo is what the panel needs to name a masked ledger row.
 type usageClientKeyInfo struct {
-	id      string
-	name    string
-	display string
-	active  bool
+	id         string
+	name       string
+	display    string
+	active     bool
+	policyID   string
+	policyName string
 }
 
 // usageClientKeyIndex resolves a masked ledger row to the key it belongs to.
@@ -201,6 +209,8 @@ func (h *DashboardHandler) resolveUsageClientKeys() usageClientKeyIndex {
 		index.bySuffix[suffix] = info
 	}
 
+	// One batched policy read for the whole key list (§4.A).
+	policies, _ := h.Repo.GetPoliciesForKeys(apiKeyIDs(apiKeys))
 	for _, k := range apiKeys {
 		if k == nil {
 			continue
@@ -210,6 +220,10 @@ func (h *DashboardHandler) resolveUsageClientKeys() usageClientKeyIndex {
 			name:    apiKeyName(k.Name),
 			display: apiKeyDisplayOf(k),
 			active:  k.IsActive == 1,
+		}
+		if pol, ok := policies[k.ID]; ok {
+			info.policyID = pol.ID
+			info.policyName = pol.Name
 		}
 		if db.IsHashedKeyRow(k) {
 			// The secret is a verifier now; only the display form is left.

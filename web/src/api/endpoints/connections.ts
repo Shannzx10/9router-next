@@ -1,4 +1,11 @@
-import type { CreateConnectionPayload, ProviderConnection, ValidateProviderResult } from '../types'
+import type {
+  ConnectionTokenStock,
+  CreateConnectionPayload,
+  ProviderConnection,
+  TokenStockAmounts,
+  TokenStockResponse,
+  ValidateProviderResult,
+} from '../types'
 import { normalizeConnection, request } from '../runtime'
 
 const connectionsEndpoints = {
@@ -120,6 +127,46 @@ const connectionsEndpoints = {
     request<{ success: boolean }>(`/api/connections/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  /**
+   * Token stock for every configured connection of one provider, keyed by
+   * connection id. Connections without a recorded stock are absent.
+   */
+  getTokenStock: (provider: string) =>
+    request<TokenStockResponse>(
+      `/api/connections/token-stock?provider=${encodeURIComponent(provider)}`
+    ),
+  /**
+   * Record a connection's token stock. Saving resets the usage baseline to
+   * now, so `remaining` starts at the full stock and drains with the
+   * gateway's own usage from that instant.
+   */
+  setTokenStock: (id: string, amounts: TokenStockAmounts) =>
+    request<{ id: string } & ConnectionTokenStock>(
+      `/api/connections/${encodeURIComponent(id)}/token-stock`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(amounts),
+      }
+    ),
+  /** Forget a connection's recorded token stock. */
+  clearTokenStock: (id: string) =>
+    request<{ status: string; id: string }>(
+      `/api/connections/${encodeURIComponent(id)}/token-stock`,
+      {
+        method: 'DELETE',
+      }
+    ),
+  /**
+   * Heal per-key connections whose model assignment is not yet persisted:
+   * the server proves each unpinned key's model from its live catalogue
+   * (legacy name match as fallback) and writes the enabledModels pin.
+   * Idempotent; `unresolved` lists keys neither path could place.
+   */
+  assignPerKeyModels: (provider: string) =>
+    request<{ provider: string; assigned: Record<string, string[]>; unresolved: string[] }>(
+      `/api/connections/model-assignment?provider=${encodeURIComponent(provider)}`,
+      { method: 'POST' }
+    ),
   testConnection: (id: string) =>
     request<{ valid: boolean; error?: string }>(`/api/providers/${encodeURIComponent(id)}/test`, {
       method: 'POST',

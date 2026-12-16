@@ -55,7 +55,7 @@ describe('nav model', () => {
   })
 
   it('hides only the defaults, and offers every row to the arrangement', () => {
-    expect(DEFAULT_HIDDEN_NAV_ENTRIES.map((entry) => entry.id)).toEqual(['plans', 'jailbreak'])
+    expect(DEFAULT_HIDDEN_NAV_ENTRIES.map((entry) => entry.id)).toEqual(['jailbreak'])
     for (const entry of DEFAULT_HIDDEN_NAV_ENTRIES) {
       expect(NAV_ORDER).toContain(entry.id)
       expect(ALWAYS_VISIBLE_NAV_IDS).not.toContain(entry.id)
@@ -74,11 +74,13 @@ describe('nav model', () => {
 })
 
 describe('default visibility', () => {
-  it('hides Plans and Jailbreak until a list is saved', () => {
-    expect([...DEFAULT_HIDDEN_NAV_IDS]).toEqual(['plans', 'jailbreak'])
-    for (const saved of [undefined, null, {}, 'plans', { hidden: 'plans' }]) {
+  it('hides Persona until a list is saved, and never Policies', () => {
+    expect([...DEFAULT_HIDDEN_NAV_IDS]).toEqual(['jailbreak'])
+    for (const saved of [undefined, null, {}, 'jailbreak', { hidden: 'jailbreak' }]) {
       const ids = renderedIds(saved)
-      expect(ids, JSON.stringify(saved)).not.toContain('plans')
+      expect(ids, JSON.stringify(saved)).not.toContain('jailbreak')
+      // Policies is required to mint a key, so it is visible out of the box.
+      expect(ids, JSON.stringify(saved)).toContain('policies')
       // Security was never a default and must stay visible out of the box.
       expect(ids, JSON.stringify(saved)).toContain('security')
       expect(ids, JSON.stringify(saved)).toContain('settings')
@@ -91,11 +93,12 @@ describe('default visibility', () => {
   })
 
   it('blocks the default-hidden tab until the operator restores it', () => {
-    expect(isNavHidden('plans', undefined)).toBe(true)
+    expect(isNavHidden('jailbreak', undefined)).toBe(true)
+    expect(isNavHidden('policies', undefined)).toBe(false)
     // Security is no longer a default: only a saved list hides it.
     expect(isNavHidden('security', undefined)).toBe(false)
     expect(isNavHidden('security', { hidden: [] })).toBe(false)
-    expect(isNavHidden('plans', { hidden: ['plans'] })).toBe(true)
+    expect(isNavHidden('policies', { hidden: ['policies'] })).toBe(true)
   })
 })
 
@@ -149,8 +152,8 @@ describe('stored hide list', () => {
   })
 
   it('starts from the defaults when nothing was saved', () => {
-    expect(setNavVisible(undefined, 'plans', true)).toEqual(['jailbreak'])
-    expect(setNavVisible(undefined, 'quota', false)).toEqual(['quota', 'jailbreak', 'plans'])
+    expect(setNavVisible(undefined, 'jailbreak', true)).toEqual([])
+    expect(setNavVisible(undefined, 'quota', false)).toEqual(['quota', 'jailbreak'])
   })
 
   it('survives a junk payload without losing a valid entry', () => {
@@ -193,8 +196,8 @@ describe('active highlighting', () => {
 
 describe('sidebar arrangement', () => {
   it('keeps only ids that address a row, in stored order', () => {
-    expect(normalizeNavOrder({ order: ['plans', 'plans', 'not-an-entry', 'QUOTA', 7] })).toEqual([
-      'plans',
+    expect(normalizeNavOrder({ order: ['policies', 'policies', 'not-an-entry', 'QUOTA', 7] })).toEqual([
+      'policies',
       'quota',
     ])
     // A bare array is what the helpers hand back in, so it reads too.
@@ -208,7 +211,7 @@ describe('sidebar arrangement', () => {
     }
     // Every row is drawn exactly once, in some order, however the stored
     // arrangement was written.
-    const drawn = groupIds(arrangedNavGroups({ order: ['plans', 'endpoint'] }))
+    const drawn = groupIds(arrangedNavGroups({ order: ['policies', 'endpoint'] }))
     expect(drawn.length).toBe(NAV_ORDER.length)
     for (const id of NAV_ORDER) expect(drawn).toContain(id)
   })
@@ -220,15 +223,16 @@ describe('sidebar arrangement', () => {
   })
 
   it('moves a row one place inside its own container', () => {
-    // Declaration order is endpoint, playground, connections; moving
-    // connections up one swaps it with playground, so endpoint stays first.
-    expect(moveNavEntry([], 'connections', -1).slice(0, 3)).toEqual([
+    // Declaration order is endpoint, policies, playground, connections;
+    // moving connections up one swaps it with playground.
+    expect(moveNavEntry([], 'connections', -1).slice(0, 4)).toEqual([
       'endpoint',
+      'policies',
       'connections',
       'playground',
     ])
     // Past an end: unchanged, which is what a disabled arrow relies on.
-    expect(moveNavEntry([], 'endpoint', -1).slice(0, 2)).toEqual(['endpoint', 'playground'])
+    expect(moveNavEntry([], 'endpoint', -1).slice(0, 2)).toEqual(['endpoint', 'policies'])
   })
 
   it('keeps an accordion whole and its children in their own container', () => {
@@ -306,6 +310,7 @@ describe('sidebar presets', () => {
     expect(navPresetHidden('super-lite').length).toBeGreaterThan(navPresetHidden('simple').length)
     expect(renderedIds({ hidden: navPresetHidden('super-lite') })).toEqual([
       'endpoint',
+      'policies',
       'connections',
       'combos',
       'analytics',

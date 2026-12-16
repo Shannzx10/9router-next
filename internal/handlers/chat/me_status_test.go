@@ -181,23 +181,22 @@ func TestMeStatusSecondRowEveryDayOfTheYear(t *testing.T) {
 func TestHandleMeStatusPayload(t *testing.T) {
 	repo := openMeTestRepo(t)
 	h := NewChatHandler(repo)
-	key := newMeSelfServiceKey(t, repo, "kstatus", "sk-me-status-0000000001")
-	key.RateLimitRPM = new(60)
-	key.RateLimitRPH = new(600)
-	key.RateLimitRPD = new(6000)
-	key.RateLimitTPM = new(90000)
-	key.RateLimitConcurrency = new(4)
-	key.TokenQuota = new(1000)
-	key.LimitMicros = 2_000_000
-	key.LimitTokens = 500
-	key.BudgetPeriod = "monthly"
-	key.AlertPct = 80
-	key.HardCutoff = true
-	key.ContextLimit = new(128000)
-	if err := repo.SetAllowedModels(key.ID, []string{"gpt-4o", "claude-*"}); err != nil {
-		t.Fatalf("SetAllowedModels: %v", err)
+	key := newMeSelfServiceKey(t, repo, "kstatus", "<redacted>")
+	// Limits live on the policy; /me must report them from there.
+	pol, err := repo.CreatePolicy(db.Policy{
+		Name: "me-status", RateLimitRPM: 60, RateLimitRPH: 600, RateLimitRPD: 6000,
+		RateLimitTPM: 90000, RateLimitConcurrency: 4, TokenQuota: 1000,
+		LimitMicros: 2_000_000, LimitTokens: 500, BudgetPeriod: "monthly",
+		AlertPct: 80, HardCutoff: true, ContextLimit: 128000,
+		ModelAccess: []string{"gpt-4o", "claude-*"},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-
+	if err := repo.SetApiKeyPolicy(key.ID, pol.ID); err != nil {
+		t.Fatal(err)
+	}
+	key.PolicyID = &pol.ID
 	now := time.Now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	weekStart := today.AddDate(0, 0, -int((today.Weekday()+6)%7))

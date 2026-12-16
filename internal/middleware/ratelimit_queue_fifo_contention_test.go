@@ -22,6 +22,7 @@ func TestQueueFIFOUnderContention(t *testing.T) {
 	)
 	for round := 0; round < 30; round++ {
 		rl := NewRateLimiter(time.Minute)
+		rl.SetPolicySource(stubPolicies{})
 		if _, ok := rl.Acquire(context.Background(), key, 0, 1, 0); !ok {
 			t.Fatal("failed to take the only slot")
 		}
@@ -131,6 +132,7 @@ func TestQueueMixedAxisAdmitsCorrectly(t *testing.T) {
 // not just one: with a cap of 3 and 10 waiters, all 10 must eventually run.
 func TestQueueDrainsWithMultipleSlots(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const (
 		key     = "drain"
 		slots   = 3
@@ -175,6 +177,7 @@ func TestQueueDrainsWithMultipleSlots(t *testing.T) {
 // it fires, so the timer map cannot grow without bound across many windows.
 func TestQueueWindowTimersAreCleanedUp(t *testing.T) {
 	rl := NewRateLimiter(60 * time.Millisecond)
+	rl.SetPolicySource(stubPolicies{})
 	const key = "timers"
 
 	// Fill the window and queue a waiter that will be admitted on rollover.
@@ -205,6 +208,7 @@ func TestQueueWindowTimersAreCleanedUp(t *testing.T) {
 // would strand that caller until its timeout.
 func TestEvictionNeverStrandsParkedWaiter(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// Queue a waiter on a key that occupies NO concurrency slot: RPM-only, with
 	// the window full. This is the case keyBusy does NOT cover.

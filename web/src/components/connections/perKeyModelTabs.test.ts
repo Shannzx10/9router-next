@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import {
   connectionModelId,
+  connectionModelResolution,
   groupConnectionsByModel,
-  OTHER_MODEL_TAB,
+  needsModelAssignment,
 } from './perKeyModelTabs'
 
 const MODELS = [
   { id: 'zai-org/GLM-5.3', name: 'GLM-5.3' },
   { id: 'Qwen/Qwen3.6-27B', name: 'Qwen3.6-27B' },
-  { id: 'google/gemma-4-31b-it', name: 'Gemma 4 31B' },
-  { id: 'thinkingmachines/inkling-small', name: 'Inkling Small' },
+  { id: 'google/gemma-4-31B-it', name: 'Gemma 4 31B' },
+  { id: 'thinkingmachines/Inkling-Small', name: 'Inkling Small' },
 ]
 
 describe('connectionModelId', () => {
@@ -30,7 +31,7 @@ describe('connectionModelId', () => {
   test('legacy name match', () => {
     expect(connectionModelId({ name: 'GLM-5.3' }, MODELS)).toBe('zai-org/GLM-5.3')
     expect(connectionModelId({ name: 'Gemma 4 31B key 2' }, MODELS)).toBe(
-      'google/gemma-4-31b-it',
+      'google/gemma-4-31B-it',
     )
   })
 
@@ -38,10 +39,59 @@ describe('connectionModelId', () => {
     expect(connectionModelId({ name: 'mystery key' }, MODELS)).toBeNull()
     expect(connectionModelId({}, MODELS)).toBeNull()
   })
+
+  test('renamed key with a pin stays in its model tab', () => {
+    // Regression: a legacy GLM key renamed "HG 1" vanished from the GLM
+    // tab because its assignment came from the name alone. With the pin
+    // persisted, the name is free text.
+    const conn = {
+      name: 'HG 1',
+      providerSpecificData: { enabledModels: ['zai-org/GLM-5.3'] },
+    }
+    expect(connectionModelId(conn, MODELS)).toBe('zai-org/GLM-5.3')
+    const groups = groupConnectionsByModel([conn], MODELS)
+    expect(groups).toHaveLength(4)
+    expect(groups[0].connections.length).toBe(1)
+  })
+
+  test('resolution reports its source', () => {
+    expect(
+      connectionModelResolution(
+        { name: 'x', providerSpecificData: { enabledModels: ['zai-org/GLM-5.3'] } },
+        MODELS,
+      ),
+    ).toEqual({ modelId: 'zai-org/GLM-5.3', source: 'pin' })
+    expect(connectionModelResolution({ assignedModel: 'Qwen/Qwen3.6-27B' }, MODELS)).toEqual({
+      modelId: 'Qwen/Qwen3.6-27B',
+      source: 'assigned',
+    })
+    expect(connectionModelResolution({ name: 'GLM-5.3' }, MODELS)).toEqual({
+      modelId: 'zai-org/GLM-5.3',
+      source: 'name',
+    })
+    expect(connectionModelResolution({ name: 'HG 1' }, MODELS)).toEqual({
+      modelId: null,
+      source: null,
+    })
+  })
+})
+
+describe('needsModelAssignment', () => {
+  test('only pinned connections are durable', () => {
+    expect(
+      needsModelAssignment(
+        { name: 'HG 1', providerSpecificData: { enabledModels: ['zai-org/GLM-5.3'] } },
+        MODELS,
+      ),
+    ).toBe(false)
+    expect(needsModelAssignment({ name: 'GLM-5.3' }, MODELS)).toBe(true)
+    expect(needsModelAssignment({ assignedModel: 'Qwen/Qwen3.6-27B' }, MODELS)).toBe(true)
+    expect(needsModelAssignment({ name: 'HG 1' }, MODELS)).toBe(true)
+  })
 })
 
 describe('groupConnectionsByModel', () => {
-  test('every catalog model gets a tab; Other only when non-empty', () => {
+  test('exactly the catalog tabs, even with zero keys', () => {
     const groups = groupConnectionsByModel(
       [{ name: 'GLM-5.3' }, { name: 'Qwen3.6-27B' }],
       MODELS,
@@ -55,11 +105,19 @@ describe('groupConnectionsByModel', () => {
     expect(groups.map((g) => g.connections.length)).toEqual([1, 1, 0, 0])
   })
 
-  test('unmatched connections land in Other, none disappear', () => {
-    const conns = [{ name: 'GLM-5.3' }, { name: '???' }, {}]
+  test('unresolved connections stay visible in the first tab, no Other tab', () => {
+    const conns = [{ name: 'Qwen3.6-27B' }, { name: 'HG 1' }, {}]
     const groups = groupConnectionsByModel(conns, MODELS)
-    const other = groups.find((g) => g.tab.id === OTHER_MODEL_TAB)
-    expect(other?.connections.length).toBe(2)
+    expect(groups.map((g) => g.tab.name)).toEqual([
+      'GLM-5.3',
+      'Qwen3.6-27B',
+      'Gemma 4 31B',
+      'Inkling Small',
+    ])
+    // The two unresolved keys sit in the first tab pending assignment;
+    // none disappear.
+    expect(groups[0].connections.length).toBe(2)
+    expect(groups[1].connections.length).toBe(1)
     expect(groups.reduce((n, g) => n + g.connections.length, 0)).toBe(conns.length)
   })
 })

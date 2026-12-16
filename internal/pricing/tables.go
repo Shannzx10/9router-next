@@ -432,6 +432,20 @@ var (
 			"pixtral-12b-2409":          {InputPer1M: 0.15, OutputPer1M: 0.15},
 			"pixtral-large-latest":      {InputPer1M: 2.0, OutputPer1M: 6.0},
 		},
+		// Hoonify (app.hoonify.ai) published per-1M input/output/cache-read
+		// rates, operator-verified 2026-12-15. Provider-scoped on purpose:
+		// the same GLM/Qwen families price differently elsewhere
+		// (commandcode's GLM-5.3 cache read is 0.26, not 0.18), and
+		// Gemma/Inkling have no canonical or pattern row, so without this
+		// block they recorded $0. Reasoning and cache-creation rates are
+		// unpublished, so they stay zero and CalculateCost falls back to
+		// output/input the way upstream does.
+		"hoonify": {
+			"zai-org/GLM-5.3":                {InputPer1M: 1.40, OutputPer1M: 4.40, CachedPer1M: 0.18},
+			"Qwen/Qwen3.6-27B":               {InputPer1M: 0.32, OutputPer1M: 3.20, CachedPer1M: 0.15},
+			"google/gemma-4-31B-it":          {InputPer1M: 0.12, OutputPer1M: 0.38, CachedPer1M: 0.09},
+			"thinkingmachines/Inkling-Small": {InputPer1M: 0.50, OutputPer1M: 1.20, CachedPer1M: 0.10},
+		},
 	}
 )
 

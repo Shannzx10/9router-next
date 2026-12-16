@@ -84,6 +84,7 @@ func TestE2E_Opencode_MuseSpark_Mock_NonStream_ToolCall(t *testing.T) {
 
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
+	enableNoAuthProviders(t, database, "opencode")
 
 	// Seed opencode connection with mock BaseURL
 	ocData, _ := json.Marshal(map[string]any{
@@ -203,6 +204,7 @@ func TestE2E_Opencode_MuseSpark_Mock_Stream_ToolCall(t *testing.T) {
 
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
+	enableNoAuthProviders(t, database, "opencode")
 
 	ocData, _ := json.Marshal(map[string]any{
 		"apiKey":  "mock-stream-key",
@@ -282,6 +284,7 @@ func TestE2E_Opencode_MuseSpark_Mock_Vision(t *testing.T) {
 
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
+	enableNoAuthProviders(t, database, "opencode")
 
 	ocData, _ := json.Marshal(map[string]any{
 		"apiKey":  "mock-vision-key",
@@ -407,6 +410,7 @@ func TestE2E_Opencode_SpaceBunny_ChatCompletions_Shape(t *testing.T) {
 
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
+	enableNoAuthProviders(t, database, "opencode")
 
 	ocData, _ := json.Marshal(map[string]any{
 		"apiKey":  "public",

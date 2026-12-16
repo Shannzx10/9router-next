@@ -2,10 +2,10 @@ package dashboard
 
 import (
 	json "encoding/json/v2"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -31,29 +31,16 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	privileged := middleware.CallerIsDashboardPrivileged(h.Repo, r)
-	// Access is a second table, so it is read in one query for the whole list
-	// rather than once per key. A read failure must NOT read as "no
-	// restriction": the gate fails closed on exactly that error (see
-	// internal/handlers/chat/access.go), so reporting the keys as unrestricted
-	// here would have the dashboard advertise an open key the request path is
-	// in fact denying. Every key is reported restricted-with-nothing-allowed
-	// instead, which is the safe direction and matches what the gate will do.
-	allowlists, err := h.Repo.GetAllowedModelsForKeys(apiKeyIDs(keys))
-	accessReadFailed := err != nil
+	// The policy of every key on the page is one joined query (§4.A). A
+	// read failure must NOT read as "no restriction": the gate fails closed
+	// on exactly that error, so every key is reported
+	// restricted-with-nothing-allowed instead of advertising an open key
+	// the request path is in fact denying.
+	policies, polErr := h.Repo.GetPoliciesForKeys(apiKeyIDs(keys))
+	accessReadFailed := polErr != nil
 	if accessReadFailed {
-		log.Error("apikeys", "read model allowlists for the key list failed; reporting every key as restricted", "error", err)
-		allowlists = map[string][]string{}
-	}
-	// The effective policy is the key's own rows unioned with its plan's, which
-	// is what the gate enforces. The plan half is one joined query for the whole
-	// page for the same reason the allowlist is.
-	plans, planErr := h.Repo.GetPlansForKeys(apiKeyIDs(keys))
-	if planErr != nil && !errors.Is(planErr, db.ErrNoPlansTable) {
-		// The plan half of the union is unknown for every key on this page, so
-		// the union is unknown — the same fail-closed answer as above rather
-		// than reporting the own rows as if they were the whole policy.
-		log.Error("apikeys", "read plans for the key list failed; reporting every key as restricted", "error", planErr)
-		accessReadFailed = true
+		log.Error("apikeys", "read policies for the key list failed; reporting every key as restricted", "error", polErr)
+		policies = map[string]db.Policy{}
 	}
 
 	// The spend a tokenQuota is measured against is one statement for the
@@ -62,9 +49,6 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 	// on a ledger past a hundred thousand rows.
 	usage, usageErr := h.Repo.GetApiKeyTokenUsageForKeys(r.Context(), keys)
 	if usageErr != nil {
-		// A read failure reports 0 rather than failing the listing, because
-		// the progress bar is informational; the limiter enforces the same
-		// quota from the same repository read on the request path.
 		log.Warn("apikeys", "usage read for the key list failed; reporting zero spend", "error", usageErr)
 		usage = map[string]int{}
 	}
@@ -74,63 +58,43 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 		if k == nil {
 			continue
 		}
+		pol := policies[k.ID]
 		var access keyAccess
 		if accessReadFailed {
 			access = keyAccess{Restricted: true, Allow: []string{}}
 		} else {
-			// The key's rows alone understate the policy whenever a plan is
-			// attached, and the direction is always widening (see
-			// withPlanPatterns), so the union is what "what may this key call"
-			// has to answer.
-			access = accessFromPatterns(unionModelPatterns(allowlists[k.ID], plans[k.ID].AllowedModels))
+			access = accessFromPatterns(pol.ModelAccess)
 		}
 		sanitized = append(sanitized, map[string]any{
-			// The Node dashboard reads access{restricted,allow}; Go's own
-			// clients read the columns above. `access` is the EFFECTIVE policy
-			// — the key's rows unioned with its plan's — because that is what
-			// the gate enforces and what an operator reading the list means by
-			// "what may this key call".
+			// `access` is the policy's model access in the Node shape —
+			// what the gate enforces.
 			"access": access,
 			"id":     k.ID, "key": apiKeySecretFor(k, privileged), "keyDisplay": apiKeyDisplay(k), "name": k.Name,
 			"machineId": k.MachineID, "isActive": k.IsActive, "createdAt": k.CreatedAt,
-			// The governance columns belong in the list, not only behind a
-			// per-key fetch: the dashboard has to tell a constrained key from
-			// an unconstrained one at a glance, and omitting them here made
-			// every row read as "unrestricted" no matter what was set.
-			"rateLimitRpm":         intOrZero(k.RateLimitRPM),
-			"rateLimitTpm":         intOrZero(k.RateLimitTPM),
-			"rateLimitConcurrency": intOrZero(k.RateLimitConcurrency),
-			"rateLimitRph":         intOrZero(k.RateLimitRPH),
-			"rateLimitRpd":         intOrZero(k.RateLimitRPD),
-			"tokenQuota":           intOrZero(k.TokenQuota),
-			"queueTimeoutMs":       intOrZero(k.QueueTimeoutMs),
-			// F-2 per-period budget. They travel with the row for the same
-			// reason the rate limits do: a key with a ceiling configured has to
-			// be distinguishable from one without at a glance, and omitting
-			// them made every row read as unbudgeted.
-			"limitMicros":  k.LimitMicros,
-			"limitTokens":  k.LimitTokens,
-			"budgetPeriod": k.BudgetPeriod,
-			"alertPct":     k.AlertPct,
-			"hardCutoff":   k.HardCutoff,
-			// F-3 plan assignment. It travels with the row because a plan can
-			// arm the budget while every column on the key reads zero: the
-			// policy modal uses it to decide the spend read is worth paying,
-			// and the read endpoint then reports the plan-resolved ceiling.
-			"planId": stringOrEmpty(k.PlanID),
-			// The context ceiling of one request. 0 means the model's own
-			// window applies.
-			"contextLimit": intOrZero(k.ContextLimit),
-			"expiresAt":    stringOrEmpty(k.ExpiresAt),
-			"lastUsedAt":   stringOrEmpty(k.LastUsedAt),
-			"usedCount":    intOrZero(k.UsedCount),
-			"metadata":     stringOrEmpty(k.Metadata),
-			// #365 The spend a tokenQuota is measured against. The dashboard
-			// renders it against the quota as a progress bar and offers a
-			// reset, so it has to travel with the row: without it every
-			// exhausted key looked untouched and every untouched one looked
-			// exhausted.
-			"usedTokens": usage[k.ID],
+			// The one policy governing this key.
+			"policyId":   pol.ID,
+			"policyName": pol.Name,
+			// Effective limit fields, read from the policy (never the key's
+			// legacy columns) so a constrained key is distinguishable at a
+			// glance and older clients keep reading truthful values.
+			"rateLimitRpm":         pol.RateLimitRPM,
+			"rateLimitTpm":         pol.RateLimitTPM,
+			"rateLimitConcurrency": pol.RateLimitConcurrency,
+			"rateLimitRph":         pol.RateLimitRPH,
+			"rateLimitRpd":         pol.RateLimitRPD,
+			"tokenQuota":           pol.TokenQuota,
+			"queueTimeoutMs":       pol.QueueTimeoutMs,
+			"limitMicros":          pol.LimitMicros,
+			"limitTokens":          pol.LimitTokens,
+			"budgetPeriod":         pol.BudgetPeriod,
+			"alertPct":             pol.AlertPct,
+			"hardCutoff":           pol.HardCutoff,
+			"contextLimit":         pol.ContextLimit,
+			"expiresAt":            stringOrEmpty(k.ExpiresAt),
+			"lastUsedAt":           stringOrEmpty(k.LastUsedAt),
+			"usedCount":            intOrZero(k.UsedCount),
+			"metadata":             stringOrEmpty(k.Metadata),
+			"usedTokens":           usage[k.ID],
 		})
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, sanitized)
@@ -212,8 +176,41 @@ func stringOrEmpty(v *string) string {
 // id now (#365), and the list does not carry it: the dashboard's progress bar
 // needs the spend, and the reset action reads the mark from its own response.
 
-// HandleCreateApiKey handles POST /api/keys.
-// Creates new apiKey (generates uuid if empty, or key if empty sk-...).
+// legacyKeyPolicyFields are the pre-policy per-key governance fields. They
+// are REJECTED (400), never ignored: silently dropping a quota an operator
+// believed they set is the exact bug the policy entity exists to kill.
+// Limits live on the policy now; assign or edit one instead.
+var legacyKeyPolicyFields = []string{
+	"rateLimitRpm", "rateLimitTpm", "rateLimitRph", "rateLimitRpd",
+	"rateLimitConcurrency", "tokenQuota", "queueTimeoutMs", "contextLimit",
+	"limitMicros", "limitTokens", "budgetPeriod", "alertPct", "hardCutoff",
+	"planId", "access", "allowedModels", "modelAccess",
+}
+
+// rejectLegacyKeyPolicyFields answers 400 when a key write body carries a
+// pre-policy governance field. It reports whether the request may proceed.
+func rejectLegacyKeyPolicyFields(w http.ResponseWriter, body []byte) bool {
+	if len(body) == 0 {
+		return true
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return true // the typed decode below reports invalid JSON
+	}
+	for _, field := range legacyKeyPolicyFields {
+		if _, ok := raw[field]; ok {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest,
+				field+" is a policy field now; set it on the key's policy (PUT /api/policies/{id}) instead")
+			return false
+		}
+	}
+	return true
+}
+
+// HandleCreateApiKey handles POST /api/keys {name, policyId, expiresAt?}.
+// policyId is REQUIRED and must resolve: every key carries exactly one
+// policy. When expiresAt is absent and the policy's expiryDays > 0, the
+// key expires that many days after creation.
 func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -221,21 +218,18 @@ func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Req
 		return
 	}
 	defer r.Body.Close()
+	if !rejectLegacyKeyPolicyFields(w, body) {
+		return
+	}
 
 	var req struct {
 		ID        string `json:"id"`
 		Key       string `json:"key"`
 		Name      string `json:"name"`
 		MachineID string `json:"machineId"`
-		// TokenQuota caps the key's cumulative prompt+completion tokens
-		// (0 = no limit). It is accepted here so an operator can bound a key
-		// at the moment they create it, instead of creating it unbounded and
-		// then hunting for the policy dialog to set the ceiling.
-		TokenQuota *int `json:"tokenQuota"`
-		// ContextLimit caps the context window one request from the key may
-		// use, in tokens. A separate axis from the quota, which bounds what
-		// the key may spend over its whole life.
-		ContextLimit *int `json:"contextLimit"`
+		PolicyID  string `json:"policyId"`
+		ExpiresAt string `json:"expiresAt"`
+		Metadata  string `json:"metadata"`
 	}
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &req); err != nil {
@@ -243,27 +237,41 @@ func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	// The name is trimmed and capped here for the same reason PUT caps it: it
-	// rides along on every /api/keys listing and is rendered in the dashboard
-	// list, so a pasted megabyte would be echoed on every call. Trimming also
-	// stores a whitespace-only name as empty rather than as a row the table
-	// renders blank, which is what the operator typed by accident.
 	req.Name = strings.TrimSpace(req.Name)
 	if len(req.Name) > maxAPIKeyNameLen {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "name is too long")
 		return
 	}
-
-	// Validated before the insert, so a refused limit leaves no key behind.
-	quota, err := mergeLimit(req.TokenQuota, nil)
-	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "tokenQuota: "+err.Error())
+	req.PolicyID = strings.TrimSpace(req.PolicyID)
+	if req.PolicyID == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "policyId is required")
 		return
 	}
-	contextLimit, err := mergeLimit(req.ContextLimit, nil)
-	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "contextLimit: "+err.Error())
+	// Templates are seeded at bootstrap; ensure again so a fixture database
+	// that never bootstrapped still resolves the preselected template.
+	if err := db.EnsurePolicyTemplates(h.Repo.RawDB()); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	pol, err := h.Repo.GetPolicy(req.PolicyID)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "unknown policyId: "+req.PolicyID)
+		return
+	}
+	expiresAt := strings.TrimSpace(req.ExpiresAt)
+	if expiresAt != "" {
+		if err := validateAPIKeyExpiry(expiresAt); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else if pol.ExpiryDays > 0 {
+		expiresAt = time.Now().UTC().AddDate(0, 0, pol.ExpiryDays).Format(time.RFC3339)
+	}
+	if req.Metadata != "" {
+		if err := validateAPIKeyMetadata(strings.TrimSpace(req.Metadata)); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 
 	if req.ID == "" {
@@ -273,27 +281,33 @@ func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Req
 		req.Key = "sk-" + strings.ReplaceAll(uuid.New().String(), "-", "")
 	}
 
-	// The key, its display mask, and any initial ceilings are written
-	// atomically in one transaction. If configuring the limits fails, the
-	// transaction rolls back and leaves no unbounded key in the ledger.
 	params := db.CreateApiKeyParams{
-		ID:           req.ID,
-		Key:          req.Key,
-		Name:         req.Name,
-		MachineID:    req.MachineID,
-		KeyDisplay:   keikey.Mask(req.Key),
-		TokenQuota:   quota,
-		ContextLimit: contextLimit,
+		ID:         req.ID,
+		Key:        req.Key,
+		Name:       req.Name,
+		MachineID:  req.MachineID,
+		KeyDisplay: keikey.Mask(req.Key),
+		PolicyID:   pol.ID,
+		ExpiresAt:  expiresAt,
 	}
 	if err := h.Repo.CreateApiKeyWithLimits(r.Context(), params); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if req.Metadata != "" {
+		if err := h.Repo.SetApiKeyMetadata(req.ID, strings.TrimSpace(req.Metadata)); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"id":     req.ID,
-		"key":    req.Key,
+		"status":     "ok",
+		"id":         req.ID,
+		"key":        req.Key,
+		"policyId":   pol.ID,
+		"policyName": pol.Name,
+		"expiresAt":  expiresAt,
 	})
 }
 
@@ -373,12 +387,15 @@ func (h *DashboardHandler) HandleResetApiKeyQuota(w http.ResponseWriter, r *http
 		used = 0
 	}
 
+	pol, _ := h.Repo.GetPolicyForKeyID(id)
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":       "ok",
 		"id":           id,
 		"usedTokens":   used,
-		"tokenQuota":   intOrZero(existing.TokenQuota),
-		"contextLimit": intOrZero(existing.ContextLimit),
+		"tokenQuota":   pol.TokenQuota,
+		"contextLimit": pol.ContextLimit,
+		"policyId":     pol.ID,
+		"policyName":   pol.Name,
 		// The mark is a usageHistory row id, so it is reported as one: a
 		// timestamp here would invite callers to compare it with the
 		// second-precision stamp in the history and get the boundary wrong.

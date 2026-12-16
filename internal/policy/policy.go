@@ -1,20 +1,18 @@
-// Package policy resolves the effective policy for one API key: the reusable
-// plan template assigned to the key, overlaid with the key's own columns.
+// Package policy resolves the effective policy for one API key: the single
+// policy row the key's policyId points at. There is no overlay any more —
+// plans and per-key limit columns are legacy migration source, and no
+// enforcement surface reads them.
 //
 // It exists so there is exactly ONE answer to "what limits does this key
-// have?". The rate limiter reads RPM, TPM and concurrency from here instead of
-// off the key's columns directly, and the model gate unions the plan's
-// allowlist with the key's; a plan and a key override that were resolved
-// independently would drift into two different answers for the same request.
+// have?". The rate limiter, the budget engine, the context ceiling and the
+// model gate all read the same resolved value.
 //
-// Precedence, least specific first:
-//
-//  1. the operator's global rate-limit default (supplied by the caller),
-//  2. the plan assigned to the key,
-//  3. the key's own column, when set (> 0 / non-empty).
-//
-// A key with no plan (`planId` empty) resolves to exactly what its columns
-// say, so every key minted before this feature behaves as it did before.
+// Fail mode: Resolve fails OPEN. A missing policy or a failed read returns
+// the zero policy (no limits), preserving the pre-policy behaviour of this
+// layer: a broken policy read must not refuse traffic the key has always
+// been allowed to send. The model-access gate is the deliberate exception —
+// it reads the policy itself and fails CLOSED with 503, as it always has.
+// Do not unify the two silently; they are different contracts.
 package policy
 
 import (
@@ -24,36 +22,35 @@ import (
 	"9router/proxy/internal/models"
 )
 
-// PlanSource loads one plan by id. *db.Repo satisfies it.
-type PlanSource interface {
-	GetPlan(id string) (db.Plan, error)
+// Source loads one policy by id. *db.Repo satisfies it.
+type Source interface {
+	GetPolicy(id string) (db.Policy, error)
 }
 
+// PlanSource is the pre-policy name for Source, kept so wiring code that
+// still says "plan" compiles while it is renamed. It resolves policies.
+type PlanSource = Source
+
 // EffectivePolicy is the resolved policy for one API key.
-//
-// The budget fields (LimitMicros, LimitTokens, Period, AlertPct, HardCutoff)
-// are carried here so the budget engine reads them from the same resolution
-// the limiter uses; before the budget engine lands they are inert data.
 type EffectivePolicy struct {
-	PlanID string
-	RPM    int
-	TPM    int
-	// RPH and RPD are the hourly and daily request ceilings. RPM alone cannot
-	// express a reseller tier like "10k a day" without also capping the minute.
-	RPH int
-	RPD int
-	// Concurrency caps how many requests the key may have in flight.
-	Concurrency int
-	// QueueTimeoutMs is a per-key wait budget for a free concurrency slot.
+	PolicyID   string
+	PolicyName string
+	// PlanID is the pre-policy field name, kept equal to PolicyID for
+	// callers not yet renamed. New code reads PolicyID.
+	PlanID         string
+	RPM            int
+	TPM            int
+	RPH            int
+	RPD            int
+	Concurrency    int
 	QueueTimeoutMs int
 	// TokenQuota caps the key's cumulative prompt+completion tokens across
-	// its lifetime. It is never inherited from a plan: a plan's LimitTokens
-	// is a per-period budget, which is a different guarantee.
+	// its lifetime, measured per key even when the policy is shared.
 	TokenQuota int
-	// LimitMicros is the per-period spend ceiling in USD micros (integer, so
-	// no float rounding can let a key overdraw).
+	// ContextLimit caps the context window one request may use.
+	ContextLimit int
+	// LimitMicros / LimitTokens are the per-period budget ceilings.
 	LimitMicros int64
-	// LimitTokens is the per-period token ceiling.
 	LimitTokens int64
 	// Period is the budget window: daily | weekly | monthly | total.
 	Period string
@@ -61,105 +58,60 @@ type EffectivePolicy struct {
 	AlertPct int
 	// HardCutoff refuses the request once the period budget is exhausted.
 	HardCutoff bool
-	// AllowedModels is the plan's model allowlist, if any. The model gate
-	// unions it with the key's own allowlist.
+	// ExpiryDays is the relative expiry applied at key creation; the key's
+	// absolute expiresAt is what auth enforces.
+	ExpiryDays int
+	// ModelAccess is the policy's model pattern list (globs plus !deny).
+	// Empty means no restriction.
+	ModelAccess []string
+	// AllowedModels mirrors ModelAccess under its pre-policy name.
 	AllowedModels []string
 }
 
-// Resolve returns the effective policy for a key.
-//
-// A nil key resolves to the zero policy, and a nil PlanSource means the
-// install has no plans wired, both of which leave the caller's global default
-// in charge.
-func Resolve(plans PlanSource, key *models.APIKey) EffectivePolicy {
+// Resolve returns the effective policy for a key. A nil key, a key with no
+// policyId, a nil Source, or a failed/missing policy read all resolve to
+// the zero policy (fail-open, see package doc).
+func Resolve(src Source, key *models.APIKey) EffectivePolicy {
 	var out EffectivePolicy
-	if key == nil {
+	if key == nil || src == nil || key.PolicyID == nil {
 		return out
 	}
-	applyPlan(&out, plans, key.PlanID)
-	applyKeyOverrides(&out, key)
-	return out
-}
-
-// applyPlan fills the policy from the key's plan.
-//
-// A failed or missing plan read degrades to "no plan" rather than failing the
-// request: a broken policy read must not refuse traffic the key has always
-// been allowed to send. The model allowlist makes the same choice.
-func applyPlan(out *EffectivePolicy, plans PlanSource, planID *string) {
-	if plans == nil || planID == nil {
-		return
-	}
-	id := strings.TrimSpace(*planID)
+	id := strings.TrimSpace(*key.PolicyID)
 	if id == "" {
-		return
+		return out
 	}
-	plan, err := plans.GetPlan(id)
+	p, err := src.GetPolicy(id)
 	if err != nil {
-		return
+		return out
 	}
-	out.PlanID = plan.ID
-	out.RPM = plan.RPMLimit
-	out.TPM = plan.TPMLimit
-	out.RPH = plan.RPHLimit
-	out.RPD = plan.RPDLimit
-	out.Concurrency = plan.ConcurrencyLimit
-	out.LimitMicros = plan.LimitMicros
-	out.LimitTokens = plan.LimitTokens
-	out.Period = plan.Period
-	out.AlertPct = plan.AlertPct
-	out.HardCutoff = plan.HardCutoff
-	out.AllowedModels = plan.AllowedModels
+	return FromPolicy(p)
 }
 
-// applyKeyOverrides lets the key's own columns win where they are set.
-//
-// Only a positive value overrides: 0 means "not set" in every one of these
-// columns, which is what keeps a plan from being silently flattened by a key
-// that never configured the field.
-func applyKeyOverrides(out *EffectivePolicy, key *models.APIKey) {
-	if v := derefInt(key.RateLimitRPM); v > 0 {
-		out.RPM = v
+// FromPolicy projects a stored policy onto the effective shape.
+func FromPolicy(p db.Policy) EffectivePolicy {
+	access := p.ModelAccess
+	if access == nil {
+		access = []string{}
 	}
-	if v := derefInt(key.RateLimitTPM); v > 0 {
-		out.TPM = v
+	return EffectivePolicy{
+		PolicyID:       p.ID,
+		PolicyName:     p.Name,
+		PlanID:         p.ID,
+		RPM:            p.RateLimitRPM,
+		TPM:            p.RateLimitTPM,
+		RPH:            p.RateLimitRPH,
+		RPD:            p.RateLimitRPD,
+		Concurrency:    p.RateLimitConcurrency,
+		QueueTimeoutMs: p.QueueTimeoutMs,
+		TokenQuota:     p.TokenQuota,
+		ContextLimit:   p.ContextLimit,
+		LimitMicros:    p.LimitMicros,
+		LimitTokens:    p.LimitTokens,
+		Period:         p.BudgetPeriod,
+		AlertPct:       p.AlertPct,
+		HardCutoff:     p.HardCutoff,
+		ExpiryDays:     p.ExpiryDays,
+		ModelAccess:    access,
+		AllowedModels:  access,
 	}
-	if v := derefInt(key.RateLimitRPH); v > 0 {
-		out.RPH = v
-	}
-	if v := derefInt(key.RateLimitRPD); v > 0 {
-		out.RPD = v
-	}
-	if v := derefInt(key.RateLimitConcurrency); v > 0 {
-		out.Concurrency = v
-	}
-	if v := derefInt(key.QueueTimeoutMs); v > 0 {
-		out.QueueTimeoutMs = v
-	}
-	if v := derefInt(key.TokenQuota); v > 0 {
-		out.TokenQuota = v
-	}
-	if key.LimitMicros > 0 {
-		out.LimitMicros = key.LimitMicros
-	}
-	if key.LimitTokens > 0 {
-		out.LimitTokens = key.LimitTokens
-	}
-	if key.BudgetPeriod != "" {
-		out.Period = key.BudgetPeriod
-	}
-	if key.AlertPct > 0 {
-		out.AlertPct = key.AlertPct
-	}
-	if key.HardCutoff {
-		out.HardCutoff = true
-	}
-}
-
-// derefInt reads a nullable int column, treating nil as 0 ("not set").
-func derefInt(v *int) int {
-	if v == nil {
-		return 0
-	}
-	return *v
 }

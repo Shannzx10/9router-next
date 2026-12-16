@@ -298,6 +298,13 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Post("/api/providers/deepseek-web/browser-login", dashH.HandleDeepSeekWebBrowserLogin)
 	r.Post("/api/providers/deepseek-web/import-chrome", dashH.HandleDeepSeekWebImportChrome)
 	r.Post("/api/connections/{id}/renew-deepseek", dashH.HandleDeepSeekWebRenew)
+	// Token stock, mirrored from dashboard.RegisterRoutes (tests-only table):
+	// a route added there alone 404s on the real server. Static segment
+	// before the {id} routes; chi prefers static over param regardless.
+	r.Get("/api/connections/token-stock", dashH.HandleGetProviderTokenStock)
+	r.Put("/api/connections/{id}/token-stock", dashH.HandleSetConnectionTokenStock)
+	r.Delete("/api/connections/{id}/token-stock", dashH.HandleDeleteConnectionTokenStock)
+	r.Post("/api/connections/model-assignment", dashH.HandleAssignPerKeyModels)
 	r.Put("/api/connections/{id}", dashH.HandleUpdateConnection)
 	r.Put("/api/providers/{id}", dashH.HandleUpdateConnection)
 	r.Delete("/api/connections/{id}", dashH.HandleDeleteConnection)
@@ -503,13 +510,14 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Get("/api/keys/{id}/models", dashH.HandleGetApiKeyModels)
 	r.Put("/api/keys/{id}/models", dashH.HandleSetApiKeyModels)
 	r.Get("/api/keys/{id}/budget", dashH.HandleGetApiKeyBudget)
+	r.Put("/api/keys/{id}/policy", dashH.HandleSetApiKeyPolicy)
 	r.Put("/api/keys/{id}", dashH.HandleUpdateApiKey)
-	r.Get("/api/plans", dashH.HandleListPlans)
-	r.Post("/api/plans", dashH.HandleCreatePlan)
-	r.Get("/api/plans/{id}", dashH.HandleGetPlan)
-	r.Put("/api/plans/{id}", dashH.HandleUpdatePlan)
-	r.Delete("/api/plans/{id}", dashH.HandleDeletePlan)
-	r.Get("/api/plans/{id}/keys", dashH.HandlePlanKeys)
+	r.Get("/api/policies", dashH.HandleListPolicies)
+	r.Post("/api/policies", dashH.HandleCreatePolicy)
+	r.Get("/api/policies/{id}", dashH.HandleGetPolicy)
+	r.Put("/api/policies/{id}", dashH.HandleUpdatePolicy)
+	r.Delete("/api/policies/{id}", dashH.HandleDeletePolicy)
+	r.Post("/api/policies/{id}/duplicate", dashH.HandleDuplicatePolicy)
 	r.Get("/api/metrics", observ.Handler().ServeHTTP)
 	r.Get("/api/vault/status", dashH.HandleGetVaultStatus)
 	r.Get("/api/guardrails/policies", dashH.HandleGetGuardrailPolicies)
@@ -880,7 +888,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	rateLimiter := middleware.NewRateLimiter(window)
 	// The plan tier (F-3) is resolved from the repository, so a plan change
 	// applies to the next request without a restart.
-	rateLimiter.SetPlanSource(repo)
+	rateLimiter.SetPolicySource(repo)
 	// The per-period budget (F-2) measures its spend from the same ledger the
 	// Usage dashboard reads, so the ceiling and the dashboard cannot disagree
 	// about what a key has spent.

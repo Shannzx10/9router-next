@@ -13,7 +13,7 @@ import (
 // plaintext the create call disclosed.
 func createTestKey(t *testing.T, router http.Handler, name string) (id, full string) {
 	t.Helper()
-	body, _ := json.Marshal(map[string]any{"name": name})
+	body, _ := json.Marshal(map[string]any{"name": name, "policyId": "template-unlimited"})
 	req := httptest.NewRequest(http.MethodPost, "/api/keys", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()

@@ -60,11 +60,42 @@ func modelsOfKey(t *testing.T, env *Env, id string) allowlistWithAccess {
 	return out
 }
 
+// putAccess seeds the restriction the policy way: create a policy carrying
+// the patterns and assign it. restricted+empty is the deny-all sentinel;
+// unrestricted is an empty modelAccess.
 func putAccess(t *testing.T, env *Env, id string, access map[string]any) {
 	t.Helper()
-	res := env.Put(t, "/api/keys/"+id, map[string]any{"access": access})
+	restricted, _ := access["restricted"].(bool)
+	var allow []string
+	switch v := access["allow"].(type) {
+	case []string:
+		allow = v
+	case []any:
+		for _, item := range v {
+			if str, ok := item.(string); ok {
+				allow = append(allow, str)
+			}
+		}
+	}
+	if restricted && len(allow) == 0 {
+		allow = []string{"!*"}
+	}
+	if !restricted {
+		allow = []string{}
+	}
+	res := env.Post(t, "/api/policies", map[string]any{
+		"name": "access-" + id, "modelAccess": allow,
+	})
+	if res.Status != http.StatusOK && res.Status != http.StatusCreated {
+		t.Fatalf("POST policy = %d (body: %s)", res.Status, truncate(res.Body))
+	}
+	var pol struct {
+		ID string `json:"id"`
+	}
+	res.Decode(t, &pol)
+	res = env.Put(t, "/api/keys/"+id+"/policy", map[string]any{"policyId": pol.ID})
 	if res.Status != http.StatusOK {
-		t.Fatalf("PUT access = %d, want 200 (body: %s)", res.Status, truncate(res.Body))
+		t.Fatalf("assign policy = %d (body: %s)", res.Status, truncate(res.Body))
 	}
 }
 
@@ -124,10 +155,11 @@ func TestKeyModelsShapeIsTheSamePolicyAsAccess(t *testing.T) {
 
 	// Exact identities first: these round-trip through both shapes.
 	exact := []string{"claude/claude-opus-5", "openai/gpt-4o"}
-	res := env.Put(t, "/api/keys/"+id+"/models", map[string]any{"models": exact})
-	if res.Status != http.StatusOK {
-		t.Fatalf("PUT /models = %d, want 200 (body: %s)", res.Status, truncate(res.Body))
+	// Writing through the key is refused; the policy is the write surface.
+	if res := env.Put(t, "/api/keys/"+id+"/models", map[string]any{"models": exact}); res.Status != http.StatusConflict {
+		t.Fatalf("PUT /models = %d, want 409", res.Status)
 	}
+	putAccess(t, env, id, map[string]any{"restricted": true, "allow": exact})
 
 	got := accessOfKey(t, env, id)
 	if !got.Restricted {
@@ -140,10 +172,7 @@ func TestKeyModelsShapeIsTheSamePolicyAsAccess(t *testing.T) {
 	// Patterns stay in the flat endpoint's own vocabulary and are reported as a
 	// restriction with no Node-expressible entries — never as open.
 	patterns := []string{"claude/*", "oc/*"}
-	res = env.Put(t, "/api/keys/"+id+"/models", map[string]any{"models": patterns})
-	if res.Status != http.StatusOK {
-		t.Fatalf("PUT /models (patterns) = %d, want 200 (body: %s)", res.Status, truncate(res.Body))
-	}
+	putAccess(t, env, id, map[string]any{"restricted": true, "allow": patterns})
 
 	got = accessOfKey(t, env, id)
 	if !got.Restricted {
@@ -238,55 +267,29 @@ func TestKeyAccessDoorCannotWidenAKey(t *testing.T) {
 	}
 }
 
-// (f) `access` reports the EFFECTIVE policy — the key's own rows unioned with
-// its plan's. The gate unions the two and can only widen, so reporting the own
-// rows alone tells an operator the key may call one model while it may in fact
-// call everything the plan names. A write through this endpoint cannot narrow
-// a plan-bound key at all.
-func TestKeyAccessReportsThePlanUnion(t *testing.T) {
+// (f) `access` and `models` report the key's policy modelAccess, and the
+// list agrees with the per-key endpoint.
+func TestKeyAccessReportsThePolicy(t *testing.T) {
 	env := newEnv(t)
 	id := newKeyForAccess(t, env, "access-f")
-
-	res := env.Post(t, "/api/plans", map[string]any{
-		"name":          "access-union-plan",
-		"allowedModels": []string{"cc/claude-opus-5"},
-	})
-	if res.Status != http.StatusOK {
-		t.Fatalf("POST /api/plans = %d, want 200 (body: %s)", res.Status, truncate(res.Body))
-	}
-	var plan struct {
-		ID string `json:"id"`
-	}
-	res.Decode(t, &plan)
-	if plan.ID == "" {
-		t.Fatal("plan create returned no id")
-	}
-
-	res = env.Put(t, "/api/keys/"+id, map[string]any{"planId": plan.ID})
-	if res.Status != http.StatusOK {
-		t.Fatalf("assign plan = %d, want 200 (body: %s)", res.Status, truncate(res.Body))
-	}
-	putAccess(t, env, id, map[string]any{"restricted": true, "allow": []string{"gpt-4o"}})
-
 	want := []string{"gpt-4o", "cc/claude-opus-5"}
+	putAccess(t, env, id, map[string]any{"restricted": true, "allow": want})
+
 	got := modelsOfKey(t, env, id)
 	if !got.Access.Restricted {
-		t.Errorf("access.restricted = false for a restricted key on a plan")
+		t.Errorf("access.restricted = false for a restricted key")
 	}
 	if !samePatterns(got.Access.Allow, want) {
-		t.Errorf("access.allow = %v, want the key rows unioned with the plan's %v", got.Access.Allow, want)
+		t.Errorf("access.allow = %v, want policy patterns %v", got.Access.Allow, want)
 	}
-	// The flat `models` field stays the key's OWN rows: it is the field the
-	// endpoint writes, so folding the plan's rows into it would let a
-	// read-modify-write copy them onto the key.
-	if !samePatterns(got.Models, []string{"gpt-4o"}) {
-		t.Errorf("/models = %v, want only the key's own rows", got.Models)
+	if !samePatterns(got.Models, want) {
+		t.Errorf("/models = %v, want policy patterns %v", got.Models, want)
 	}
-	// The list reports the same union, so the two surfaces agree.
 	if listed := accessOfKey(t, env, id); !samePatterns(listed.Allow, want) {
 		t.Errorf("GET /api/keys access.allow = %v, want %v", listed.Allow, want)
 	}
 }
+
 func TestKeyAccessCorruptPayloadKeepsRestriction(t *testing.T) {
 	env := newEnv(t)
 	id := newKeyForAccess(t, env, "access-d")

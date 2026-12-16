@@ -3,11 +3,17 @@
   // Single/Bulk add, credential label per provider, Check (validate) button,
   // Priority + Proxy Pool, provider-specific sub-forms (Azure, Cloudflare
   // Workers AI, Ollama host, Region) and Save/Cancel footer.
+  import { untrack } from 'svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
   import { PROVIDER_CATALOG, isProviderCatalogLoaded, loadProviderCatalog } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
+  import {
+    defaultTokenStockForModel,
+    formatTokenAmount,
+    parseTokenAmount,
+  } from './tokenStock'
 
   interface Props {
     isOpen: boolean
@@ -22,6 +28,12 @@
     defaultName?: string
     /** Model pin written to every key added here (per-key model tab). */
     defaultEnabledModels?: string[]
+    /**
+     * Catalog models of a per-key provider (each key unlocks one model).
+     * Non-empty turns on the model dropdown + token-stock fields; the tab
+     * the modal was opened from preselects via defaultEnabledModels.
+     */
+    perKeyModels?: { id: string; name: string }[]
     proxyPools?: ProxyPool[]
     /** Save error reported by the parent. */
     error?: string
@@ -39,6 +51,7 @@
     existingNames = [],
     defaultName = '',
     defaultEnabledModels = [],
+    perKeyModels = [],
     proxyPools = [],
     error = '',
     onClose,
@@ -184,6 +197,71 @@
   let bulkText = $state('')
   let bulkResult = $state<{ success: number; failed: number } | null>(null)
 
+  // Per-key providers (Hoonify): the key being added unlocks exactly one
+  // catalog model, chosen here — preselected from the model tab the modal
+  // was opened from — and carries a token stock recorded at creation. The
+  // stock fields prefill with the $10 subscription formula for the chosen
+  // model; switching model re-prefills only while the operator has not
+  // typed their own amounts, and clearing all three fields opts out of
+  // stock tracking entirely.
+  let isPerKey = $derived(perKeyModels.length > 0)
+  let selectedModelId = $state('')
+  let stockInput = $state('')
+  let stockOutput = $state('')
+  let stockCache = $state('')
+  let stockEdited = $state(false)
+  let nameEdited = $state(false)
+  let stockError = $state('')
+
+  function applyStockDefaults(modelId: string) {
+    const defaults = defaultTokenStockForModel(modelId)
+    stockInput = defaults ? formatTokenAmount(defaults.input) : ''
+    stockOutput = defaults ? formatTokenAmount(defaults.output) : ''
+    stockCache = defaults ? formatTokenAmount(defaults.cache) : ''
+  }
+
+  function handleModelChange(modelId: string) {
+    selectedModelId = modelId
+    stockError = ''
+    if (!stockEdited) applyStockDefaults(modelId)
+    if (!nameEdited) {
+      formName = perKeyModels.find((m) => m.id === modelId)?.name ?? formName
+    }
+  }
+
+  /**
+   * The tokenStock block for providerSpecificData, or undefined when the
+   * operator cleared all three fields (no tracking). A partially filled or
+   * unparseable set is an error, never a silently dropped stock. Baseline
+   * is creation time with zero usage; the backend re-stamps it on create.
+   */
+  function buildTokenStock(): Record<string, unknown> | undefined | null {
+    const raw = [stockInput, stockOutput, stockCache]
+    if (raw.every((v) => !v.trim())) return undefined
+    const parsed = raw.map((v) => parseTokenAmount(v))
+    if (parsed.some((v) => v === null)) return null
+    const [input, output, cache] = parsed as number[]
+    if (input + output + cache === 0) return null
+    return {
+      input,
+      output,
+      cache,
+      baselineAt: new Date().toISOString(),
+      baselineUsage: { input: 0, output: 0, cache: 0 },
+    }
+  }
+
+  /** Per-key fields merged into providerSpecificData for both save paths. */
+  function perKeySpecificData(): Record<string, unknown> | undefined | null {
+    if (!isPerKey || !selectedModelId) return undefined
+    const tokenStock = buildTokenStock()
+    if (tokenStock === null) return null
+    return {
+      enabledModels: [selectedModelId],
+      ...(tokenStock ? { tokenStock } : {}),
+    }
+  }
+
   let bulkPlaceholder = $derived(
     isCloudflareAi
       ? 'name1|sk-key1|acc123456\nname2|sk-key2|def789012\nsk-key-only-auto-named'
@@ -192,9 +270,14 @@
         : BULK_PLACEHOLDER
   )
 
+  // Reset once per open. resetForm reads the very state it seeds
+  // (selectedModelId, formName, catalogItem, the default* props), so
+  // without untrack those reads become effect dependencies: picking a
+  // model in the per-key dropdown re-ran the reset and snapped the
+  // selection back to the tab default — the dropdown looked dead.
   $effect(() => {
     if (isOpen) {
-      resetForm()
+      untrack(() => resetForm())
     }
   })
 
@@ -218,6 +301,15 @@
     saving = false
     bulkText = ''
     bulkResult = null
+    stockEdited = false
+    nameEdited = false
+    stockError = ''
+    selectedModelId =
+      perKeyModels.find((m) => m.id === defaultEnabledModels[0])?.id ?? perKeyModels[0]?.id ?? ''
+    applyStockDefaults(selectedModelId)
+    if (isPerKey && !formName) {
+      formName = perKeyModels.find((m) => m.id === selectedModelId)?.name ?? ''
+    }
   }
 
   function buildProviderSpecificData(): Record<string, unknown> | undefined {
@@ -266,11 +358,17 @@
   }
 
   /** Compatible nodes carry their pinned model as providerSpecificData.assignedModel. */
-  function providerSpecificDataForSave(): Record<string, unknown> | undefined {
+  function providerSpecificDataForSave(): Record<string, unknown> | undefined | null {
     const base = buildProviderSpecificData()
     const assignedModel = isCompatible ? formDefaultModel.trim() : ''
-    if (!assignedModel) return base
-    return { ...(base || {}), assignedModel }
+    const perKey = perKeySpecificData()
+    if (perKey === null) return null
+    const merged = {
+      ...(base || {}),
+      ...(assignedModel ? { assignedModel } : {}),
+      ...(perKey || {}),
+    }
+    return Object.keys(merged).length ? merged : undefined
   }
 
   async function runValidation(): Promise<boolean> {
@@ -436,6 +534,13 @@
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault()
     if (saveDisabled) return
+    const providerSpecificData = providerSpecificDataForSave()
+    if (providerSpecificData === null) {
+      stockError =
+        'Token stock needs all three amounts (like 2M / 1M / 15M), or clear all three to skip tracking.'
+      return
+    }
+    stockError = ''
     saving = true
     try {
       // Validate before saving so the connection gets a real test status.
@@ -449,7 +554,7 @@
         proxyPoolId: formProxyPoolId === NONE_PROXY_POOL_VALUE ? null : formProxyPoolId,
         ignoreRateLimit: formIgnoreRateLimit,
         testStatus: isValid ? 'active' : 'unknown',
-        providerSpecificData: providerSpecificDataForSave(),
+        providerSpecificData,
         ...(isCompatible ? { defaultModel: formDefaultModel.trim() } : {}),
       })
     } finally {
@@ -460,6 +565,13 @@
   async function handleBulkSubmit() {
     const plan = planBulkAdd(bulkText.split('\n'), existingNames, { isCloudflareAi })
     if (!plan.length) return
+    const perKey = perKeySpecificData()
+    if (perKey === null) {
+      stockError =
+        'Token stock needs all three amounts (like 2M / 1M / 15M), or clear all three to skip tracking.'
+      return
+    }
+    stockError = ''
     saving = true
     bulkResult = null
     let success = 0
@@ -482,7 +594,7 @@
           testStatus: res.supported && res.valid ? 'active' : 'unknown',
           providerSpecificData: {
             ...entry.providerSpecificData,
-            ...(defaultEnabledModels.length ? { enabledModels: defaultEnabledModels } : {}),
+            ...(perKey || {}),
           },
         })
         success += 1
@@ -525,6 +637,82 @@
             Bulk Add
           </button>
         </div>
+
+        {#if isPerKey}
+          <!-- Per-key model + token stock: applies to the single key and to
+               every key in a bulk paste alike, so it sits above both modes. -->
+          <div class="mb-4 rounded-lg border border-border bg-surface-2/40 p-3">
+            <div class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-text-muted">smart_toy</span>
+              <span class="text-xs font-semibold text-text-main">Model &amp; token stock</span>
+            </div>
+            <div class="mt-3">
+              <label for="connModel" class={labelCls}>Model for this key</label>
+              <div class={selectWrapCls}>
+                <select
+                  id="connModel"
+                  value={selectedModelId}
+                  onchange={(e) => handleModelChange(e.currentTarget.value)}
+                  class={selectCls}
+                >
+                  {#each perKeyModels as m (m.id)}
+                    <option value={m.id}>{m.name}</option>
+                  {/each}
+                </select>
+                <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-text-muted">
+                  <span class="material-symbols-outlined text-[20px]">expand_more</span>
+                </div>
+              </div>
+            </div>
+            <div class="mt-3 grid grid-cols-3 gap-2">
+              <div>
+                <label for="stockInput" class={labelCls}>Input</label>
+                <input
+                  id="stockInput"
+                  type="text"
+                  inputmode="decimal"
+                  bind:value={stockInput}
+                  oninput={() => { stockEdited = true; stockError = '' }}
+                  placeholder="2M"
+                  class="{inputCls} px-2.5 text-center font-mono"
+                />
+              </div>
+              <div>
+                <label for="stockOutput" class={labelCls}>Output</label>
+                <input
+                  id="stockOutput"
+                  type="text"
+                  inputmode="decimal"
+                  bind:value={stockOutput}
+                  oninput={() => { stockEdited = true; stockError = '' }}
+                  placeholder="1M"
+                  class="{inputCls} px-2.5 text-center font-mono"
+                />
+              </div>
+              <div>
+                <label for="stockCache" class={labelCls}>Cache</label>
+                <input
+                  id="stockCache"
+                  type="text"
+                  inputmode="decimal"
+                  bind:value={stockCache}
+                  oninput={() => { stockEdited = true; stockError = '' }}
+                  placeholder="15M"
+                  class="{inputCls} px-2.5 text-center font-mono"
+                />
+              </div>
+            </div>
+            {#if stockError}
+              <p class="mt-2 text-xs font-medium text-red-600 dark:text-red-400" role="alert">{stockError}</p>
+            {:else}
+              <p class="mt-2 text-[11px] leading-relaxed text-text-muted">
+                Prefilled with the $10 plan for this model (one block, remainder all-in
+                cache ≫ input ≫ output). Edit freely, or clear all three to skip stock
+                tracking. Remaining stock is estimated from gateway usage.
+              </p>
+            {/if}
+          </div>
+        {/if}
 
         {#if mode === 'bulk'}
             <div class="rounded-lg border border-border bg-surface-2/40 p-3">
@@ -623,6 +811,7 @@
                 type="text"
                 required
                 bind:value={formName}
+                oninput={() => (nameEdited = true)}
                 placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
                 class={inputCls}
               />

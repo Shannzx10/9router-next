@@ -148,6 +148,12 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 	// normalized here: an unknown label would otherwise sit in the stored
 	// list forever, ranking nothing and never being cleaned up.
 	applyCodexPlanOrderUpdate(updates)
+	// The no-auth opt-in list is validated against the registry: an unknown
+	// id would enable nothing while reading as "on" in settings.
+	if err := validateEnabledNoAuthProviders(updates); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	// Auto-ping schedules are merged against the stored value rather than
 	// written through: a client that sends only `connections` would otherwise
@@ -610,11 +616,15 @@ type databaseExport struct {
 	ProviderNodes       []map[string]any `json:"providerNodes"`
 	ProxyPools          []map[string]any `json:"proxyPools"`
 	APIKeys             []map[string]any `json:"apiKeys"`
-	Combos              []map[string]any `json:"combos"`
-	ModelAliases        map[string]any   `json:"modelAliases"`
-	CustomModels        []any            `json:"customModels"`
-	MitmAlias           map[string]any   `json:"mitmAlias"`
-	Pricing             map[string]any   `json:"pricing"`
+	// Policies carries every policy row in the /api/policies contract
+	// shape. A backup without it (pre-policy) still imports: each key
+	// materializes a policy from its legacy limit columns + allowlist.
+	Policies     []map[string]any `json:"policies"`
+	Combos       []map[string]any `json:"combos"`
+	ModelAliases map[string]any   `json:"modelAliases"`
+	CustomModels []any            `json:"customModels"`
+	MitmAlias    map[string]any   `json:"mitmAlias"`
+	Pricing      map[string]any   `json:"pricing"`
 }
 
 // queryer is the read surface shared by *sql.DB and *sql.Tx, so the export
@@ -645,6 +655,7 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 		ProviderNodes:       []map[string]any{},
 		ProxyPools:          []map[string]any{},
 		APIKeys:             []map[string]any{},
+		Policies:            []map[string]any{},
 		Combos:              []map[string]any{},
 		ModelAliases:        map[string]any{},
 		CustomModels:        []any{},
@@ -698,35 +709,43 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 	if out.APIKeys, err = selectRows(tx,
 		`SELECT id, key, name, machineId, isActive, createdAt,
 		        rateLimitRPM, rateLimitTPM, rateLimitConcurrency, tokenQuota, queueTimeoutMs,
-		        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff
+		        rateLimitRPH, rateLimitRPD, contextLimit,
+		        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff,
+		        COALESCE(policyId, '') AS policyId,
+		        COALESCE(expiresAt, '') AS expiresAt,
+		        COALESCE(metadata, '') AS metadata
 		   FROM apiKeys`); err != nil {
 		return nil, err
 	}
-	// The per-key model allowlist is a separate table, so selecting apiKeys
-	// alone drops it. A restored key would then silently allow every model
-	// again — the one outcome a restriction exists to prevent.
-	access, err := selectRows(tx,
-		`SELECT api_key_id, model FROM api_key_model_access ORDER BY api_key_id, model`)
+	// Policies travel with the backup: a key's policyId without the policy
+	// row restores as a dangling reference, and the limits that actually
+	// govern the key would be lost (the pre-policy export dropped plans
+	// exactly this way).
+	policyRows, err := selectRows(tx,
+		`SELECT id, name, description, is_template,
+		        rate_limit_rpm, rate_limit_rph, rate_limit_rpd, rate_limit_tpm,
+		        rate_limit_concurrency, queue_timeout_ms, token_quota, context_limit,
+		        limit_micros, limit_tokens, budget_period, alert_pct, hard_cutoff,
+		        expiry_days, model_access, created_at, updated_at
+		   FROM policies ORDER BY is_template DESC, name ASC`)
 	if err != nil {
 		return nil, err
 	}
-	allowlists := make(map[string][]string)
-	for _, row := range access {
-		keyID, _ := row["api_key_id"].(string)
-		model, _ := row["model"].(string)
-		if keyID != "" && model != "" {
-			allowlists[keyID] = append(allowlists[keyID], model)
+	accessByPolicy := make(map[string][]string)
+	for _, row := range policyRows {
+		out.Policies = append(out.Policies, exportPolicyRow(row))
+		if id, _ := row["id"].(string); id != "" {
+			accessByPolicy[id] = stringList(parseJSONValue(row["model_access"], []any{}))
 		}
 	}
 	for _, row := range out.APIKeys {
 		normalizeBool(row, "isActive")
 		models := []string{}
-		if id, _ := row["id"].(string); id != "" && len(allowlists[id]) > 0 {
-			models = allowlists[id]
+		if pid, _ := row["policyId"].(string); pid != "" && len(accessByPolicy[pid]) > 0 {
+			models = accessByPolicy[pid]
 		}
-		// Both shapes are always emitted. `allowedModels` is what a Go instance
-		// reads back; `access` is what the Node dashboard reads. Emitting only
-		// one of them means a backup taken here restores unrestricted there.
+		// Both shapes are always emitted. `allowedModels` is what a Go
+		// instance reads back; `access` is what the Node dashboard reads.
 		row["allowedModels"] = models
 		row["access"] = accessShape(models)
 	}
@@ -804,6 +823,7 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		// Without this the access rows outlive their key and accumulate as
 		// orphans after every import.
 		`DELETE FROM api_key_model_access`,
+		`DELETE FROM policies`,
 		`DELETE FROM combos`,
 		`DELETE FROM kv WHERE scope IN ('modelAliases', 'customModels', 'mitmAlias', 'pricing')`,
 	}
@@ -914,6 +934,15 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		}
 	}
 
+	// Policies restore before keys so a key's policyId resolves. An old
+	// backup has no policies array: templates are re-seeded and each key
+	// materializes a policy from its legacy columns below.
+	policyIDs, err := importPolicies(tx, payload)
+	if err != nil {
+		return nil, err
+	}
+	materialized := map[string]string{} // fingerprint -> policy id, dedupe within the import
+
 	keys, _ := payload["apiKeys"].([]any)
 	for _, item := range keys {
 		k, ok := item.(map[string]any)
@@ -924,37 +953,42 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		if keyID == "" {
 			continue
 		}
+		policyID, err := importKeyPolicyID(tx, k, policyIDs, materialized)
+		if err != nil {
+			return nil, err
+		}
 		if _, err := tx.Exec(
 			`INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt,
 			        rateLimitRPM, rateLimitTPM, rateLimitConcurrency, tokenQuota, queueTimeoutMs,
-			        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff)
-			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			        rateLimitRPH, rateLimitRPD, contextLimit,
+			        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff,
+			        policyId, expiresAt, metadata)
+			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(id) DO UPDATE SET
 			 key=excluded.key, name=excluded.name, machineId=excluded.machineId, isActive=excluded.isActive,
 			 createdAt=excluded.createdAt, rateLimitRPM=excluded.rateLimitRPM, rateLimitTPM=excluded.rateLimitTPM,
 			 rateLimitConcurrency=excluded.rateLimitConcurrency, tokenQuota=excluded.tokenQuota,
-			 queueTimeoutMs=excluded.queueTimeoutMs, limitMicros=excluded.limitMicros,
-			 limitTokens=excluded.limitTokens, budgetPeriod=excluded.budgetPeriod,
-			 alertPct=excluded.alertPct, hardCutoff=excluded.hardCutoff`,
+			 queueTimeoutMs=excluded.queueTimeoutMs, rateLimitRPH=excluded.rateLimitRPH,
+			 rateLimitRPD=excluded.rateLimitRPD, contextLimit=excluded.contextLimit,
+			 limitMicros=excluded.limitMicros, limitTokens=excluded.limitTokens,
+			 budgetPeriod=excluded.budgetPeriod, alertPct=excluded.alertPct, hardCutoff=excluded.hardCutoff,
+			 policyId=excluded.policyId, expiresAt=excluded.expiresAt, metadata=excluded.metadata`,
 			k["id"], k["key"], stringDefault(k["name"], nil), stringDefault(k["machineId"], nil),
 			boolToInt(k["isActive"]), stringDefault(k["createdAt"], nowISO()),
-			// A restored key must come back with the limits it had: a backup
-			// that silently lifted every rate limit and token quota would turn
-			// disaster recovery into an accidental opening of the throttle.
-			// Missing columns coerce to 0 (unlimited), which is the same
-			// meaning an absent column has on the live row.
 			intDefault(k["rateLimitRPM"], 0), intDefault(k["rateLimitTPM"], 0),
 			intDefault(k["rateLimitConcurrency"], 0), intDefault(k["tokenQuota"], 0),
 			intDefault(k["queueTimeoutMs"], 0),
-			// The per-period budget travels for the same reason: a restore that
-			// dropped it would leave the key spending against a ceiling the
-			// dashboard still shows as set.
+			intDefault(k["rateLimitRPH"], 0), intDefault(k["rateLimitRPD"], 0),
+			intDefault(k["contextLimit"], 0),
 			intDefault(k["limitMicros"], 0), intDefault(k["limitTokens"], 0),
 			stringDefault(k["budgetPeriod"], ""), intDefault(k["alertPct"], 0),
 			boolToInt(k["hardCutoff"]),
+			policyID, stringDefault(k["expiresAt"], ""), stringDefault(k["metadata"], ""),
 		); err != nil {
 			return nil, err
 		}
+		// Legacy allowlist rows are restored too, for rollback parity; the
+		// policy's modelAccess is what enforcement reads.
 		for _, model := range importAllowlist(k) {
 			if _, err := tx.Exec(
 				`INSERT INTO api_key_model_access(api_key_id, model, created_at) VALUES(?, ?, ?)
@@ -1069,7 +1103,7 @@ func headerLimitWarnings(payload map[string]any) []any {
 func importReport(payload map[string]any) map[string]any {
 	report := map[string]any{}
 	accesses := map[string]int{}
-	for _, table := range []string{"providerConnections", "providerNodes", "proxyPools", "apiKeys", "combos"} {
+	for _, table := range []string{"providerConnections", "providerNodes", "proxyPools", "apiKeys", "policies", "combos"} {
 		items, _ := payload[table].([]any)
 		accepted := 0
 		for _, item := range items {

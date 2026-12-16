@@ -104,11 +104,12 @@ func TestEnsureCoreSchemaIsRerunnable(t *testing.T) {
 	if err != nil || got == nil {
 		t.Fatalf("key lost across re-run: %v", err)
 	}
-	if got.TokenQuota == nil || *got.TokenQuota != 4242 {
-		t.Errorf("tokenQuota after re-run = %v, want 4242", got.TokenQuota)
+	pol, err := r.GetPolicyForKeyID("re1")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got.QueueTimeoutMs == nil || *got.QueueTimeoutMs != 9090 {
-		t.Errorf("queueTimeoutMs after re-run = %v, want 9090", got.QueueTimeoutMs)
+	if pol.TokenQuota != 4242 || pol.QueueTimeoutMs != 9090 {
+		t.Errorf("policy after re-run = %d/%d, want 4242/9090 (migration must not clobber)", pol.TokenQuota, pol.QueueTimeoutMs)
 	}
 }
 

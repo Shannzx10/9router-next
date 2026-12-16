@@ -194,11 +194,19 @@ export function providerAuthTypes(
 }
 
 
-export function matchesFilter(stats: ProviderStats, statusFilter: string, noAuth?: boolean): boolean {
+export function matchesFilter(
+  stats: ProviderStats,
+  statusFilter: string,
+  noAuth?: boolean,
+  noAuthDisabled?: boolean
+): boolean {
   if (statusFilter === 'all') return true
-  if (statusFilter === 'connected') return stats.connected > 0 || (!!noAuth && stats.total === 0)
+  // A no-auth provider only counts as connected once the operator opted
+  // it in (enabledNoAuthProviders); off by default it is Disabled.
+  if (statusFilter === 'connected')
+    return stats.connected > 0 || (!!noAuth && !noAuthDisabled && stats.total === 0)
   if (statusFilter === 'error') return stats.errorCount > 0
-  if (statusFilter === 'disabled') return stats.allDisabled
+  if (statusFilter === 'disabled') return stats.allDisabled || !!noAuthDisabled
   if (statusFilter === 'not_connected') return stats.total === 0 && !noAuth
   return true
 }

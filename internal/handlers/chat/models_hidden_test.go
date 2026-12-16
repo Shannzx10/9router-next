@@ -24,6 +24,9 @@ func TestHandleModels_HiddenProviderIsNotAdvertised(t *testing.T) {
 
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
+	// No-auth providers are off by default; opt opencode in so the visible
+	// control below can prove the catalog pass ran.
+	enableNoAuthProviders(t, database, "opencode")
 	h := NewChatHandler(db.NewRepo(database))
 
 	// Connected mode is where the no-auth catalog is published at all: the
@@ -124,6 +127,7 @@ func TestHandleModels_HiddenProviderAbsentFromEveryMode(t *testing.T) {
 		t.Run(cfgName, func(t *testing.T) {
 			database, cleanup := setupChatTestDB(t)
 			defer cleanup()
+			enableNoAuthProviders(t, database, "opencode")
 			setup(t, database)
 			h := NewChatHandler(db.NewRepo(database))
 

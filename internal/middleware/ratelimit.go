@@ -46,10 +46,10 @@ type RateLimiter struct {
 	// key costs a 429, not one goroutine per caller. It is a field, not a
 	// constant, so a test can shrink it.
 	maxQueueDepth int
-	// plans resolves the plan template assigned to a key (F-3). Atomic so a
-	// late wiring call cannot race a request in flight; nil means the install
-	// has no plan tier, which is every setup that has not configured one.
-	plans atomic.Pointer[policy.PlanSource]
+	// policies resolves the one policy assigned to a key. Atomic so a late
+	// wiring call cannot race a request in flight; nil means no policy
+	// source is wired, and keys resolve to the global default alone.
+	policies atomic.Pointer[policy.Source]
 	// budgetSpend reads a key's per-period spend (F-2). Atomic for the same
 	// reason as plans; nil means no budget is wired, and the engine's Armed()
 	// short-circuit means a nil reader is never dereferenced for a key that
@@ -166,22 +166,25 @@ func NewRateLimiter(window time.Duration) *RateLimiter {
 	}
 }
 
-// SetPlanSource wires the plan tier (F-3). Call it before the first request;
-// the atomic pointer keeps a later rewiring safe for readers already resolving
-// a key.
-func (rl *RateLimiter) SetPlanSource(src policy.PlanSource) {
+// SetPolicySource wires the policy resolver. Call it before the first
+// request; the atomic pointer keeps a later rewiring safe for readers
+// already resolving a key.
+func (rl *RateLimiter) SetPolicySource(src policy.Source) {
 	if rl == nil {
 		return
 	}
-	rl.plans.Store(&src)
+	rl.policies.Store(&src)
 }
 
-// planSource returns the wired plan source, or nil when none was set.
-func (rl *RateLimiter) planSource() policy.PlanSource {
+// SetPlanSource is the pre-policy name for SetPolicySource.
+func (rl *RateLimiter) SetPlanSource(src policy.Source) { rl.SetPolicySource(src) }
+
+// policySource returns the wired policy source, or nil when none was set.
+func (rl *RateLimiter) policySource() policy.Source {
 	if rl == nil {
 		return nil
 	}
-	p := rl.plans.Load()
+	p := rl.policies.Load()
 	if p == nil {
 		return nil
 	}
@@ -901,7 +904,7 @@ func RequireRateLimit(rl *RateLimiter, defaults Defaults, usage TokenUsageReader
 				return
 			}
 
-			limits := limitsFor(r.Context(), apiKey, defaults, rl.planSource())
+			limits := limitsFor(r.Context(), apiKey, defaults, rl.policySource())
 			// The budget reader lives on the limiter, and budgetCheck is a
 			// sibling function rather than a closure over it, so the limiter
 			// travels on the request context. It is recorded only when a
@@ -1329,15 +1332,15 @@ func rejectQuotaExhausted(w http.ResponseWriter, used, quota int) {
 }
 
 // EffectiveTPM returns the TPM limit that applies to a key, resolving the
-// key's column against the plan tier and the operator's global default
-// exactly as the limiter does. It is a method so it resolves through the same
-// plan source the limiter charged against.
+// key's policy against the operator's global default exactly as the
+// limiter does. It is a method so it resolves through the same policy
+// source the limiter charged against.
 //
 // The metering path needs the same number the limiter charged: reconciling the
 // real usage against a different limit would settle the charge into the wrong
 // bucket.
 func (rl *RateLimiter) EffectiveTPM(ctx context.Context, d Defaults, apiKey *models.APIKey) int {
-	return limitsFor(ctx, apiKey, d, rl.planSource()).TPM
+	return limitsFor(ctx, apiKey, d, rl.policySource()).TPM
 }
 
 // reservedCtxKey carries the TPM charge the limiter took for this request, and
@@ -1414,34 +1417,29 @@ type Limits struct {
 
 // limitsFor resolves the effective limits for a key.
 //
-// Precedence, least specific first: the operator's global default, the plan
-// assigned to the key, then the key's own column. That ordering is what keeps
-// a global default from quietly capping a key that was deliberately given a
-// higher budget, and lets a plan cap many keys while a single key still
-// escapes its plan without editing the plan for everyone on it.
+// Precedence, least specific first: the operator's global default, then the
+// key's one policy. A policy axis at zero means "not set on the policy", so
+// the global default still applies — the same reading a plan's zero had.
+// TokenQuota and the period budget have no global axis: they come from the
+// policy alone, because a global lifetime quota would silently cap every
+// key in the install.
 //
-// The plan layer comes from policy.Resolve, the one place that merge happens.
-func limitsFor(ctx context.Context, apiKey *models.APIKey, d Defaults, plans policy.PlanSource) Limits {
-	// A nil Defaults means the operator configured no global fallback, which
-	// is the same as a fallback of zero. Every install without the settings
-	// keys reaches here, so it must not be a nil call.
+// Fail mode: policy.Resolve fails open (zero policy on a missing/failed
+// read), so a broken policy read leaves the global default in charge rather
+// than refusing traffic. The model-access gate fails closed instead; the
+// two are deliberately different contracts (see internal/policy).
+func limitsFor(ctx context.Context, apiKey *models.APIKey, d Defaults, src policy.Source) Limits {
 	var out Limits
 	if d != nil {
 		out = d(ctx)
 	}
-	// The plan tier arrives with the key's own overrides already folded in, so
-	// this one value carries the whole precedence rule — global default, then
-	// plan, then key — and the two sources can never be applied in the wrong
-	// order by two call sites.
-	pol := policy.Resolve(plans, apiKey)
+	pol := policy.Resolve(src, apiKey)
 	if pol.RPM > 0 {
 		out.RPM = pol.RPM
 	}
 	if pol.TPM > 0 {
 		out.TPM = pol.TPM
 	}
-	// The hourly and daily ceilings resolve exactly like RPM: plan first (which
-	// already carries the key's own columns), then the operator default.
 	if pol.RPH > 0 {
 		out.RPH = pol.RPH
 	}
@@ -1451,17 +1449,9 @@ func limitsFor(ctx context.Context, apiKey *models.APIKey, d Defaults, plans pol
 	if pol.Concurrency > 0 {
 		out.Concurrency = pol.Concurrency
 	}
-	// The quota is a lifetime budget, so it is never taken from the global
-	// fallback and never from a plan: a default token quota would silently cap
-	// every key in the install, and a plan's token limit is a per-period
-	// budget the budget engine enforces — a different guarantee.
 	if pol.TokenQuota > 0 {
 		out.TokenQuota = pol.TokenQuota
 	}
-	// Per-period budget. It comes from the same resolution as everything
-	// else here — global default has no budget axis, so it is plan-then-key
-	// only — and a key with no plan and no columns resolves to the zero
-	// Limits, which the engine short-circuits without a database read.
 	out.Budget = budget.Limits{
 		LimitMicros: pol.LimitMicros,
 		LimitTokens: pol.LimitTokens,
@@ -1470,35 +1460,20 @@ func limitsFor(ctx context.Context, apiKey *models.APIKey, d Defaults, plans pol
 		HardCutoff:  pol.HardCutoff,
 	}
 
-	// Queue timeout. The default only applies when the CONCURRENCY cap is the
-	// key's own or its plan's: a cap that arrived only from the operator's
-	// global fallback must not silently acquire a 60s queue. On the release
-	// before that change such a key was refused immediately, and turning that
-	// into a minute-long wait is a behaviour change the dashboard cannot show
-	// (the key reads "unset").
-	//
-	// So the ordering is deliberate: peek at the key's own columns first.
-	keyConc := derefInt(apiKey.RateLimitConcurrency)
-	keyQueue := derefInt(apiKey.QueueTimeoutMs)
+	// Queue timeout provenance: a policy-owned concurrency cap queues —
+	// with the policy's queueTimeoutMs when set, else the documented 60s
+	// default. A cap that arrived only from the operator's global fallback
+	// keeps the pre-queue behaviour (refuse immediately): turning it into
+	// a minute-long wait would be a behaviour change the dashboard cannot
+	// show. An explicit policy queueTimeoutMs is honoured even when the
+	// concurrency cap itself came from the global fallback, because the
+	// operator set it on this key's policy deliberately.
 	switch {
-	case keyQueue > 0:
-		// The operator set a queue timeout on the key: honour it, and it
-		// applies whether the concurrency cap is per-key or from its plan.
-		out.QueueTimeout = time.Duration(keyQueue) * time.Millisecond
-	case keyConc > 0:
-		// The key set its own concurrency cap but no timeout: the documented
-		// default applies.
-		out.QueueTimeout = DefaultQueueTimeout
-	case pol.PlanID != "" && pol.Concurrency > 0:
-		// The concurrency cap came from the key's plan. A plan is assigned to
-		// this key deliberately, so it queues like the key's own cap rather
-		// than behaving like the global fallback. Reaching this branch means
-		// the key's own column is 0, so pol.Concurrency is the plan's value.
+	case pol.QueueTimeoutMs > 0:
+		out.QueueTimeout = time.Duration(pol.QueueTimeoutMs) * time.Millisecond
+	case pol.Concurrency > 0:
 		out.QueueTimeout = DefaultQueueTimeout
 	case out.Concurrency > 0:
-		// Concurrency came only from the global fallback: no queueing. This is
-		// the pre-change behaviour for such a key, and it is the one reading
-		// that keeps a global default from changing an existing install.
 		out.QueueTimeout = 0
 	}
 	return out
@@ -1518,13 +1493,6 @@ const DefaultMaxQueueDepth = 1024
 // on the first collision here. It is NOT applied when the concurrency cap came
 // from the operator's global fallback: see limitsFor.
 const DefaultQueueTimeout = 60 * time.Second
-
-func derefInt(v *int) int {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
 
 // rejectRateLimited answers a refused request.
 //

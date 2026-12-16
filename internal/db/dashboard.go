@@ -247,21 +247,28 @@ func (r *Repo) GetApiKeys() ([]*models.APIKey, error) {
 }
 
 // CreateApiKeyParams holds the initial values for a new client API key.
+//
+// PolicyID is the key's one policy. The HTTP create route requires it; the
+// repository default (empty -> Unlimited template) exists for internal
+// fixtures and setup paths that mint a key without an operator choosing.
+// TokenQuota/ContextLimit are the pre-policy create fields, kept for
+// internal callers: when set they materialize a dedicated policy clone
+// carrying them, never a per-key column enforcement would have to read.
 type CreateApiKeyParams struct {
 	ID           string
 	Key          string
 	Name         string
 	MachineID    string
 	KeyDisplay   string
+	PolicyID     string
+	ExpiresAt    string
 	TokenQuota   int
 	ContextLimit int
 }
 
-// CreateApiKeyWithLimits inserts a new client API key and writes its initial
-// ceilings atomically inside a single transaction.
-//
-// Writing the key and its ceilings in one transaction guarantees that a failure
-// while applying the limits never leaves behind an unbounded key in the database.
+// CreateApiKeyWithLimits inserts a new client API key bound to its policy
+// atomically: the policy clone (when legacy ceilings are requested) and the
+// key row land together, so a failure never leaves an unbounded key behind.
 func (r *Repo) CreateApiKeyWithLimits(ctx context.Context, p CreateApiKeyParams) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	var nameVal, machineVal any
@@ -272,54 +279,79 @@ func (r *Repo) CreateApiKeyWithLimits(ctx context.Context, p CreateApiKeyParams)
 		machineVal = p.MachineID
 	}
 
+	// A partial fixture database without the policy schema keeps the legacy
+	// insert shape; production bootstrap always creates both.
+	hasPolicyID, _ := columnExistsAny(r.db, "apiKeys", "policyId")
+	hasPolicies, _ := tableExistsAny(r.db, policyTable)
+	if !hasPolicyID || !hasPolicies {
+		_, err := r.db.ExecContext(ctx,
+			`INSERT INTO apiKeys (id, key, name, machineId, isActive, createdAt) VALUES (?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Key, nameVal, machineVal, true, now)
+		if err != nil {
+			return fmt.Errorf("insert api key %s: %w", p.ID, err)
+		}
+		return nil
+	}
+
+	if err := EnsurePolicyTemplates(r.db); err != nil {
+		return err
+	}
+	policyID := p.PolicyID
+	if policyID == "" {
+		policyID = PolicyTemplateUnlimited
+	}
+	base, err := r.GetPolicy(policyID)
+	if err != nil {
+		return err
+	}
+	if (p.TokenQuota > 0 && base.TokenQuota != p.TokenQuota) ||
+		(p.ContextLimit > 0 && base.ContextLimit != p.ContextLimit) {
+		clone := base
+		clone.ID = ""
+		clone.IsTemplate = false
+		clone.KeyCount = 0
+		clone.Name = r.uniquePolicyName("Migrated — " + firstNonEmpty(p.Name, p.ID))
+		clone.Description = "Materialized from the key's pre-policy settings."
+		if p.TokenQuota > 0 {
+			clone.TokenQuota = p.TokenQuota
+		}
+		if p.ContextLimit > 0 {
+			clone.ContextLimit = p.ContextLimit
+		}
+		created, err := r.CreatePolicy(clone)
+		if err != nil {
+			return err
+		}
+		policyID = created.ID
+	}
+	expiresAt := p.ExpiresAt
+	if expiresAt == "" && base.ExpiryDays > 0 {
+		expiresAt = time.Now().UTC().AddDate(0, 0, base.ExpiryDays).Format(time.RFC3339)
+	}
+
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin create api key %s: %w", p.ID, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-
-	_, err = tx.ExecContext(ctx,
-		`INSERT INTO apiKeys (id, key, name, machineId, isActive, createdAt) VALUES (?, ?, ?, ?, 1, ?)`,
-		p.ID, p.Key, nameVal, machineVal, now,
-	)
-	if err != nil {
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO apiKeys (id, key, name, machineId, isActive, createdAt, keyDisplay, policyId, expiresAt)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.Key, nameVal, machineVal, true, now, p.KeyDisplay, policyID, expiresAt,
+	); err != nil {
 		return fmt.Errorf("insert api key %s: %w", p.ID, err)
 	}
-
-	if p.TokenQuota > 0 {
-		_, err = tx.ExecContext(ctx,
-			`UPDATE apiKeys SET tokenQuota = ?, queueTimeoutMs = 0 WHERE id = ?`,
-			p.TokenQuota, p.ID,
-		)
-		if err != nil {
-			return fmt.Errorf("set api key quota %s: %w", p.ID, err)
-		}
-	}
-
-	if p.ContextLimit > 0 {
-		_, err = tx.ExecContext(ctx,
-			`UPDATE apiKeys SET contextLimit = ? WHERE id = ?`,
-			p.ContextLimit, p.ID,
-		)
-		if err != nil {
-			return fmt.Errorf("set api key context limit %s: %w", p.ID, err)
-		}
-	}
-
-	if p.KeyDisplay != "" {
-		_, err = tx.ExecContext(ctx,
-			`UPDATE apiKeys SET keyDisplay = ? WHERE id = ?`,
-			p.KeyDisplay, p.ID,
-		)
-		if err != nil {
-			return fmt.Errorf("set api key display %s: %w", p.ID, err)
-		}
-	}
-
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit create api key %s: %w", p.ID, err)
 	}
 	return nil
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // CreateApiKey inserts a new client API key with isActive set to 1.
@@ -454,72 +486,42 @@ func (r *Repo) SetApiKeyRateLimit(keyID string, rpm, tpm, concurrency int) error
 	return r.SetApiKeyRateWindows(keyID, rpm, tpm, 0, 0, concurrency)
 }
 
-// SetApiKeyRateWindows updates every request-rate column, including the hourly
-// and daily ceilings. It exists beside SetApiKeyRateLimit so a caller that only
-// knows about a minute cap keeps working, while the policy editor writes the
-// full set and cannot leave a cleared daily limit stale.
+// SetApiKeyRateWindows is the pre-policy per-key rate setter, kept for
+// internal callers: it mutates the key's policy copy-on-write (see
+// mutateKeyPolicy), so the limits land where enforcement reads them and a
+// shared/template policy is never edited under other keys.
 func (r *Repo) SetApiKeyRateWindows(keyID string, rpm, tpm, rph, rpd, concurrency int) error {
-	_, err := r.db.Exec(
-		`UPDATE apiKeys SET rateLimitRPM = ?, rateLimitTPM = ?, rateLimitRPH = ?, rateLimitRPD = ?, rateLimitConcurrency = ? WHERE id = ?`,
-		rpm, tpm, rph, rpd, concurrency, keyID,
-	)
-	if err != nil {
-		return fmt.Errorf("set api key rate limit %s: %w", keyID, err)
-	}
-	return nil
+	return r.mutateKeyPolicy(keyID, func(p *Policy) {
+		p.RateLimitRPM, p.RateLimitTPM = rpm, tpm
+		p.RateLimitRPH, p.RateLimitRPD = rph, rpd
+		p.RateLimitConcurrency = concurrency
+	})
 }
 
-// SetApiKeyBudget updates the cumulative token quota and the concurrency-queue
-// timeout for an API key (F-1b).
-//
-// Both are whole non-negative counts where 0 means "unset": a quota of 0 is
-// unlimited and a queue timeout of 0 falls back to the server default, exactly
-// as the dashboard's own columns read them.
+// SetApiKeyBudget is the pre-policy quota/queue setter; see
+// SetApiKeyRateWindows for the copy-on-write contract.
 func (r *Repo) SetApiKeyBudget(keyID string, tokenQuota, queueTimeoutMs int) error {
-	_, err := r.db.Exec(
-		`UPDATE apiKeys SET tokenQuota = ?, queueTimeoutMs = ? WHERE id = ?`,
-		tokenQuota, queueTimeoutMs, keyID,
-	)
-	if err != nil {
-		return fmt.Errorf("set api key budget %s: %w", keyID, err)
-	}
-	return nil
+	return r.mutateKeyPolicy(keyID, func(p *Policy) {
+		p.TokenQuota = tokenQuota
+		p.QueueTimeoutMs = queueTimeoutMs
+	})
 }
 
-// SetApiKeyPeriodBudget updates the per-period spend ceiling for an API key
-// (F-2): the cost and token limits, the window they are measured over, the
-// alert percentage and whether the ceiling refuses with 402 when reached.
-//
-// 0 and "" mean "not set" on every column, which leaves the key's plan (or no
-// budget) in charge — the same convention rateLimitRPM uses, so a dashboard
-// dialog that blanks a field disables that axis rather than setting it to zero.
+// SetApiKeyPeriodBudget is the pre-policy period-budget setter; see
+// SetApiKeyRateWindows for the copy-on-write contract.
 func (r *Repo) SetApiKeyPeriodBudget(keyID string, limitMicros, limitTokens int64, period string, alertPct int, hardCutoff bool) error {
-	_, err := r.db.ExecContext(context.Background(),
-		`UPDATE apiKeys SET limitMicros = ?, limitTokens = ?, budgetPeriod = ?, alertPct = ?, hardCutoff = ? WHERE id = ?`,
-		limitMicros, limitTokens, period, alertPct, boolToInt(hardCutoff), keyID,
-	)
-	if err != nil {
-		return fmt.Errorf("set api key period budget %s: %w", keyID, err)
-	}
-	return nil
+	return r.mutateKeyPolicy(keyID, func(p *Policy) {
+		p.LimitMicros, p.LimitTokens = limitMicros, limitTokens
+		p.BudgetPeriod, p.AlertPct, p.HardCutoff = period, alertPct, hardCutoff
+	})
 }
 
-// SetApiKeyContextLimit sets the largest context window one request from an
-// API key may use, in tokens.
-//
-// It is a whole non-negative count where 0 means "unset": the model's own
-// declared window applies. It bounds one request, where tokenQuota bounds what
-// the key may spend over its whole life — the two are separate axes and an
-// operator may want either without the other.
+// SetApiKeyContextLimit is the pre-policy context-ceiling setter; see
+// SetApiKeyRateWindows for the copy-on-write contract.
 func (r *Repo) SetApiKeyContextLimit(ctx context.Context, keyID string, contextLimit int) error {
-	_, err := r.db.ExecContext(ctx,
-		`UPDATE apiKeys SET contextLimit = ? WHERE id = ?`,
-		contextLimit, keyID,
-	)
-	if err != nil {
-		return fmt.Errorf("set api key context limit %s: %w", keyID, err)
-	}
-	return nil
+	return r.mutateKeyPolicy(keyID, func(p *Policy) {
+		p.ContextLimit = contextLimit
+	})
 }
 
 // GetApiKeyTokenUsage returns the cumulative prompt+completion tokens a key has

@@ -18,6 +18,7 @@ import (
 // per key ever seen, which for a per-caller key fleet is an unbounded leak.
 func TestEvictionPrunesEveryMap(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// Drive far past the cap through the RPM path so eviction runs, and touch
 	// the TPM, concurrency and queue maps too so every map has entries to prune.
@@ -58,6 +59,7 @@ func TestEvictionPrunesEveryMap(t *testing.T) {
 // parked waiter.
 func TestEvictionNeverDropsBusyKey(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// Hold a slot on a specific key that we will then try to evict.
 	const busyKey = "busy-key"
@@ -93,6 +95,7 @@ func TestEvictionNeverDropsBusyKey(t *testing.T) {
 // and one key's queue must not leak into another's.
 func TestQueuesAreIsolatedBetweenKeys(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	// Saturate key A.
 	if _, ok := rl.Acquire(context.Background(), "A", 0, 1, 0); !ok {
@@ -115,6 +118,7 @@ func TestQueuesAreIsolatedBetweenKeys(t *testing.T) {
 // complete immediately.
 func TestMiddlewareIsolationBetweenKeys(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 
 	blockA := make(chan struct{})
 	enteredA := make(chan struct{}, 1)

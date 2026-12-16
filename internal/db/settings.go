@@ -258,6 +258,12 @@ type SettingsData struct {
 	ProviderStrategies    map[string]ProviderStrategy     `json:"providerStrategies,omitempty"`
 	CapacityAdapter       map[string]CapacityAdapterEntry `json:"capacityAdapter,omitempty"`
 	ProviderOverrides     map[string]ProviderOverrides    `json:"providerOverrides,omitempty"`
+	// EnabledNoAuthProviders lists canonical ids of no-auth registry
+	// providers the operator explicitly switched ON. No-auth providers are
+	// off by default (operator decision): they own no connection row, so
+	// without an opt-in they would publish their catalog in /v1/models and
+	// route forever. Empty/absent means every noAuth provider is off.
+	EnabledNoAuthProviders []string `json:"enabledNoAuthProviders,omitempty"`
 	// PerModelRateLimit caps requests per model on CUSTOM providers, so one hot
 	// model cannot drain a shared endpoint's quota. Nil means "not configured",
 	// which the resolver reads as the built-in default.
@@ -422,6 +428,7 @@ func cloneSettings(s *SettingsData) *SettingsData {
 	out.ProviderThinking = cloneProviderThinking(s.ProviderThinking)
 	out.PerModelRateLimit = clonePerModelRateLimit(s.PerModelRateLimit)
 	out.CodexPlanOrderTiers = slices.Clone(s.CodexPlanOrderTiers)
+	out.EnabledNoAuthProviders = slices.Clone(s.EnabledNoAuthProviders)
 	return &out
 }
 

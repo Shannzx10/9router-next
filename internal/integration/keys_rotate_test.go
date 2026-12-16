@@ -10,7 +10,7 @@ import (
 // createKey mints a client key and returns its id and the plaintext shown once.
 func createKey(t *testing.T, env *Env, name string) (id, plaintext string) {
 	t.Helper()
-	res := env.Post(t, "/api/keys", map[string]any{"name": name})
+	res := env.Post(t, "/api/keys", map[string]any{"name": name, "policyId": "template-unlimited"})
 	if res.Status != 200 {
 		t.Fatalf("create key: status %d: %s", res.Status, truncate(res.Body))
 	}

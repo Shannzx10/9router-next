@@ -1413,14 +1413,14 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 1000000
     },
     {
-      "id": "google/gemma-4-31b-it",
+      "id": "google/gemma-4-31B-it",
       "name": "Gemma 4 31B",
       "thinking": true,
       "capabilities": ["vision", "reasoning"],
       "contextLength": 1000000
     },
     {
-      "id": "thinkingmachines/inkling-small",
+      "id": "thinkingmachines/Inkling-Small",
       "name": "Inkling Small",
       "thinking": true,
       "capabilities": ["vision", "reasoning"],

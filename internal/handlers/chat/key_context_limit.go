@@ -6,6 +6,7 @@ import (
 
 	json "9router/proxy/internal/fastjson"
 	"9router/proxy/internal/middleware"
+	"9router/proxy/internal/policy"
 	"9router/proxy/internal/providers"
 )
 
@@ -44,17 +45,19 @@ func (e *ContextLimitError) Error() string {
 	return fmt.Sprintf("request context is %d tokens, above this API key's %d-token context limit", e.Used, e.Window)
 }
 
-// keyContextLimit returns the context ceiling the caller's key carries, in
-// tokens. 0 means the key has no ceiling and the model's own window applies.
-func keyContextLimit(ctx context.Context) int {
+// keyContextLimit returns the context ceiling of the caller's policy, in
+// tokens. 0 means the policy has no ceiling and the model's own window
+// applies. It resolves through policy.Resolve — the same resolution the
+// limiter uses — never the key's legacy contextLimit column.
+func (h *ChatHandler) keyContextLimit(ctx context.Context) int {
 	key := middleware.AuthenticatedApiKeyFromContext(ctx)
-	if key == nil || key.ContextLimit == nil {
+	if key == nil || h == nil || h.Repo == nil {
 		return 0
 	}
-	if *key.ContextLimit <= 0 {
-		return 0
+	if limit := policy.Resolve(h.Repo, key).ContextLimit; limit > 0 {
+		return limit
 	}
-	return *key.ContextLimit
+	return 0
 }
 
 // contextAllowance splits a window into the input it may carry and the output

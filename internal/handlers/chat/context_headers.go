@@ -52,12 +52,11 @@ func (b contextBudget) remainingInput() int {
 //
 // The window is the same one the ceiling enforces, so the numbers the client
 // reads back are the numbers the request was actually held to.
-func resolveContextBudget(ctx context.Context, provider, model string, body []byte) contextBudget {
+func (h *ChatHandler) resolveContextBudget(ctx context.Context, provider, model string, body []byte) contextBudget {
 	caps := providers.GetCapabilitiesDetailForModel(provider, model)
-	limit := 0
-	if key := middleware.AuthenticatedApiKeyFromContext(ctx); key != nil && key.ContextLimit != nil {
-		limit = *key.ContextLimit
-	}
+	// The policy ceiling, resolved the same way the trim enforces it, so
+	// the headers never advertise a window the request was not held to.
+	limit := h.keyContextLimit(ctx)
 	window, _, maxOutput := contextAllowance(limit, caps.ContextWindow, caps.MaxOutput, 0)
 	return contextBudget{
 		window:    window,

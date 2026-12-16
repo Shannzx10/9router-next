@@ -110,6 +110,12 @@ func setupTestDB(t *testing.T) (*db.Repo, func()) {
 		cleanup()
 		t.Fatalf("failed to apply additive columns: %v", err)
 	}
+	// Bootstrap seeds the policy templates; the fixture mirrors it so key
+	// creation can preselect one.
+	if err := db.EnsurePolicyTemplates(database); err != nil {
+		cleanup()
+		t.Fatalf("failed to seed policy templates: %v", err)
+	}
 
 	return db.NewRepo(database), cleanup
 }
@@ -421,7 +427,7 @@ func TestApiKeysEndpoints(t *testing.T) {
 
 	// 2. POST /api/keys (with empty key and id to verify auto-generation)
 	createBody := map[string]any{
-		"name": "Generated Key",
+		"name": "Generated Key", "policyId": "template-unlimited",
 	}
 	bodyBytes, _ := json.Marshal(createBody)
 	req = httptest.NewRequest(http.MethodPost, "/api/keys", bytes.NewReader(bodyBytes))
@@ -708,7 +714,7 @@ func TestEdgeAndErrorCases(t *testing.T) {
 
 	// Toggle with explicit isActive
 	// First create a key
-	req = httptest.NewRequest(http.MethodPost, "/api/keys", bytes.NewReader([]byte(`{"id":"key-toggle-test","key":"sk-toggle-test"}`)))
+	req = httptest.NewRequest(http.MethodPost, "/api/keys", bytes.NewReader([]byte(`{"id":"key-toggle-test","key":"sk-toggle-test","policyId":"template-unlimited"}`)))
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

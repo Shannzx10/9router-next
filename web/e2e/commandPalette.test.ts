@@ -165,6 +165,11 @@ describe('Sidebar badges', () => {
     // hover and a screen reader both read.
     await page.getByRole('button', { name: 'Create Key' }).click()
     await page.locator('#key-name-input').fill('badge-e2e')
+  // A key needs a policy; the dialog preselects the first template once the
+    // policy list lands, so wait for that before submitting.
+    await page.waitForFunction(
+      () => (document.querySelector('#key-policy-input') as HTMLSelectElement | null)?.value,
+    )
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.waitForTimeout(2_000)
 

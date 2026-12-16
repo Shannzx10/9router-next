@@ -38,6 +38,7 @@ func parseSettings(rawData string) (*SettingsData, bool) {
 	applyTotalRequestTimeout(s, raw)
 	applyPerModelRateLimit(s, raw)
 	applyCodexPlanOrder(s, raw)
+	applyEnabledNoAuthProviders(s, raw)
 	return s, true
 }
 
@@ -321,4 +322,23 @@ func applyCodexPlanOrder(s *SettingsData, raw map[string]any) {
 		out = append(out, label)
 	}
 	s.CodexPlanOrderTiers = out
+}
+
+// applyEnabledNoAuthProviders reads the no-auth opt-in list. Entries are
+// kept as written (the dashboard write path validates and canonicalizes);
+// the router resolves aliases when it reads the set.
+func applyEnabledNoAuthProviders(s *SettingsData, raw map[string]any) {
+	items, ok := raw["enabledNoAuthProviders"].([]any)
+	if !ok {
+		return
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if id, ok := item.(string); ok {
+			if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	s.EnabledNoAuthProviders = out
 }

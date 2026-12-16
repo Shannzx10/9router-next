@@ -50,6 +50,37 @@ export interface ProviderConnection {
   }
 }
 
+/**
+ * Token amounts for one connection's prepaid stock, split the way the
+ * provider sells it: input, output and cache tokens are separate buckets
+ * and drain at different rates, so each is tracked on its own.
+ */
+export interface TokenStockAmounts {
+  input: number
+  output: number
+  cache: number
+}
+
+/**
+ * One connection's token stock as the gateway estimates it: `stock` is what
+ * the operator recorded, `used` is the gateway's own usage since
+ * `baselineAt`, and `remaining` is the difference. It is an estimate — usage
+ * that never passed through this gateway is invisible to it.
+ */
+export interface ConnectionTokenStock {
+  stock: TokenStockAmounts
+  /** When the stock was recorded; usage is counted from this instant. */
+  baselineAt: string
+  used: TokenStockAmounts
+  remaining: TokenStockAmounts
+}
+
+/** GET /api/connections/token-stock?provider=<id> — only configured connections appear. */
+export interface TokenStockResponse {
+  provider: string
+  stocks: Record<string, ConnectionTokenStock>
+}
+
 export interface Combo {
   id: string
   name: string
@@ -149,135 +180,103 @@ export interface APIKey {
   createdAt: string
   /** Masked secret, same length as the key itself, e.g. `sk-6••008f`. Always present. */
   keyDisplay?: string
-  /** Rate limits. 0 means unlimited. */
-  rateLimitRpm?: number
-  rateLimitRph?: number
-  rateLimitRpd?: number
-  rateLimitTpm?: number
-  rateLimitConcurrency?: number
-  /** Lifetime prompt+completion token budget. 0 means unlimited. */
-  tokenQuota?: number
-  /** Context window one request from this key may use, in tokens. 0 means the model's own window. */
-  contextLimit?: number
-  /** Spend recorded against tokenQuota since the budget was last reset (#365). */
+  /** The one policy governing this key. Every key has exactly one. */
+  policyId: string
+  /** The assigned policy's name, denormalized by the server for list display. */
+  policyName: string
+  /** Tokens spent by this key (usage fact, not a limit — limits live on the policy). */
   usedTokens?: number
-  /** How long a request waits for a free concurrency slot, in ms. 0 uses the server default. */
-  queueTimeoutMs?: number
   /** RFC3339 UTC. Empty means the key never expires. */
   expiresAt?: string
   lastUsedAt?: string
   usedCount?: number
-  /** Free-form JSON object, e.g. { customerId, priceCents }. */
-  metadata?: string
-  /** Plan template this key inherits from. Empty means no plan. */
-  planId?: string
-  /** Per-period cost budget, in integer USD micros (1e-6 of a dollar). 0 means no cost limit. */
-  limitMicros?: number
-  /** Per-period token budget. 0 means no token limit. */
-  limitTokens?: number
-  /** Window the budget resets on. Empty means monthly — the engine's default. */
-  budgetPeriod?: PlanPeriod
-  /** Warn at this percentage of the period budget, 0-100. 0 means no warning. */
-  alertPct?: number
-  /** True when exhausted requests are refused with 402; false when they only carry a warning header. */
-  hardCutoff?: boolean
 }
 
-export interface APIKeyPolicy {
-  rateLimitRpm?: number
-  rateLimitRph?: number
-  rateLimitRpd?: number
-  rateLimitTpm?: number
-  rateLimitConcurrency?: number
-  /** Lifetime token budget. 0 means unlimited. */
-  tokenQuota?: number
-  /** Context window one request from this key may use, in tokens. 0 means the model's own window. */
-  contextLimit?: number
-  /** Concurrency queue timeout in ms. 0 uses the server default. */
-  queueTimeoutMs?: number
-  expiresAt?: string
-  metadata?: string
-  /** Renames the key. An empty string clears the stored name. */
-  name?: string
-  /** Plan template to inherit. An empty string detaches the key. */
-  planId?: string
-/**
-   * Per-period cost budget, in integer USD micros (1e-6 of a dollar). Always send
-   * a number: the server treats an omitted field as "keep stored value" and an
-   * explicit 0 as "disable", so 0 is how the operator clears a cost limit.
-   */
-  limitMicros?: number
-  /** Per-period token budget. 0 means no token limit. */
-  limitTokens?: number
-  /** Window the budget resets on: "daily" | "weekly" | "monthly" | "total". Always sent; empty means monthly. */
-  budgetPeriod?: string
-  /** Warn at this percentage of the period budget, 0-100. 0 means no warning. */
-  alertPct?: number
-  /** True when exhausted requests are refused with 402; false when they only carry a warning header. */
-  hardCutoff?: boolean
-  /** Model allowlist, in the shape the policy route writes it whole.
-   *  `restricted` accompanies `allow`: an omitted flag means "unrestricted", so
-   *  sending only `allow` does not restrict a key. */
-  access?: { restricted?: boolean; allow: string[] }
-}
+export type BudgetPeriod = 'daily' | 'weekly' | 'monthly' | 'total'
 
 /**
- * A key's period budget as the budget engine sees it: the ceiling, what has
- * already been spent against it in the open window, and where the two stand
- * relative to each other.
+ * A key policy: the single reusable bundle of limits every API key is
+ * governed by. A key carries no limits of its own — it points at exactly one
+ * policy, and editing the policy changes every key assigned to it.
+ * `isTemplate` policies are the seeded defaults: assignable and duplicable,
+ * but not editable or deletable. Every numeric limit reads 0 as "no limit".
  */
-export interface ApiKeyBudget {
-  id: string
-  /** Cost ceiling for the open window, integer USD micros. 0 means no cost limit. */
-  limitMicros: number
-  /** Token ceiling for the open window. 0 means no token limit. */
-  limitTokens: number
-  /** Window the numbers reset on. */
-  period: PlanPeriod
-  /** Warning threshold, 0-100. 0 means no warning. */
-  alertPct: number
-  /** True when exhausted requests are refused with 402; false when they only carry a warning header. */
-  hardCutoff: boolean
-  /** A budget is armed when at least one axis has a nonzero ceiling. */
-  armed: boolean
-  /** Spend recorded in the open window, integer USD micros. */
-  spentMicros: number
-  /** Spend recorded in the open window, tokens. */
-  spentTokens: number
-  /** What is left on each axis before the window resets. */
-  remainingMicros: number
-  remainingTokens: number
-  /** RFC3339 UTC. Empty for the "total" period, which never resets. */
-  resetAt: string
-  /** "ok", "approaching" (past alertPct) or "exhausted". */
-  status: 'ok' | 'approaching' | 'exhausted'
-  /** Present when spend cannot be measured — e.g. a key whose secret was hashed away. */
-  note?: string
-}
-/** A reusable policy template (F-3). Keys inherit its limits as defaults. */
-export interface Plan {
+export interface Policy {
   id: string
   name: string
   description: string
+  isTemplate: boolean
+  /** How many keys are currently assigned to this policy. */
+  keyCount: number
+  rateLimitRpm: number
+  rateLimitRph: number
+  rateLimitRpd: number
+  rateLimitTpm: number
+  rateLimitConcurrency: number
+  /** How long a request waits for a free concurrency slot, in ms. 0 uses the server default. */
+  queueTimeoutMs: number
+  /** Lifetime prompt+completion token budget. 0 means unlimited. */
+  tokenQuota: number
+  /** Context window one request may use, in tokens. 0 means the model's own window. */
+  contextLimit: number
+  /** Per-period cost budget, in integer USD micros (1e-6 of a dollar). 0 means no cost limit. */
   limitMicros: number
+  /** Per-period token budget. 0 means no token limit. */
   limitTokens: number
-  rpmLimit: number
-  tpmLimit: number
-  rphLimit: number
-  rpdLimit: number
-  concurrencyLimit: number
-  period: PlanPeriod
+  /** Window the period budget resets on. */
+  budgetPeriod: BudgetPeriod
+  /** Warn at this percentage of the period budget, 0-100. 0 means no warning. */
   alertPct: number
+  /** True when an exhausted budget refuses requests; false when it only warns. */
   hardCutoff: boolean
-  allowedModels: string[]
+  /** Keys minted under this policy expire this many days after creation. 0 means no expiry. */
+  expiryDays: number
+  /** Model access patterns, one per entry; a leading `!` denies. Empty means all models. */
+  modelAccess: string[]
   createdAt: string
   updatedAt: string
 }
 
-export type PlanPeriod = 'daily' | 'weekly' | 'monthly' | 'total'
+/** A policy write: every editable field, sent whole. */
+export type PolicyInput = Omit<Policy, 'id' | 'isTemplate' | 'keyCount' | 'createdAt' | 'updatedAt'>
 
-/** A plan write. Omitted fields keep their stored value on update. */
-export type PlanInput = Partial<Omit<Plan, 'id' | 'createdAt' | 'updatedAt'>>
+/**
+ * GET /api/keys/{id}/budget: what this key has spent against its policy's
+ * per-period ceiling in the current window, measured by the same statement
+ * the limiter enforces. A ceiling of 0 means that axis is unset; `armed` is
+ * false when neither axis is set. `resetAt` is when the window rolls (the
+ * zero time for a `total` period). `note` is set when spend cannot be
+ * measured (a hashed-secret row) — the spent figures are then not a claim.
+ */
+export interface ApiKeyBudget {
+  id: string
+  limitMicros: number
+  limitTokens: number
+  period: BudgetPeriod
+  alertPct: number
+  hardCutoff: boolean
+  armed: boolean
+  spentMicros: number
+  spentTokens: number
+  remainingMicros: number
+  remainingTokens: number
+  resetAt: string
+  status: 'ok' | 'approaching' | 'exhausted'
+  note?: string
+}
+
+/** POST /api/keys/{id}/reset-quota: the lifetime-quota baseline was restamped. */
+export interface ApiKeyQuotaReset {
+  status: string
+  id: string
+  /** Tokens counted against the policy's tokenQuota now (0 right after a reset). */
+  usedTokens: number
+  tokenQuota: number
+  contextLimit: number
+  policyId: string
+  policyName: string
+  quotaResetId: number
+}
 
 export interface GuardrailPolicy {
   id: string
@@ -320,6 +319,8 @@ export interface ProviderStrategyConfig {
 }
 
 export interface Settings {
+  /** No-auth providers explicitly enabled; absent/empty = all off. */
+  enabledNoAuthProviders?: string[]
   appName?: string
   appLogoUrl?: string
   requireApiKey?: boolean
@@ -920,6 +921,8 @@ export interface UsageByAPIKeyItem {
   keyDisplay: string
   /** Whether the key is still enabled. */
   active: boolean
+  /** The key's assigned policy name, when the server reports it. */
+  policyName?: string
   requests: number
   errors: number
   promptTokens: number

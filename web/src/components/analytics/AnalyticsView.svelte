@@ -602,7 +602,7 @@
   {#if section === 'overview' && statsError}
     <div
       role="alert"
-      class="flex flex-col gap-2 rounded-[14px] border border-red-500/30 bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      class="flex flex-col gap-2 rounded-[10px] border border-red-500/30 bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div class="flex min-w-0 items-start gap-2">
         <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
@@ -637,7 +637,7 @@
              is moving, and an expanded empty tree reads as a broken panel. The
              header is the Details panels' own — same fonts, same chevron, with
              the panel's icon in front of the title. -->
-        <Card padding="none" class="overflow-hidden border border-border">
+        <Card radius="10px" padding="none" class="overflow-hidden border border-border">
           <div
             class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {comboFlowOpen
               ? 'border-b border-border'
@@ -679,7 +679,7 @@
              two optional panels read alike. The metric switch lives here, in the
              header, beside the chevron — the label below it names what is drawn,
              so the two cannot disagree. -->
-        <Card padding="none" class="overflow-hidden border border-border">
+        <Card radius="10px" padding="none" class="overflow-hidden border border-border">
           <div
             class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {usageTrendOpen
               ? 'border-b border-border'
@@ -763,7 +763,7 @@
   {/if}
 </div>
 {#snippet topologyMap()}
-  <Card padding="none" class="flex min-w-0 flex-col overflow-hidden border border-border">
+  <Card radius="10px" padding="none" class="flex min-w-0 flex-col overflow-hidden border border-border">
     <div class="flex items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-3">
       <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">hub</span>
@@ -806,7 +806,7 @@
 {/snippet}
 
 {#snippet recentRequestsCard()}
-  <Card padding="none" class="flex min-w-0 flex-col overflow-hidden border border-border">
+  <Card radius="10px" padding="none" class="flex min-w-0 flex-col overflow-hidden border border-border">
     <div class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2/60 px-4 py-3">
       <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">receipt_long</span>

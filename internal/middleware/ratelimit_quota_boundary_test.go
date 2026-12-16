@@ -17,6 +17,7 @@ import (
 // per-window rate; they must both apply.
 func TestQuotaAndTPMCoexistOnOneRequest(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	usage := stubUsage{tokens: 0} // well under any quota set below
 	handler := RequireRateLimit(rl, nil, usage)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -53,7 +54,7 @@ func TestGlobalDefaultsNeverInjectQuota(t *testing.T) {
 	defaults := func(context.Context) Limits {
 		return Limits{RPM: 100, TPM: 5000, Concurrency: 2}
 	}
-	limits := limitsFor(context.Background(), &models.APIKey{}, defaults, nil)
+	limits := limitsFor(context.Background(), governed(&models.APIKey{}), defaults, stubPolicies{})
 
 	if limits.RPM != 100 || limits.TPM != 5000 || limits.Concurrency != 2 {
 		t.Errorf("global defaults not applied: %+v", limits)
@@ -63,7 +64,7 @@ func TestGlobalDefaultsNeverInjectQuota(t *testing.T) {
 	}
 
 	// And a key that sets its own quota still resolves it.
-	withQuota := limitsFor(context.Background(), &models.APIKey{TokenQuota: new(999)}, defaults, nil)
+	withQuota := limitsFor(context.Background(), governed(&models.APIKey{TokenQuota: new(999)}), defaults, stubPolicies{})
 	if withQuota.TokenQuota != 999 {
 		t.Errorf("per-key TokenQuota = %d, want 999", withQuota.TokenQuota)
 	}
@@ -84,6 +85,7 @@ func TestQuotaBoundaryExactlyAtCap(t *testing.T) {
 	}
 	for _, tc := range cases {
 		rl := NewRateLimiter(time.Minute)
+		rl.SetPolicySource(stubPolicies{})
 		handler := RequireRateLimit(rl, nil, stubUsage{tokens: tc.used})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		}))
@@ -110,6 +112,7 @@ func TestQuotaBoundaryExactlyAtCap(t *testing.T) {
 // match, and is therefore allowed rather than spuriously refused.
 func TestQuotaSkippedWhenKeySecretEmpty(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	counting := &countingUsage{}
 	handler := RequireRateLimit(rl, nil, counting)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -137,6 +140,7 @@ func TestQuotaSkippedWhenKeySecretEmpty(t *testing.T) {
 // reader is an int; a quota near math.MaxInt must not wrap negative.
 func TestHugeQuotaDoesNotOverflow(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	const huge = int(^uint(0) >> 1) // math.MaxInt
 	handler := RequireRateLimit(rl, nil, stubUsage{tokens: 1})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

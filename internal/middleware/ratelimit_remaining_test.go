@@ -13,6 +13,7 @@ import (
 // already spent.
 func TestRemainingQuotaCountsTheInFlightRequest(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	key := "k-remaining"
 	limits := Limits{RPM: 5}
 
@@ -66,6 +67,7 @@ func TestRemainingQuotaCountsTheInFlightRequest(t *testing.T) {
 // [0, ceiling].
 func TestRemainingQuotaTokenAxisReflectsTheCharge(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	key := "k-tpm"
 	limits := Limits{TPM: 1000}
 
@@ -93,6 +95,7 @@ func TestRemainingQuotaTokenAxisReflectsTheCharge(t *testing.T) {
 // axis against the same counter ReleaseConcurrency decrements.
 func TestRemainingQuotaConcurrencyAxisCountsInFlight(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	key := "k-conc"
 	limits := Limits{Concurrency: 2}
 
@@ -120,6 +123,7 @@ func TestRemainingQuotaConcurrencyAxisCountsInFlight(t *testing.T) {
 // empty quota, and the writer then emits no header at all.
 func TestRemainingQuotaIsInertWithoutArmedAxes(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	// One admitted request, so the key has live window state to read:
 	// the emptiness must come from the unarmed limits, not from an
 	// absent entry masking the read.
@@ -150,6 +154,7 @@ func TestRemainingQuotaIsInertWithoutArmedAxes(t *testing.T) {
 // would read as a bug or a negative remaining budget.
 func TestRemainingQuotaNeverReportsNegative(t *testing.T) {
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	key := "k-at-ceiling"
 	limits := Limits{RPM: 1}
 

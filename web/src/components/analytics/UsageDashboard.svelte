@@ -150,11 +150,11 @@
     <!-- Every card in this stack is hidden in the arrangement: the section
          draws nothing, so it must not paint a loading card either (#506). -->
   {:else if loading}
-    <Card padding="md">
+    <Card radius="10px" padding="md">
       <LoadingBlock label="Loading dashboard…" />
     </Card>
   {:else if failed || !data}
-    <Card padding="md">
+    <Card radius="10px" padding="md">
       <p class="py-6 text-center text-sm text-text-muted">Failed to load usage dashboard</p>
     </Card>
   {:else}
@@ -182,7 +182,7 @@
     {/if}
       {:else if block.key === 'details.heatmap'}
 
-    <Card padding="none" class="overflow-hidden border border-border">
+    <Card radius="10px" padding="none" class="overflow-hidden border border-border">
       <div
         class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {heatmapOpen
           ? 'border-b border-border'
@@ -201,7 +201,7 @@
       {/if}
     </Card>
       {:else if block.key === 'details.nodeHealth'}
-    <Card padding="none" class="overflow-hidden border border-border">
+    <Card radius="10px" padding="none" class="overflow-hidden border border-border">
       <div
         class="flex flex-col gap-3 bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between {healthOpen
           ? 'border-b border-border'

@@ -51,7 +51,7 @@ func requireApiKey(t *testing.T, rows []apiKeyRow, id string) apiKeyRow {
 func TestApiKeyLifecycle(t *testing.T) {
 	env := newEnv(t)
 
-	created := env.Post(t, "/api/keys", map[string]any{"name": "CI Key"})
+	created := env.Post(t, "/api/keys", map[string]any{"name": "CI Key", "policyId": "template-unlimited"})
 	if created.Status != http.StatusOK {
 		t.Fatalf("POST /api/keys = %d, want 200 (body: %s)", created.Status, truncate(created.Body))
 	}

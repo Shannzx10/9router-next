@@ -14,8 +14,8 @@ import (
 // HandleGetApiKeyBudget handles GET /api/keys/{id}/budget.
 //
 // It answers "how much of this key's period budget is spent right now?" for
-// the dashboard: the resolved budget (plan first, then the key's own columns —
-// the same precedence the request path enforces), the spend measured in the
+// the dashboard: the budget from the key's policy (the same resolution the
+// request path enforces), the spend measured in the
 // current window, the remaining headroom, the engine's state, and when the
 // window rolls.
 //
@@ -39,9 +39,8 @@ func (h *DashboardHandler) HandleGetApiKeyBudget(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusNotFound, "api key not found")
 		return
 	}
-	// The resolved limits come from the same resolution the limiter uses:
-	// global default has no budget axis, so this is plan-then-key, exactly as
-	// limitsFor builds it.
+	// The resolved limits come from the same policy resolution the
+	// limiter uses (global defaults have no budget axis).
 	pol := policy.Resolve(h.Repo, key)
 	limits := budget.Limits{
 		LimitMicros: pol.LimitMicros,

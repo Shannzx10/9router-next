@@ -418,6 +418,9 @@ var goOnlyColumns = [][3]string{
 	{"usageHistory", "clientKey", "TEXT DEFAULT ''"},
 	// F-3 Plans: reusable policy template
 	{"apiKeys", "planId", "TEXT DEFAULT ''"},
+	// Policy entity: the one governance row every key points at. planId and
+	// the per-key limit columns above stay for rollback/migration only.
+	{"apiKeys", "policyId", "TEXT DEFAULT ''"},
 	// F-2 Budget enforcement: per-period spend ceiling. The plans table
 	// carries the same fields for a plan template; these columns let one key
 	// override its plan, the same precedence rateLimitRPM already uses.
@@ -482,6 +485,39 @@ var keiRouterTables = []tableDef{
 		},
 		indexes: []string{
 			"CREATE INDEX IF NOT EXISTS idx_plans_tenant ON plans(tenant_id)",
+		},
+	},
+	{
+		// The policy entity: one row governs many keys; every key carries
+		// exactly one policyId. model_access is a JSON array of patterns
+		// (globs plus !deny), the same language api_key_model_access used.
+		name: "policies",
+		columns: [][2]string{
+			{"id", "TEXT PRIMARY KEY"},
+			{"tenant_id", "TEXT NOT NULL DEFAULT 'default'"},
+			{"name", "TEXT NOT NULL"},
+			{"description", "TEXT DEFAULT ''"},
+			{"is_template", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_rpm", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_rph", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_rpd", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_tpm", "INTEGER NOT NULL DEFAULT 0"},
+			{"rate_limit_concurrency", "INTEGER NOT NULL DEFAULT 0"},
+			{"queue_timeout_ms", "INTEGER NOT NULL DEFAULT 0"},
+			{"token_quota", "INTEGER NOT NULL DEFAULT 0"},
+			{"context_limit", "INTEGER NOT NULL DEFAULT 0"},
+			{"limit_micros", "INTEGER NOT NULL DEFAULT 0"},
+			{"limit_tokens", "INTEGER NOT NULL DEFAULT 0"},
+			{"budget_period", "TEXT NOT NULL DEFAULT ''"},
+			{"alert_pct", "INTEGER NOT NULL DEFAULT 0"},
+			{"hard_cutoff", "INTEGER NOT NULL DEFAULT 0"},
+			{"expiry_days", "INTEGER NOT NULL DEFAULT 0"},
+			{"model_access", "TEXT NOT NULL DEFAULT '[]'"},
+			{"created_at", "TEXT NOT NULL"},
+			{"updated_at", "TEXT NOT NULL"},
+		},
+		indexes: []string{
+			"CREATE INDEX IF NOT EXISTS idx_policies_template ON policies(is_template, name)",
 		},
 	},
 	{
@@ -746,6 +782,9 @@ func ensureSchemaSQLite(db *sql.DB) error {
 		return err
 	}
 	if err := EnsureAdditiveColumns(db); err != nil {
+		return err
+	}
+	if err := MigratePolicies(db); err != nil {
 		return err
 	}
 	if _, err := db.Exec(

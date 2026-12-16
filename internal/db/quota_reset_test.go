@@ -132,12 +132,13 @@ func TestQuotaResetIsIndependentOfTheBudgetColumn(t *testing.T) {
 		t.Fatalf("ResetApiKeyQuota: %v", err)
 	}
 
-	got, err := r.GetApiKeyByID("kb")
-	if err != nil || got == nil {
-		t.Fatalf("GetApiKeyByID: %v", err)
+	pol, err := r.GetPolicyForKeyID("kb")
+	if err != nil {
+		t.Fatal(err)
 	}
-	assertIntPtr(t, "TokenQuota", got.TokenQuota, 4242)
-	assertIntPtr(t, "QueueTimeoutMs", got.QueueTimeoutMs, 30000)
+	if pol.TokenQuota != 4242 || pol.QueueTimeoutMs != 30000 {
+		t.Errorf("policy after reset = %d/%d, want 4242/30000", pol.TokenQuota, pol.QueueTimeoutMs)
+	}
 }
 
 // TestTokenUsageAttributesSpendToTheClientKey pins the ledger side of #365:

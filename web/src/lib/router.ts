@@ -27,7 +27,7 @@ export type ActiveTab =
   | 'terminal'
   | 'settings'
   | 'security'
-  | 'plans'
+  | 'policies'
   | 'jailbreak'
   | 'prompt-injection'
   | 'keys' // legacy alias for the endpoint tab; see ROUTE_TO_TAB below
@@ -58,7 +58,7 @@ export const TAB_ROUTES: Record<ActiveTab, string> = {
   terminal: '/dashboard/console-log',
   settings: '/dashboard/profile',
   security: '/dashboard/security',
-  plans: '/dashboard/plans',
+  policies: '/dashboard/policies',
   jailbreak: '/dashboard/jailbreak',
   'prompt-injection': '/dashboard/prompt-injection',
   // Legacy alias: keys are managed on the endpoint tab (issue #199), so both
@@ -181,9 +181,12 @@ const ROUTE_TO_TAB: Record<string, ActiveTab> = {
   '/dashboard/security': 'security',
   '/security': 'security',
 
-  // plans: reusable policy templates the API keys inherit from (F-3)
-  '/dashboard/plans': 'plans',
-  '/plans': 'plans',
+  // policies: the one bundle of limits every API key is governed by. The old
+  // Plans paths land here too — a bookmarked /dashboard/plans is the same page.
+  '/dashboard/policies': 'policies',
+  '/policies': 'policies',
+  '/dashboard/plans': 'policies',
+  '/plans': 'policies',
   '/dashboard/jailbreak': 'jailbreak',
   '/jailbreak': 'jailbreak',
 
@@ -255,7 +258,7 @@ export function pathToTab(pathname: string): ActiveTab {
   if (normalized.includes('providers') || normalized.includes('connections')) return 'connections'
   if (normalized.includes('keys')) return 'endpoint'
   if (normalized.includes('security')) return 'security'
-  if (normalized.includes('plans')) return 'plans'
+  if (normalized.includes('policies') || normalized.includes('plans')) return 'policies'
   if (normalized.includes('profile') || normalized.includes('settings')) return 'settings'
   return 'endpoint'
 }

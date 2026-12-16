@@ -161,7 +161,17 @@ export interface PickerGroup {
   id: string
   name: string
   color?: string
+  /** Material Symbols glyph for groups with no provider artwork (variants). */
+  icon?: string
   models: PickerModel[]
+}
+
+/** One prompt-injection variant, as GET /api/prompt-injection stores it. */
+export interface PickerVariant {
+  name: string
+  /** Backing provider/model value, or a combo name. */
+  model: string
+  enabled: boolean
 }
 
 export interface PickerExtras {
@@ -177,6 +187,30 @@ export interface PickerExtras {
    * the group.
    */
   liveModels?: Record<string, unknown[]>
+  /**
+   * Operator opt-in list (settings.enabledNoAuthProviders). No-auth
+   * providers are off by default, so one absent here contributes no
+   * picker group — its models are neither published nor routable.
+   */
+  enabledNoAuthProviders?: string[]
+  /**
+   * Prompt-injection variants from GET /api/prompt-injection. Enabled
+   * variants are directly routable models published in /v1/models, so
+   * every picker that offers callable models must offer them too —
+   * otherwise the picker and its counts disagree with /v1/models.
+   */
+  variants?: PickerVariant[]
+}
+
+export interface PickerGroupOptions {
+  /**
+   * Offer enabled variants as selectable models. Default true; the
+   * prompt-injection editor passes false so a variant cannot be backed
+   * by another variant (no nesting).
+   */
+  includeVariants?: boolean
+  /** Combo names: a combo owning a variant's name wins, as in /v1/models. */
+  comboNames?: string[]
 }
 /**
  * Whether a deprecation record still describes the model right now. A
@@ -198,7 +232,8 @@ function isCurrentDeprecationRecord(record: unknown): boolean {
 export function resolveModelPickerGroups(
   connections: ProviderConnection[] = [],
   providerNodes: ProviderNode[] = [],
-  extras: PickerExtras = {}
+  extras: PickerExtras = {},
+  options: PickerGroupOptions = {}
 ): PickerGroup[] {
   // Upstream parity (page.js fetchData + ModelSelectModal.js groupedModels):
   // `activeProviders` holds ALL connections (no isActive filter) — every
@@ -223,7 +258,16 @@ export function resolveModelPickerGroups(
       connectedProviderIds.has(catItem.id) || (catItem.alias && connectedProviderIds.has(catItem.alias))
     // Only the explicit noAuth flag (upstream registry semantics): category
     // "free" providers like kiro/gemini-cli still require a connection.
-    const isNoAuth = catItem.noAuth === true
+    // No-auth providers are off by default, so the flag alone no longer
+    // earns a group — the operator must have opted the provider in.
+    const enabledNoAuth = extras.enabledNoAuthProviders ?? []
+    // Non-chat keyless providers (searxng search) are not part of the
+    // opt-in control and keep their group.
+    const isNoAuth =
+      catItem.noAuth === true &&
+      (!isChatProvider(catItem) ||
+        enabledNoAuth.includes(catItem.id) ||
+        (!!catItem.alias && enabledNoAuth.includes(catItem.alias)))
     if (!isConnected && !isNoAuth) {
       continue
     }
@@ -418,6 +462,45 @@ export function resolveModelPickerGroups(
     })
   }
 
+  // 3. Prompt-injection variants. /v1/models publishes every variant
+  // (appendVariants) regardless of whether its backing provider is
+  // connected, so the picker mirrors that: an enabled variant is offered
+  // even when its backing has no group above. Disabled variants are not
+  // offered. A combo owning the variant's name wins (the combo entry is
+  // the one /v1/models lists), so such variants are skipped here.
+  if (options.includeVariants !== false) {
+    const comboNames = new Set(options.comboNames ?? [])
+    const backingCaps = new Map<string, PickerModel['caps']>()
+    for (const g of groups) {
+      for (const m of g.models) backingCaps.set(m.value, m.caps)
+    }
+    const variantModels: PickerModel[] = []
+    const seenVariantNames = new Set<string>()
+    for (const variant of extras.variants ?? []) {
+      if (!variant.enabled || !variant.name || seenVariantNames.has(variant.name)) continue
+      if (comboNames.has(variant.name)) continue
+      seenVariantNames.add(variant.name)
+      const backingId = variant.model?.includes('/')
+        ? variant.model.slice(variant.model.indexOf('/') + 1)
+        : variant.model || variant.name
+      variantModels.push({
+        id: variant.name,
+        name: variant.name,
+        value: variant.name,
+        caps: backingCaps.get(variant.model) ?? getModelCaps(backingId),
+      })
+    }
+    if (variantModels.length > 0) {
+      variantModels.sort((a, b) => a.name.localeCompare(b.name))
+      groups.unshift({
+        id: '__variants__',
+        name: 'Variants',
+        icon: 'call_split',
+        models: variantModels,
+      })
+    }
+  }
+
   return groups
 }
 
@@ -504,4 +587,33 @@ export function resolveFilteredGroups(
       }
     })
     .filter((g): g is PickerGroup => g !== null)
+}
+
+/**
+ * countPickerModels is how many models the picker actually offers: every
+ * model in the resolved groups (connected providers + opted-in no-auth,
+ * disabled models already filtered out) plus the combos the target shows.
+ * KPI surfaces must use this instead of the full static catalog size —
+ * the catalog counts every provider the gateway knows, connected or not,
+ * which reads as thousands of "available" models on a gateway serving a
+ * handful. Placeholder rows for empty custom nodes are not models and
+ * are excluded.
+ */
+export function countPickerModels(
+  connections: ProviderConnection[] = [],
+  providerNodes: ProviderNode[] = [],
+  combos: Combo[] = [],
+  extras: PickerExtras = {},
+  target = 'playground'
+): number {
+  // The picker also carries the keyless SearXNG search group; it is not a
+  // chat model and never counts toward a chat surface's total.
+  const groups = resolveModelPickerGroups(connections, providerNodes, extras, {
+    comboNames: combos.map((c) => c.name),
+  }).filter((g) => g.id !== 'searxng')
+  const models = groups.reduce(
+    (sum, g) => sum + g.models.filter((m) => !m.id.startsWith('__placeholder__')).length,
+    0
+  )
+  return models + resolveFilteredCombos(combos, undefined, '', target).length
 }

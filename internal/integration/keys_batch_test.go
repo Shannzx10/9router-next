@@ -32,7 +32,7 @@ func TestCreateApiKeyBatchPersistsPerKey(t *testing.T) {
 	}
 	created := make([]minted, 0, len(lines))
 	for _, w := range lines {
-		res := env.Post(t, "/api/keys", map[string]any{"name": w.name, "machineId": w.machine})
+		res := env.Post(t, "/api/keys", map[string]any{"name": w.name, "machineId": w.machine, "policyId": "template-unlimited"})
 		if res.Status != 200 {
 			t.Fatalf("create %+v: status %d: %s", w, res.Status, truncate(res.Body))
 		}

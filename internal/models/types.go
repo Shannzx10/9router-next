@@ -220,6 +220,11 @@ type APIKey struct {
 	// F-3 Plans: id of the reusable policy template this key inherits from.
 	// Empty means no plan; plan values are defaults the key can override.
 	PlanID *string `json:"planId,omitempty"`
+	// PolicyID is the one policy governing this key (required; migration
+	// assigns one to every pre-policy key). PolicyName is filled only by
+	// list reads that join the policy; it is never stored on the key.
+	PolicyID   *string `json:"policyId,omitempty"`
+	PolicyName string  `json:"policyName,omitempty"`
 	// F-2 Budget: per-period spend ceiling. LimitMicros is USD micros and
 	// LimitTokens is prompt+completion tokens, both measured over BudgetPeriod
 	// (daily|weekly|monthly|total). AlertPct is the spend percentage at which

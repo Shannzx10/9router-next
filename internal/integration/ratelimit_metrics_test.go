@@ -13,7 +13,7 @@ import (
 // limitKey mints a client key and returns its id and plaintext.
 func limitKey(t *testing.T, env *Env, name string) (id, plaintext string) {
 	t.Helper()
-	res := env.Post(t, "/api/keys", map[string]any{"key": "sk-" + name, "name": name})
+	res := env.Post(t, "/api/keys", map[string]any{"key": "sk-" + name, "name": name, "policyId": "template-unlimited"})
 	if res.Status != http.StatusOK {
 		t.Fatalf("create key: status %d: %s", res.Status, truncate(res.Body))
 	}
@@ -33,9 +33,7 @@ func limitKey(t *testing.T, env *Env, name string) (id, plaintext string) {
 func TestRateLimiterRejectsThroughRouter(t *testing.T) {
 	env, upstream := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "limited")
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"rateLimitRpm": 2}); put.Status != http.StatusOK {
-		t.Fatalf("set rate limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"rateLimitRpm": 2})
 
 	// Two requests fit inside the window; the third is refused.
 	for i := range 2 {

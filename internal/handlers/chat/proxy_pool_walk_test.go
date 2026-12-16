@@ -401,7 +401,7 @@ func TestWalkAcrossSeparateImportedPools_Until200OK(t *testing.T) {
 		}
 	}
 
-	settingsJSON := `{"providerStrategies":{"opencode":{"rotateStrategy":"round-robin"}}}`
+	settingsJSON := `{"enabledNoAuthProviders":["opencode"],"providerStrategies":{"opencode":{"rotateStrategy":"round-robin"}}}`
 	if _, err := database.Exec(`INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, settingsJSON); err != nil {
 		t.Fatalf("insert settings: %v", err)
 	}

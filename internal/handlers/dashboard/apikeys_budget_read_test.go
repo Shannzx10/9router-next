@@ -54,18 +54,37 @@ func ensureLedger(t *testing.T, repo *db.Repo) {
 	}
 }
 
-// armKeyBudget sets a key's own budget columns through the PUT the dashboard
-// uses, so the read endpoint is tested against the same stored shape a real
-// configuration produces rather than a hand-written row.
+// armKeyBudget creates a policy carrying the budget fields and assigns it
+// to the key — the stored shape a real configuration produces now.
 func armKeyBudget(t *testing.T, router http.Handler, id string, body map[string]any) {
 	t.Helper()
-	raw, _ := json.Marshal(body)
-	req := httptest.NewRequest(http.MethodPut, "/api/keys/"+id, bytes.NewReader(raw))
+	pol := map[string]any{"name": "budget-" + id}
+	for _, k := range []string{"limitMicros", "limitTokens", "budgetPeriod", "alertPct", "hardCutoff"} {
+		if v, ok := body[k]; ok {
+			pol[k] = v
+		}
+	}
+	raw, _ := json.Marshal(pol)
+	req := httptest.NewRequest(http.MethodPost, "/api/policies", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+		t.Fatalf("create policy: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || created.ID == "" {
+		t.Fatalf("policy response %s err %v", rec.Body.String(), err)
+	}
+	raw, _ = json.Marshal(map[string]any{"policyId": created.ID})
+	req = httptest.NewRequest(http.MethodPut, "/api/keys/"+id+"/policy", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("arm budget: status %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("assign policy: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -174,12 +193,12 @@ func TestGetApiKeyBudgetMeasuredSpend(t *testing.T) {
 	}
 }
 
-// TestGetApiKeyBudgetPlanInheritance proves the read resolves the budget the
+// TestGetApiKeyBudgetPolicyInheritance proves the read resolves the budget the
 // same way the limiter does — plan first, key override where set. A key with no
 // columns of its own must report its plan's ceiling rather than an unarmed zero,
 // or the dashboard would show "no budget" for a key the engine is actively
 // enforcing.
-func TestGetApiKeyBudgetPlanInheritance(t *testing.T) {
+func TestGetApiKeyBudgetPolicyInheritance(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 	ensureLedger(t, repo)
@@ -188,44 +207,34 @@ func TestGetApiKeyBudgetPlanInheritance(t *testing.T) {
 	}
 	router := setupTestRouter(repo)
 
-	plan := db.Plan{
-		ID:          "plan-budget-read",
-		TenantID:    "default",
-		Name:        "Read Plan",
-		LimitMicros: 1_000_000,
-		Period:      "monthly",
-		AlertPct:    50,
-	}
-	if err := repo.CreatePlan(plan); err != nil {
-		t.Fatalf("CreatePlan: %v", err)
-	}
-	id, full := createTestKey(t, router, "Plan Child Key")
-	planID := plan.ID
-	armKeyBudget(t, router, id, map[string]any{"planId": planID})
+	id, full := createTestKey(t, router, "Policy Child Key")
+	armKeyBudget(t, router, id, map[string]any{
+		"limitMicros": 1_000_000, "budgetPeriod": "monthly", "alertPct": 50,
+	})
 
 	insertSpend(t, repo, handlerutil.MaskAPIKey(full), 0.50, 10, 10)
 
 	code, got := getBudget(t, router, id)
 	if code != http.StatusOK {
-		t.Fatalf("plan read status = %d, want 200", code)
+		t.Fatalf("policy read status = %d, want 200", code)
 	}
 	if !got.Armed {
-		t.Fatalf("armed = false, want true: the plan arms the budget")
+		t.Fatalf("armed = false, want true: the policy arms the budget")
 	}
-	if got.LimitMicros != plan.LimitMicros {
-		t.Errorf("limitMicros = %d, want %d (inherited from the plan)", got.LimitMicros, plan.LimitMicros)
+	if got.LimitMicros != 1_000_000 {
+		t.Errorf("limitMicros = %d, want 1000000 (from the policy)", got.LimitMicros)
 	}
 	if want := int64(1_000_000) - 500_000; got.RemainingMicros != want {
 		t.Errorf("remainingMicros = %d, want %d", got.RemainingMicros, want)
 	}
-	// 500000 of the 1000000 ceiling is exactly the plan's 50% alert threshold,
+	// 500000 of the 1000000 ceiling is exactly the policy's 50% alert threshold,
 	// and pctReached tests >=, so the engine reports "approaching" rather than
 	// "ok" here even though nothing is exhausted yet.
 	if got.Status != string(budget.StatusApproaching) {
 		t.Errorf("status = %q, want %q at exactly the plan's 50%% alert threshold", got.Status, budget.StatusApproaching)
 	}
 	if got.ResetAt == "" {
-		t.Errorf("resetAt empty, want the monthly roll for an anchored plan")
+		t.Errorf("resetAt empty, want the monthly roll for an anchored policy")
 	}
 }
 
@@ -277,47 +286,37 @@ func TestGetApiKeyBudgetHashedSecret(t *testing.T) {
 	}
 }
 
-// TestGetApiKeysCarriesPlanId proves the list row of a plan-armed key reports
-// its planId. The list returns the key's own columns, which are all zero for a
-// key whose budget comes from a plan — without the planId the dashboard cannot
-// tell that key is budgeted at all, and the policy modal skips the spend read
-// for exactly the keys the engine is enforcing.
-func TestGetApiKeysCarriesPlanId(t *testing.T) {
+// TestGetApiKeysCarriesPolicyId proves the list row reports policyId and
+// policyName plus the policy's effective limit fields, so the dashboard
+// can tell a budgeted key from an unbudgeted one.
+func TestGetApiKeysCarriesPolicyId(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 	if err := repo.UpdateSettingsRaw(map[string]any{"requireLogin": false}); err != nil {
-		t.Fatalf("disable requireLogin: %v", err)
+		t.Fatal(err)
 	}
 	router := setupTestRouter(repo)
-	plan := db.Plan{
-		ID:          "plan-list-pin",
-		TenantID:    "default",
-		Name:        "List Pin Plan",
-		LimitMicros: 1_000_000,
-		Period:      "monthly",
-	}
-	if err := repo.CreatePlan(plan); err != nil {
-		t.Fatalf("CreatePlan: %v", err)
-	}
 	id, _ := createTestKey(t, router, "List Pin Key")
-	planID := plan.ID
-	armKeyBudget(t, router, id, map[string]any{"planId": planID})
+	armKeyBudget(t, router, id, map[string]any{"limitMicros": 1_000_000, "budgetPeriod": "monthly"})
 	req := httptest.NewRequest(http.MethodGet, "/api/keys", nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("list status = %d, want 200: %s", rec.Code, rec.Body.String())
+		t.Fatalf("list status = %d: %s", rec.Code, rec.Body.String())
 	}
 	var rows []map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
-		t.Fatalf("unmarshal list: %v", err)
+		t.Fatal(err)
 	}
 	for _, row := range rows {
 		if row["id"] != id {
 			continue
 		}
-		if row["planId"] != planID {
-			t.Errorf("list row planId = %v, want %q: a plan-armed key must carry its plan so the dashboard knows it is budgeted", row["planId"], planID)
+		if row["policyId"] == "" || row["policyId"] == nil {
+			t.Errorf("list row policyId missing: %+v", row)
+		}
+		if row["limitMicros"] != float64(1_000_000) {
+			t.Errorf("list row limitMicros = %v, want policy value", row["limitMicros"])
 		}
 		return
 	}

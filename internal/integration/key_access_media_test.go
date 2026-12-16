@@ -43,11 +43,7 @@ var mediaEndpoints = []mediaEndpoint{
 // the media endpoints ask for, so any request they serve is a policy escape.
 func restrictTestKey(t *testing.T, env *Env, patterns ...string) {
 	t.Helper()
-	body := map[string]any{"models": patterns}
-	res := env.Put(t, "/api/keys/integration-key/models", body)
-	if res.Status != http.StatusOK {
-		t.Fatalf("PUT allowlist = %d, want 200 (body: %s)", res.Status, truncate(res.Body))
-	}
+	assignPolicyWith(t, env, "integration-key", map[string]any{"modelAccess": patterns})
 }
 
 // TestRestrictedKeyDeniedOnEveryMediaEndpoint is the security contract: a key

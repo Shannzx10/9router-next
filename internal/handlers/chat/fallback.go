@@ -131,6 +131,9 @@ func (h *ChatHandler) handleAccountFallback(
 	// dispatch path (this one, the combo loops, fusion) calls: one choke
 	// point instead of one per path.
 	body = repairToolCallIDsInJSON(body)
+	if isDisabledNoAuthProvider(h.disabledNoAuthProviders(ctx), provider) {
+		return errDisabledNoAuthProvider(provider)
+	}
 	if pinnedConnectionID != "" {
 		connObj, connData, err := h.getBestConnectionWithContext(ctx, provider, pinnedConnectionID, nil, model)
 		if err != nil {
@@ -804,6 +807,12 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	if err := h.admitPerModel(ctx, provider, model); err != nil {
 		return err
 	}
+	// Operator off-switch for no-auth providers, at the same choke point:
+	// every dispatch path (direct, combo, fusion) funnels through here, so
+	// a disabled provider fails over in a combo and refuses outright alone.
+	if isDisabledNoAuthProvider(h.disabledNoAuthProviders(ctx), provider) {
+		return errDisabledNoAuthProvider(provider)
+	}
 	// Unified thinking normalisation, inbound half: capture the client's
 	// reasoning intent before any converter rewrites the body. model stays
 	// the requested id for logs/usage; wireModel is suffix-free.
@@ -1388,7 +1397,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 
 	// The context budget of the request that is about to be served, so a client
 	// can see how much of the window this turn used.
-	injectContextHeaders(w, resolveContextBudget(ctx, provider, model, pipedBody))
+	injectContextHeaders(w, h.resolveContextBudget(ctx, provider, model, pipedBody))
 
 	if exec := resolveExecutor(provider, wireModel, providerCfg, claudeNative, upstreamClaude, connData); exec != nil {
 		execReq := &executor.Request{

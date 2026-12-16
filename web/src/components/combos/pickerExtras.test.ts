@@ -8,6 +8,13 @@ function source(overrides: Partial<PickerExtrasSource> = {}): PickerExtrasSource
     getCustomModels: async () => ({ models: [{ id: 'my-model', providerAlias: 'openai' }] }),
     getDisabledModels: async () => ({ disabled: { openai: ['gpt-4-32k'] } }),
     getModelDeprecations: async () => ({ deprecations: { 'openai/old-model': { status: 'gone' } } }),
+    getSettings: async () => ({ enabledNoAuthProviders: ['opencode'] }),
+    getPromptInjection: async () => ({
+      variants: {
+        'glm-5.3-uncensored': { model: 'hoonify/zai-org/GLM-5.3', enabled: true },
+        'off-variant': { model: 'hoonify/Qwen/Qwen3.6-27B', enabled: false },
+      },
+    }),
     ...overrides,
   }
 }
@@ -23,6 +30,11 @@ describe('loadPickerExtras', () => {
     )
     assert.deepEqual(extras.disabledModels, { openai: ['gpt-4-32k'] })
     assert.deepEqual(extras.deprecations, { 'openai/old-model': { status: 'gone' } })
+    assert.deepEqual(extras.enabledNoAuthProviders, ['opencode'])
+    assert.deepEqual(extras.variants, [
+      { name: 'glm-5.3-uncensored', model: 'hoonify/zai-org/GLM-5.3', enabled: true },
+      { name: 'off-variant', model: 'hoonify/Qwen/Qwen3.6-27B', enabled: false },
+    ])
   })
 
   it('keeps the endpoints that answered when one of them fails', async () => {
@@ -50,6 +62,8 @@ describe('loadPickerExtras', () => {
         getCustomModels: fail,
         getDisabledModels: fail,
         getModelDeprecations: fail,
+        getSettings: fail,
+        getPromptInjection: fail,
       })
     )
 
@@ -58,6 +72,8 @@ describe('loadPickerExtras', () => {
       customModels: [],
       disabledModels: {},
       deprecations: {},
+      enabledNoAuthProviders: [],
+      variants: [],
     })
   })
 

@@ -195,9 +195,9 @@ describe('providers & media separation', () => {
     assert.strictEqual(p.category, 'apikey')
     assert.ok(isChatProvider(p))
     assert.strictEqual(p.alias, 'hoonify')
-    // Known catalogue for the picker; each key's live /models answer is the
-    // real per-connection catalogue, so this list is not exhaustive.
-    assert.strictEqual(getModelsByProviderId('hoonify').length, 2)
+    // The catalog is exactly the four subscription models — one tab each,
+    // no catch-all; each key's live /models answer proves which one it is.
+    assert.strictEqual(getModelsByProviderId('hoonify').length, 4)
     assert.strictEqual(Boolean(p.modelsFetcher), true)
   })
 

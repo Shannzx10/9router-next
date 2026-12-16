@@ -23,7 +23,7 @@
 
   interface Props {
     isOpen: boolean
-    target: 'combo' | 'vision' | 'audio' | 'judge' | 'router' | 'key' | 'playground'
+    target: 'combo' | 'vision' | 'audio' | 'judge' | 'router' | 'key' | 'playground' | 'injection'
     connections?: ProviderConnection[]
     combos?: Combo[]
     providerNodes?: ProviderNode[]
@@ -94,13 +94,25 @@
   })
 
   let groups = $derived(
-    resolveModelPickerGroups(connections, providerNodes, {
-      modelAliases: modelAliases ?? fetchedExtras.modelAliases,
-      customModels: customModels ?? fetchedExtras.customModels,
-      disabledModels: disabledModels ?? fetchedExtras.disabledModels,
-      deprecations: deprecations ?? fetchedExtras.deprecations,
-      liveModels,
-    })
+    resolveModelPickerGroups(
+      connections,
+      providerNodes,
+      {
+        modelAliases: modelAliases ?? fetchedExtras.modelAliases,
+        customModels: customModels ?? fetchedExtras.customModels,
+        disabledModels: disabledModels ?? fetchedExtras.disabledModels,
+        deprecations: deprecations ?? fetchedExtras.deprecations,
+        enabledNoAuthProviders: fetchedExtras.enabledNoAuthProviders,
+        variants: fetchedExtras.variants,
+        liveModels,
+      },
+      {
+        // Variants are callable models everywhere except the injection
+        // editor, where offering one as a backing would nest variants.
+        includeVariants: target !== 'injection',
+        comboNames: combos.map((c) => c.name),
+      }
+    )
   )
   let filteredCombos = $derived(
     resolveFilteredCombos(combos, currentComboName, searchQuery, target)
@@ -126,7 +138,7 @@
 
 {#snippet footer()}
   <span class="mr-auto text-[11px] text-text-muted">
-    {#if target === 'playground' || target === 'judge' || target === 'router'}
+    {#if target === 'playground' || target === 'judge' || target === 'router' || target === 'injection'}
       {addedModelValues.length > 0 ? '1 model selected' : 'No model selected'}
     {:else}
       {addedModelValues.length} model{addedModelValues.length === 1 ? '' : 's'} selected
@@ -148,7 +160,7 @@
           ? 'Select System One Router'
           : target === 'key'
             ? 'Models this key may call'
-            : target === 'playground'
+            : target === 'playground' || target === 'injection'
               ? 'Select Model'
               : 'Add Model to Combo'}
   icon={target === 'vision'
@@ -161,7 +173,7 @@
           ? 'psychology'
           : target === 'key'
             ? 'key'
-            : target === 'playground'
+            : target === 'playground' || target === 'injection'
               ? 'smart_toy'
               : 'add_circle'}
   size="lg"
@@ -176,7 +188,9 @@
           ? 'Click to add or remove a model. The change is applied when the policy is saved.'
           : target === 'playground'
             ? 'Click a model to use it for this Playground session.'
-            : 'Click to add, click again to remove. Changes are saved automatically.'}
+            : target === 'injection'
+              ? 'Click a model or combo to use it for this injection.'
+              : 'Click to add, click again to remove. Changes are saved automatically.'}
       </span>
     </div>
 
@@ -236,11 +250,15 @@
       {#each filteredGroups as group (group.id)}
         <section>
           <header class="sticky top-0 z-10 flex min-w-0 items-center gap-2 bg-surface py-1">
-            <ProviderArtwork
-              id={group.id}
-              alt={group.name}
-              class="h-4 w-4 shrink-0 rounded object-contain text-[9px] font-semibold leading-none"
-            />
+            {#if group.icon}
+              <span class="material-symbols-outlined shrink-0 text-[14px] text-brand-500">{group.icon}</span>
+            {:else}
+              <ProviderArtwork
+                id={group.id}
+                alt={group.name}
+                class="h-4 w-4 shrink-0 rounded object-contain text-[9px] font-semibold leading-none"
+              />
+            {/if}
             <span class="min-w-0 truncate text-[11px] font-semibold text-text-main">
               {formatEmailLabel(group.name, $emailPrivacy)}
             </span>

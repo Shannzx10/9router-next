@@ -157,7 +157,7 @@
         class="min-w-[220px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none focus:border-brand-500"
       >
         {#each keys as k (k.id)}
-          <option value={k.id}>{k.name || k.keyDisplay || k.id}</option>
+          <option value={k.id}>{k.name || k.keyDisplay || k.id}{k.policyName ? ` — ${k.policyName}` : ''}</option>
         {/each}
       </select>
     </label>

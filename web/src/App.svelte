@@ -29,7 +29,7 @@
   import QuotaTrackerView from './components/QuotaTrackerView.svelte'
   import SkillsView from './components/SkillsView.svelte'
   import SecurityPanel from './components/security/SecurityPanel.svelte'
-  import PlansView from './components/plans/PlansView.svelte'
+  import PoliciesView from './components/policies/PoliciesView.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import UpdateModal from './components/UpdateModal.svelte'
   import type { SystemVersionInfo } from './api/client'
@@ -47,7 +47,6 @@
   import { PROVIDER_CATALOG, loadProviderCatalog } from './lib/providers'
   import { getIconPath } from './components/connections/types'
   import { isNavHidden, isNavLinkActive, NAV_ORDER, normalizeHiddenNav, normalizeNavOrder } from './lib/nav'
-  import { setHiddenNavEntries } from './lib/navVisibility.svelte'
   import { loadSearchBookmarks } from './lib/searchBookmarks.svelte'
   import { loadSearchRecents, recordRecentPage } from './lib/searchRecents.svelte'
   import { setDisplayCurrency } from './lib/currency.svelte'
@@ -71,9 +70,6 @@
   let hiddenNav = $derived(normalizeHiddenNav(settings.navVisibility))
   let navOrder = $derived(normalizeNavOrder(settings.navVisibility))
 
-  // Mirror the list for the components that read it outside the settings flow
-  // (the API-key editor drops its Plan field with the entry).
-  $effect(() => setHiddenNavEntries(hiddenNav))
   // The pinned entries are a per-operator localStorage preference, read once
   // against this build's ids so an entry removed from nav.ts leaves no pin
   // that renders nothing.
@@ -325,6 +321,8 @@
       'media-video',
       'media-systemone',
       'media-web',
+      // Its model picker is drawn from connections/providerNodes.
+      'prompt-injection',
     ]
     const interval = setInterval(async () => {
       if (typeof document !== 'undefined' && document.hidden) return
@@ -426,7 +424,7 @@
       title: 'Security',
       description: 'Encrypt provider credentials at rest, and scan prompts for personal data and injection attempts before they leave the gateway',
     },
-    plans: { title: 'Plans', description: 'Per-key quota plans and policy resolution' },
+    policies: { title: 'Policies', description: 'The limits every API key is governed by' },
     jailbreak: { title: 'Persona', description: 'Per-model system-prompt injection and Gemini safety bypass' },
     'prompt-injection': {
       title: 'Prompt Injection',
@@ -817,12 +815,12 @@
               <ProfileSettingsView {settings} onRefresh={loadData} />
             {:else if activeTab === 'security'}
               <SecurityPanel />
-            {:else if activeTab === 'plans'}
-              <PlansView />
+            {:else if activeTab === 'policies'}
+              <PoliciesView />
             {:else if activeTab === 'jailbreak'}
               <JailbreakView />
             {:else if activeTab === 'prompt-injection'}
-              <PromptInjectionView />
+              <PromptInjectionView {connections} {combos} {providerNodes} />
             {/if}
         </div>
       </main>

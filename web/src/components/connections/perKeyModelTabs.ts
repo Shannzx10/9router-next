@@ -12,16 +12,27 @@
 //   3. the connection name matching a catalog model name/id — keys added
 //      before model tabs existed were named after their model.
 // Anything unresolved lands in the "other" group so no key disappears.
+//
+// There is deliberately no "Other" tab: the tabs are exactly the
+// provider's catalog models. That only works if every key carries a
+// durable assignment, so a connection without a pin is healed server-side
+// (POST /api/connections/model-assignment proves the model from the key's
+// own /models answer, falling back to the name match, and persists the
+// pin) and every edit through the edit dialog writes the pin too. Name
+// matching alone breaks on rename — a GLM key renamed "HG 1" vanished
+// from its tab that way — so it is only a bridge until the pin lands.
+// A connection still unresolved while assignment runs (or after it
+// failed) is shown in the first tab rather than hidden: never invisible,
+// and the edit dialog's model dropdown is the manual assignment path.
 
 export interface PerKeyModelTab {
-  /** Catalog model id, or OTHER_MODEL_TAB for the catch-all. */
+  /** Catalog model id. */
   id: string
   name: string
 }
 
-export const OTHER_MODEL_TAB = '__other__'
-
 export interface PerKeyConnectionLike {
+  id?: string
   name?: string | null
   assignedModel?: string | null
   providerSpecificData?: {
@@ -35,29 +46,62 @@ function norm(s: string): string {
   return s.trim().toLowerCase()
 }
 
+/** How a connection's model was resolved; 'name' is the fragile legacy path. */
+export type ConnectionModelSource = 'pin' | 'assigned' | 'name'
+
+export interface ConnectionModelResolution {
+  modelId: string | null
+  source: ConnectionModelSource | null
+}
+
+/** The catalog model a connection belongs to, and what proved it. */
+export function connectionModelResolution(
+  conn: PerKeyConnectionLike,
+  models: PerKeyModelTab[],
+): ConnectionModelResolution {
+  const byId = new Map(models.map((m) => [norm(m.id), m.id]))
+  const pinned = conn.providerSpecificData?.enabledModels
+  if (Array.isArray(pinned)) {
+    for (const entry of pinned) {
+      if (typeof entry === 'string' && byId.has(norm(entry))) {
+        return { modelId: byId.get(norm(entry))!, source: 'pin' }
+      }
+    }
+  }
+  const assigned = conn.assignedModel || conn.providerSpecificData?.assignedModel
+  if (assigned && byId.has(norm(assigned))) {
+    return { modelId: byId.get(norm(assigned))!, source: 'assigned' }
+  }
+  const name = norm(conn.name ?? '')
+  if (name) {
+    for (const m of models) {
+      if (name === norm(m.name) || name === norm(m.id) || name.startsWith(norm(m.name) + ' ')) {
+        return { modelId: m.id, source: 'name' }
+      }
+    }
+  }
+  return { modelId: null, source: null }
+}
+
 /** The catalog model a connection belongs to, or null when unknown. */
 export function connectionModelId(
   conn: PerKeyConnectionLike,
   models: PerKeyModelTab[],
 ): string | null {
-  const byId = new Map(models.map((m) => [norm(m.id), m.id]))
-  const pinned = conn.providerSpecificData?.enabledModels
-  if (Array.isArray(pinned)) {
-    for (const entry of pinned) {
-      if (typeof entry === 'string' && byId.has(norm(entry))) return byId.get(norm(entry))!
-    }
-  }
-  const assigned = conn.assignedModel || conn.providerSpecificData?.assignedModel
-  if (assigned && byId.has(norm(assigned))) return byId.get(norm(assigned))!
-  const name = norm(conn.name ?? '')
-  if (name) {
-    for (const m of models) {
-      if (name === norm(m.name) || name === norm(m.id) || name.startsWith(norm(m.name) + ' ')) {
-        return m.id
-      }
-    }
-  }
-  return null
+  return connectionModelResolution(conn, models).modelId
+}
+
+/**
+ * True when the connection has no durable pin yet — its tab comes from
+ * assignedModel, the legacy name match, or nothing — so the provider
+ * page should ask the server to prove and persist its model. A pinned
+ * connection never needs assignment again, whatever it is renamed to.
+ */
+export function needsModelAssignment(
+  conn: PerKeyConnectionLike,
+  models: PerKeyModelTab[],
+): boolean {
+  return connectionModelResolution(conn, models).source !== 'pin'
 }
 
 export interface PerKeyModelGroup<T> {
@@ -66,24 +110,23 @@ export interface PerKeyModelGroup<T> {
 }
 
 /**
- * Groups connections under their model tab, in catalog order. Every catalog
- * model gets a tab even with zero keys (the operator adds keys from inside
- * the tab); the Other tab is appended only when it holds a connection.
+ * Groups connections under their model tab, in catalog order — exactly
+ * one tab per catalog model, even with zero keys (the operator adds keys
+ * from inside the tab), and never an extra catch-all. A connection whose
+ * model is still unresolved lands in the first tab: visible and
+ * reassignable through the edit dialog while server-side assignment
+ * proves its real model, instead of disappearing into an Other tab.
  */
 export function groupConnectionsByModel<T extends PerKeyConnectionLike>(
   connections: T[],
   models: PerKeyModelTab[],
 ): PerKeyModelGroup<T>[] {
   const groups = models.map((tab) => ({ tab, connections: [] as T[] }))
+  if (groups.length === 0) return groups
   const byId = new Map(groups.map((g) => [g.tab.id, g]))
-  const other: PerKeyModelGroup<T> = {
-    tab: { id: OTHER_MODEL_TAB, name: 'Other' },
-    connections: [],
-  }
   for (const conn of connections) {
     const id = connectionModelId(conn, models)
-    ;(id ? byId.get(id)! : other).connections.push(conn)
+    ;(id ? byId.get(id)! : groups[0]).connections.push(conn)
   }
-  if (other.connections.length > 0) groups.push(other)
   return groups
 }

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/middleware"
 	"9router/proxy/internal/models"
+	"9router/proxy/internal/policy"
 )
 
 // Self-service status and session reads: GET /v1/me/status and
@@ -29,24 +31,16 @@ func meAuthKey(r *http.Request) *models.APIKey {
 	return key
 }
 
-// meInt renders a nullable integer limit: 0/absent means "not set", which is
-// what the key row stores for an unlimited axis.
-func meInt(v *int) int {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
-
-// meLimits is the key's configured ceilings, resolved from the row. The plan's
-// values are already merged into these columns at write time, so the row is
-// the whole answer.
+// meLimits is the key's configured ceilings, resolved from its policy —
+// the same resolution enforcement uses, so a plan-era key whose limits
+// were invisible here now reports what actually governs it.
 type meLimits struct {
 	RateLimitRPM         int    `json:"rateLimitRPM"`
 	RateLimitRPH         int    `json:"rateLimitRPH"`
 	RateLimitRPD         int    `json:"rateLimitRPD"`
 	RateLimitTPM         int    `json:"rateLimitTPM"`
 	RateLimitConcurrency int    `json:"rateLimitConcurrency"`
+	QueueTimeoutMs       int    `json:"queueTimeoutMs"`
 	TokenQuota           int    `json:"tokenQuota"`
 	LimitMicros          int64  `json:"limitMicros"`
 	LimitTokens          int64  `json:"limitTokens"`
@@ -56,26 +50,29 @@ type meLimits struct {
 	ContextLimit         int    `json:"contextLimit"`
 }
 
-func meLimitsOf(key *models.APIKey) meLimits {
+func meLimitsOf(pol policy.EffectivePolicy) meLimits {
 	return meLimits{
-		RateLimitRPM:         meInt(key.RateLimitRPM),
-		RateLimitRPH:         meInt(key.RateLimitRPH),
-		RateLimitRPD:         meInt(key.RateLimitRPD),
-		RateLimitTPM:         meInt(key.RateLimitTPM),
-		RateLimitConcurrency: meInt(key.RateLimitConcurrency),
-		TokenQuota:           meInt(key.TokenQuota),
-		LimitMicros:          key.LimitMicros,
-		LimitTokens:          key.LimitTokens,
-		BudgetPeriod:         key.BudgetPeriod,
-		AlertPct:             key.AlertPct,
-		HardCutoff:           key.HardCutoff,
-		ContextLimit:         meInt(key.ContextLimit),
+		RateLimitRPM:         pol.RPM,
+		RateLimitRPH:         pol.RPH,
+		RateLimitRPD:         pol.RPD,
+		RateLimitTPM:         pol.TPM,
+		RateLimitConcurrency: pol.Concurrency,
+		QueueTimeoutMs:       pol.QueueTimeoutMs,
+		TokenQuota:           pol.TokenQuota,
+		LimitMicros:          pol.LimitMicros,
+		LimitTokens:          pol.LimitTokens,
+		BudgetPeriod:         pol.Period,
+		AlertPct:             pol.AlertPct,
+		HardCutoff:           pol.HardCutoff,
+		ContextLimit:         pol.ContextLimit,
 	}
 }
 
 // meKeyStatus is the key half of the status payload.
 type meKeyStatus struct {
 	ID         string  `json:"id"`
+	PolicyID   string  `json:"policyId,omitempty"`
+	PolicyName string  `json:"policyName,omitempty"`
 	Name       *string `json:"name,omitempty"`
 	IsActive   int     `json:"isActive"`
 	CreatedAt  string  `json:"createdAt"`
@@ -131,15 +128,18 @@ func (h *ChatHandler) HandleMeStatus(w http.ResponseWriter, r *http.Request) {
 		"lifetime":  lifetimeTotals,
 	}
 
-	allowedModels, err := repo.GetAllowedModels(key.ID)
-	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to build API key status")
-		return
+	pol := policy.Resolve(repo, key)
+	allowedModels := append([]string(nil), pol.ModelAccess...)
+	sort.Strings(allowedModels)
+	if allowedModels == nil {
+		allowedModels = []string{}
 	}
 
 	handlerutil.WriteJSON(w, http.StatusOK, meStatusResponse{
 		Key: meKeyStatus{
 			ID:         key.ID,
+			PolicyID:   pol.PolicyID,
+			PolicyName: pol.PolicyName,
 			Name:       key.Name,
 			IsActive:   key.IsActive,
 			CreatedAt:  key.CreatedAt,
@@ -147,7 +147,7 @@ func (h *ChatHandler) HandleMeStatus(w http.ResponseWriter, r *http.Request) {
 			LastUsedAt: key.LastUsedAt,
 			UsedCount:  key.UsedCount,
 		},
-		Limits:        meLimitsOf(key),
+		Limits:        meLimitsOf(pol),
 		AllowedModels: allowedModels,
 		Usage:         usage,
 	})

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { __setProviderCatalogForTest } from '../../lib/providers'
 import { parseProviderRegistry } from '../../lib/providers.registry-test'
-import { getIconPath, getProviderStats, providerAuthTypes } from './types'
+import { getIconPath, getProviderStats, matchesFilter, providerAuthTypes } from './types'
 import type { ProviderConnection } from '../../api/client'
 
 const registryItems = parseProviderRegistry(
@@ -116,5 +116,20 @@ describe('getIconPath', () => {
     expect(getIconPath('anthropic-compatible-x')).toBe('/providers/anthropic-m.png')
     expect(getIconPath('my-reverse-proxy')).toBe('/providers/oai-cc.png')
     expect(getIconPath(undefined)).toBe('/providers/oai-cc.png')
+  })
+})
+
+describe('matchesFilter no-auth opt-in', () => {
+  const empty = getProviderStats([], 'opencode')
+
+  test('a disabled no-auth provider counts as Disabled, not Connected', () => {
+    expect(matchesFilter(empty, 'connected', true, true)).toBe(false)
+    expect(matchesFilter(empty, 'disabled', true, true)).toBe(true)
+    expect(matchesFilter(empty, 'not_connected', true, true)).toBe(false)
+  })
+
+  test('an opted-in no-auth provider counts as Connected', () => {
+    expect(matchesFilter(empty, 'connected', true, false)).toBe(true)
+    expect(matchesFilter(empty, 'disabled', true, false)).toBe(false)
   })
 })

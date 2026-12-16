@@ -141,6 +141,11 @@ describe('menu panels are placed against the viewport', () => {
     await page.goto(`${app.baseURL}/dashboard/keys`)
     await page.getByRole('button', { name: 'Create Key' }).click()
     await page.getByLabel('Key Name').fill('e2e-panel')
+  // A key needs a policy; the dialog preselects the first template once the
+    // policy list lands, so wait for that before submitting.
+    await page.waitForFunction(
+      () => (document.querySelector('#key-policy-input') as HTMLSelectElement | null)?.value,
+    )
     await page.getByLabel('Key Name').press('Enter')
     await page.getByRole('button', { name: 'Done' }).click()
     await page.getByRole('row').filter({ hasText: 'e2e-panel' }).first().waitFor()

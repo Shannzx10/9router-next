@@ -95,7 +95,7 @@
   })
 </script>
 
-<Card padding="none" class="overflow-hidden border border-border">
+<Card radius="10px" padding="none" class="overflow-hidden border border-border">
   <div
     class="flex flex-col gap-3 border-b border-border bg-surface-2/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
   >
@@ -155,6 +155,12 @@
                   <span class="truncate font-medium text-text-main">{item.name || item.key || 'Unknown key'}</span>
                   {#if item.keyDisplay && item.keyDisplay !== item.name}
                     <span class="truncate font-mono text-[10px] text-text-muted">{item.keyDisplay}</span>
+                  {/if}
+                  {#if item.policyName}
+                    <span class="inline-flex w-fit items-center gap-1 rounded-md border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
+                      <span class="material-symbols-outlined text-[12px]" aria-hidden="true">policy</span>
+                      {item.policyName}
+                    </span>
                   {/if}
                 </div>
               </td>

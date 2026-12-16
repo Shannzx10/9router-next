@@ -143,11 +143,14 @@ export function handleUnauthorized(path?: string) {
  */
 export class ApiError extends Error {
   readonly status: number
+  /** The parsed JSON error body, when there was one (e.g. { error, keyCount }). */
+  readonly body: unknown
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, body?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.body = body
   }
 }
 
@@ -162,7 +165,19 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   if (res.status === 401) {
     handleUnauthorized(path)
   }
-  if (!res.ok) throw new ApiError(await responseErrorMessage(res), res.status)
+  if (!res.ok) {
+    // Read the body once here so structured refusals (409 { error, keyCount })
+    // reach the caller intact instead of being flattened into the message.
+    const text = await res.text().catch(() => '')
+    let body: unknown
+    try {
+      body = text.trim() ? JSON.parse(text) : undefined
+    } catch {
+      body = undefined
+    }
+    const message = body !== undefined ? formatApiError(body, `Request failed with status ${res.status}`) : text.trim() || `Request failed with status ${res.status}`
+    throw new ApiError(message, res.status, body)
+  }
   return res.json()
 }
 

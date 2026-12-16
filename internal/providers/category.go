@@ -274,6 +274,50 @@ func IsNoAuthMeta(id string) bool {
 	return ok && meta.NoAuth
 }
 
+// DisableableNoAuthProviderIDs returns the canonical ids of chat providers
+// that run with no credential and can therefore be switched off only through
+// the operator's enabledNoAuthProviders setting — they own no connection
+// row whose isActive flag could do it. The registry meta and the runtime
+// config disagree for a few entries (devin-cli is noAuth only in the
+// registry, gemini-web only in KnownProviders), so the set is the union,
+// restricted to chat-capable providers: media/search keyless hosts are not
+// part of the /v1/models pollution this control exists for.
+func DisableableNoAuthProviderIDs() []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(id string) {
+		canon := ResolveAlias(id)
+		if canon == "" {
+			canon = id
+		}
+		if seen[canon] || !IsChatMeta(canon) {
+			return
+		}
+		seen[canon] = true
+		out = append(out, canon)
+	}
+	for _, meta := range NoAuthProviders() {
+		add(meta.ID)
+	}
+	for id, cfg := range KnownProviders {
+		if cfg.NoAuth {
+			add(id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// IsDisableableNoAuthProvider reports whether id (alias or canonical) names
+// a provider the enabledNoAuthProviders setting may carry.
+func IsDisableableNoAuthProvider(id string) bool {
+	canon := ResolveAlias(id)
+	if canon == "" {
+		canon = id
+	}
+	return slices.Contains(DisableableNoAuthProviderIDs(), canon)
+}
+
 // IsChatMeta reports whether a provider can serve a chat completion. A provider
 // with no declared kinds is treated as an LLM provider, matching the default
 // the dashboard applies when serviceKinds is absent.

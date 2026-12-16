@@ -49,7 +49,7 @@
   let loginLogo = $state('')
   let appTagline = $state('')
   const displayBrandName = $derived(appName || '9router-next')
-  const displayBrandLogo = $derived(loginLogo || '/favicon.svg?v=black')
+  const displayBrandLogo = $derived(loginLogo || '/favicon.svg?v=padded')
 
   // Countdown for rate-limit lockout (upstream retryAfter).
   $effect(() => {
@@ -309,8 +309,8 @@
           >
         <div class="min-w-0">
           <div class="flex items-center gap-3">
-            <div class="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg {displayBrandLogo === '/favicon.svg?v=black' ? 'bg-black p-1.5' : 'bg-bg'}">
-              <img src={displayBrandLogo} alt={displayBrandName} class="h-full w-full {displayBrandLogo === '/favicon.svg?v=black' ? 'object-contain' : 'object-cover'}" />
+            <div class="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg {displayBrandLogo === '/favicon.svg?v=padded' ? 'bg-black' : 'bg-bg'}">
+              <img src={displayBrandLogo} alt={displayBrandName} class="h-full w-full {displayBrandLogo === '/favicon.svg?v=padded' ? 'object-contain' : 'object-cover'}" />
             </div>
             <div class="min-w-0">
               <h1 class="text-xl font-semibold leading-tight text-text-main">{displayBrandName}</h1>
@@ -431,7 +431,7 @@
                   <span class="flex flex-col gap-0.5">
                     <span class="text-sm font-medium text-text-main">Personal</span>
                     <span class="text-xs text-text-muted">
-                      Just me. Plans, budgets and prompt presets are hidden from the
+                      Just me. Persona and prompt presets are hidden from the
                       sidebar — fewer surfaces to think about. Nothing is removed.
                     </span>
                   </span>
@@ -451,8 +451,8 @@
                   <span class="flex flex-col gap-0.5">
                     <span class="text-sm font-medium text-text-main">Advanced / sharing keys</span>
                     <span class="text-xs text-text-muted">
-                      Keys for other people. Plans, per-key budgets, usage export and
-                      prompt presets are on.
+                      Keys for other people. Policies, usage export and prompt
+                      presets are on.
                     </span>
                   </span>
                 </label>

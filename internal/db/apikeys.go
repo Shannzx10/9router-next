@@ -35,7 +35,7 @@ const apiKeyColumns = `SELECT id, key, name, machineId, isActive, createdAt,
 	keyHash, lookupHash, keyDisplay,
 	expiresAt, lastUsedAt, usedCount, metadata, planId,
 	limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff,
-	rateLimitRPH, rateLimitRPD`
+	rateLimitRPH, rateLimitRPD, policyId`
 
 // apiKeyColumnsLegacy is the pre-F-2 read: everything above except the five
 // budget columns.
@@ -63,8 +63,12 @@ func (r *Repo) additiveColumnsPresent() bool {
 		hasBudget, hasContextLimit := r.probeAdditiveColumns()
 		// A mid-iteration failure would otherwise leave the probe answering
 		// "no additive columns" for a database that has them, which silently
-		// degrades every key read to the legacy query.
-		r.budgetCols = hasBudget && hasContextLimit
+		// degrades every key read to the legacy query. policyId rides the
+		// same bootstrap pass; a pre-policy database that has the budget
+		// columns but not policyId must degrade the same way rather than
+		// fail every key read on the missing column.
+		hasPolicyID, _ := columnExistsAny(r.db, "apiKeys", "policyId")
+		r.budgetCols = hasBudget && hasContextLimit && hasPolicyID
 	})
 	return r.budgetCols
 }
@@ -145,7 +149,7 @@ func apiKeyScan(k *models.APIKey, withAdditive bool) (dest []any, apply func()) 
 	var keyHash, lookupHash, keyDisplay sql.NullString
 	var expiresAt, lastUsedAt, metadata sql.NullString
 	var usedCount sql.NullInt64
-	var planID sql.NullString
+	var planID, policyID sql.NullString
 	// F-2 per-period budget. limitMicros and limitTokens are plain int64 on
 	// the model rather than pointers: 0 is the meaningful "not set" value, so
 	// there is no NULL to preserve.
@@ -166,7 +170,7 @@ func apiKeyScan(k *models.APIKey, withAdditive bool) (dest []any, apply func()) 
 		// added by the same EnsureAdditiveColumns pass, so a database that has
 		// one has all of them. Appending them here keeps the destination count
 		// equal to apiKeyColumns' column count.
-		dest = append(dest, &rateRPH, &rateRPD)
+		dest = append(dest, &rateRPH, &rateRPD, &policyID)
 	}
 	apply = func() {
 		switch v := isActive.(type) {
@@ -199,6 +203,9 @@ func apiKeyScan(k *models.APIKey, withAdditive bool) (dest []any, apply func()) 
 			k.BudgetPeriod = budgetPeriod
 			k.AlertPct = alertPct
 			k.HardCutoff = hardCutoff != 0
+			if policyID.Valid && policyID.String != "" {
+				k.PolicyID = &policyID.String
+			}
 		}
 	}
 	return dest, apply

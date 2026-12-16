@@ -41,6 +41,7 @@ func TestQuotaEnforcedEndToEnd(t *testing.T) {
 	}
 
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(stubPolicies{})
 	handler := RequireRateLimit(rl, nil, repo)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -117,11 +118,13 @@ func TestQuotaAndRPMOrdering(t *testing.T) {
 	if err != nil || key == nil {
 		t.Fatalf("GetApiKeyByID: %v", err)
 	}
-	if key.TokenQuota == nil || *key.TokenQuota != 1000 {
-		t.Fatalf("TokenQuota not persisted: %+v", key.TokenQuota)
+	pol, err := repo.GetPolicyForKeyID("kord")
+	if err != nil || pol.TokenQuota != 1000 || pol.RateLimitRPM != 1 {
+		t.Fatalf("policy not persisted: %+v err %v", pol, err)
 	}
 
 	rl := NewRateLimiter(time.Minute)
+	rl.SetPolicySource(repo)
 	handler := RequireRateLimit(rl, nil, repo)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))

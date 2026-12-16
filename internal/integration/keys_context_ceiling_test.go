@@ -42,9 +42,7 @@ func TestKeyContextCeilingHoldsTheRequest(t *testing.T) {
 	env, upstream := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "ceiling")
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"contextLimit": 20000}); put.Status != http.StatusOK {
-		t.Fatalf("set context limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"contextLimit": 20000})
 
 	// No output budget: the shape that used to skip the ceiling entirely.
 	res := env.Post(t, "/v1/chat/completions", bigConversation(30, 8000, nil), WithAPIKey(plaintext))
@@ -65,9 +63,7 @@ func TestKeyContextCeilingClampsTheOutputBudget(t *testing.T) {
 	env, upstream := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "ceiling-output")
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"contextLimit": 20000}); put.Status != http.StatusOK {
-		t.Fatalf("set context limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"contextLimit": 20000})
 
 	res := env.Post(t, "/v1/chat/completions",
 		bigConversation(30, 8000, map[string]any{"max_tokens": 100000}),
@@ -108,9 +104,7 @@ func TestKeyContextCeilingRefusesAnUntrimmableRequest(t *testing.T) {
 	env, upstream := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "ceiling-refuse")
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"contextLimit": 20000}); put.Status != http.StatusOK {
-		t.Fatalf("set context limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"contextLimit": 20000})
 
 	before := upstream.Count()
 	res := env.Post(t, "/v1/chat/completions", bigConversation(1, 400000, nil), WithAPIKey(plaintext))
@@ -131,9 +125,7 @@ func TestKeyContextCeilingHoldsOnTheResponsesLane(t *testing.T) {
 	env, upstream := newProviderEnv(t)
 	id, plaintext := limitKey(t, env, "ceiling-responses")
 
-	if put := env.Put(t, "/api/keys/"+id, map[string]any{"contextLimit": 20000}); put.Status != http.StatusOK {
-		t.Fatalf("set context limit: status %d: %s", put.Status, truncate(put.Body))
-	}
+	assignPolicyWith(t, env, id, map[string]any{"contextLimit": 20000})
 
 	var input []map[string]any
 	for i := range 30 {

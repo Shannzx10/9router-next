@@ -33,13 +33,8 @@
   } from '../lib/notifications.svelte'
   import type { Snippet } from 'svelte'
   import ApiKeysTable from './keys/ApiKeysTable.svelte'
-  import {
-    applyBuyerPreset,
-    BUYER_PRESETS,
-    DEFAULT_BUYER_PRESET_ID,
-  } from './keys/buyerKeyPresets'
-  import { api, type APIKey, type Plan, type Settings, type TunnelStatusResponse } from '../api/client'
-  import { parseTokenAmount } from '../lib/tokenUnits'
+  import PolicySelect from './policies/PolicySelect.svelte'
+  import { api, type APIKey, type Policy, type Settings, type TunnelStatusResponse } from '../api/client'
   import type { ActiveTab } from '../lib/router'
   interface Props {
     apiKeys?: APIKey[]
@@ -204,93 +199,52 @@
   // Create-key modal state. The table drives every other key action itself;
   // only issuing a new key still belongs to the endpoint page, because it is
   // what the integration snippets above point an operator at.
+  //
+  // A key is minted under exactly one policy, so the form is name + policy +
+  // optional expiry — every limit lives on the policy, edited on the
+  // Policies page where the keys it affects are counted.
   let isCreateKeyOpen = $state(false)
   let newKeyName = $state('')
-  // The optional ceilings of a new key, written as text so a budget of ten
-  // million reads as "10M" rather than as seven digits.
-  let newKeyQuota = $state('')
-  let newKeyContextLimit = $state('')
+  let newKeyPolicyId = $state('')
+  let newKeyExpiresAt = $state('')
   let isSubmittingKey = $state(false)
   let newlyCreatedKey = $state<string | null>(null)
-  // The buyer preset chosen in the create dialog. Selecting one pre-fills the
-  // policy the key gets issued with; the fields stay editable afterwards in the
-  // key's policy modal, so this is a starting point rather than a lock.
-  let createKeyPreset = $state<string>(DEFAULT_BUYER_PRESET_ID)
-  // The create form carries the key's whole policy (9router-next): the same
-  // fields the policy dialog edits afterwards, settable at mint time. All
-  // optional; blank means the engine's default for that axis. The numeric
-  // fields stay text so token amounts can be written as "10M".
-  let newKeyRpm = $state('')
-  let newKeyTpm = $state('')
-  let newKeyRph = $state('')
-  let newKeyRpd = $state('')
-  let newKeyConcurrency = $state('')
-  let newKeyQueueTimeout = $state('')
-  let newKeyExpiresAt = $state('')
-  let newKeyPlanId = $state('')
-  let newKeyBudgetUsd = $state('')
-  let newKeyBudgetTokens = $state('')
-  let newKeyBudgetPeriod = $state('monthly')
-  let newKeyAlertPct = $state('')
-  let newKeyHardCutoff = $state(false)
-  let newKeyModels = $state('')
-  let createPlans = $state<Plan[]>([])
+  let createPolicies = $state<Policy[]>([])
+  let createPoliciesLoading = $state(false)
+  let createPoliciesError = $state('')
 
-  // Plans are only needed while the create dialog is open; load them then.
+  // Policies are only needed while the create dialog is open; load them then,
+  // fresh each open so a policy made a minute ago is already choosable.
   $effect(() => {
-    if (isCreateKeyOpen && createPlans.length === 0) {
-      api
-        .getPlans()
-        .then((res) => (createPlans = res.plans ?? []))
-        .catch(() => {})
-    }
+    if (!isCreateKeyOpen) return
+    createPoliciesLoading = true
+    createPoliciesError = ''
+    api
+      .getPolicies()
+      .then((res) => {
+        createPolicies = Array.isArray(res) ? res : []
+        // Preselect the first template so the common path is name + Create;
+        // the operator can still pick another policy before submitting.
+        if (!newKeyPolicyId) {
+          newKeyPolicyId = (createPolicies.find((pol) => pol.isTemplate) ?? createPolicies[0])?.id ?? ''
+        }
+      })
+      .catch((err) => {
+        createPolicies = []
+        createPoliciesError = err instanceof Error ? err.message : String(err)
+      })
+      .finally(() => (createPoliciesLoading = false))
   })
 
   function resetCreateForm() {
     newKeyName = ''
-    newKeyQuota = ''
-    newKeyContextLimit = ''
-    newKeyRpm = ''
-    newKeyTpm = ''
-    newKeyRph = ''
-    newKeyRpd = ''
-    newKeyConcurrency = ''
-    newKeyQueueTimeout = ''
+    newKeyPolicyId = ''
     newKeyExpiresAt = ''
-    newKeyPlanId = ''
-    newKeyBudgetUsd = ''
-    newKeyBudgetTokens = ''
-    newKeyBudgetPeriod = 'monthly'
-    newKeyAlertPct = ''
-    newKeyHardCutoff = false
-    newKeyModels = ''
   }
 
-  // Picking a preset stamps its policy into the form fields; from there the
-  // operator can adjust anything before creating — the preset is a starting
-  // point, not a separate path.
-  function prefillFromPreset() {
-    const draft = applyBuyerPreset(createKeyPreset, newKeyName || 'Key', new Date())
-    newKeyRpm = draft.rateLimitRpm > 0 ? String(draft.rateLimitRpm) : ''
-    newKeyBudgetUsd = draft.limitMicros > 0 ? String(draft.limitMicros / 1_000_000) : ''
-    newKeyBudgetTokens = draft.limitTokens > 0 ? String(draft.limitTokens) : ''
-    newKeyHardCutoff = draft.hardCutoff
-    newKeyExpiresAt = draft.expiresAt ? new Date(draft.expiresAt).toISOString().slice(0, 16) : ''
-    newKeyModels = draft.models.join('\n')
-  }
-
-  // An optional integer field: blank is 0 (the engine's "no limit"), a value
-  // that is not a non-negative integer is a typo the operator should hear
-  // about rather than have silently dropped.
-  function parseOptionalInt(raw: string, label: string): number | null {
-    const t = raw.trim()
-    if (!t) return 0
-    const n = Number(t)
-    if (!Number.isInteger(n) || n < 0) {
-      alert(`${label} must be a whole number, or left blank.`)
-      return null
-    }
-    return n
+  function closeCreateKey() {
+    isCreateKeyOpen = false
+    resetCreateForm()
   }
 
   // Warnings publish to the header bell (9router-next notifications) instead
@@ -972,118 +926,18 @@
   // Keys management
   async function handleCreateKey(e: SubmitEvent) {
     e.preventDefault()
-    if (!newKeyName.trim()) return
-
-    // The ceilings are optional, but a value the parser cannot read is
-    // refused here rather than dropped: 0 means "unlimited", so a typo would
-    // hand the operator a key with no ceiling at all.
-    //
-    // An EMPTY field is not a typo, it is the field left alone: it means the
-    // key is created without that ceiling. The parser cannot read an empty
-    // string — it answers null for it — so emptiness is settled here, before
-    // the parser is asked.
-    const quota = newKeyQuota.trim() ? parseTokenAmount(newKeyQuota) : 0
-    if (quota === null) {
-      alert('Token budget is not a token amount. Use a number, or a scale like 500K, 2M or 1B.')
-      return
-    }
-    const context = newKeyContextLimit.trim() ? parseTokenAmount(newKeyContextLimit) : 0
-    if (context === null) {
-      alert('Context limit is not a token amount. Use a number, or a scale like 128K, 200K or 1M.')
-      return
-    }
-    const budgetTokens = newKeyBudgetTokens.trim() ? parseTokenAmount(newKeyBudgetTokens) : 0
-    if (budgetTokens === null) {
-      alert('Budget tokens is not a token amount. Use a number, or a scale like 500K, 2M or 1B.')
-      return
-    }
-    let limitMicros = 0
-    if (newKeyBudgetUsd.trim()) {
-      const usd = Number(newKeyBudgetUsd)
-      if (!Number.isFinite(usd) || usd < 0) {
-        alert('Budget (USD) must be a number, or left blank.')
-        return
-      }
-      limitMicros = Math.round(usd * 1_000_000)
-    }
-    const rpm = parseOptionalInt(newKeyRpm, 'Requests per minute')
-    if (rpm === null) return
-    const tpm = parseOptionalInt(newKeyTpm, 'Tokens per minute')
-    if (tpm === null) return
-    const rph = parseOptionalInt(newKeyRph, 'Requests per hour')
-    if (rph === null) return
-    const rpd = parseOptionalInt(newKeyRpd, 'Requests per day')
-    if (rpd === null) return
-    const concurrency = parseOptionalInt(newKeyConcurrency, 'Concurrency')
-    if (concurrency === null) return
-    const queueTimeoutMs = parseOptionalInt(newKeyQueueTimeout, 'Queue timeout')
-    if (queueTimeoutMs === null) return
-    const alertPct = parseOptionalInt(newKeyAlertPct, 'Alert at')
-    if (alertPct === null) return
-    const expiresAt = newKeyExpiresAt ? new Date(newKeyExpiresAt).toISOString() : ''
-    const modelPatterns = newKeyModels
-      .split('\n')
-      .map((m) => m.trim())
-      .filter(Boolean)
+    if (!newKeyName.trim() || !newKeyPolicyId) return
 
     isSubmittingKey = true
     try {
       const res = await api.createApiKey({
         name: newKeyName.trim(),
-        ...(quota > 0 ? { tokenQuota: quota } : {}),
-        ...(context > 0 ? { contextLimit: context } : {}),
+        policyId: newKeyPolicyId,
+        ...(newKeyExpiresAt ? { expiresAt: new Date(newKeyExpiresAt).toISOString() } : {}),
       })
       if (res.key) {
         newlyCreatedKey = res.key
         localStorage.setItem('9router_key', res.key)
-
-        // POST /api/keys only mints the row — it accepts no policy fields — so
-        // the key is minted and then issued the policy the form describes.
-        // Both calls are awaited and a failure is surfaced, not swallowed: a
-        // key that exists but is unrestricted is worse than a failed create,
-        // because the operator hands out a credential that can spend the
-        // whole account. The preset (if any) contributes the metadata stamp;
-        // every limit comes from the form fields themselves.
-        const draft = applyBuyerPreset(createKeyPreset, newKeyName, new Date())
-        try {
-          // The budget goes first, so a failure in the allowlist write leaves
-          // a capped-but-unrestricted key rather than a restricted key with
-          // no limit — the second is the larger exposure. They cannot be one
-          // request: the policy route's `access` object refuses the wildcard
-          // patterns, so the allowlist goes through the models route, which
-          // speaks the pattern language.
-          await api.updateApiKeyPolicy(res.id, {
-            rateLimitRpm: rpm,
-            rateLimitTpm: tpm,
-            rateLimitRph: rph,
-            rateLimitRpd: rpd,
-            rateLimitConcurrency: concurrency,
-            tokenQuota: 0,
-            queueTimeoutMs,
-            expiresAt,
-            metadata: draft.metadata,
-            name: newKeyName.trim(),
-            ...(newKeyPlanId ? { planId: newKeyPlanId } : {}),
-            limitMicros,
-            limitTokens: budgetTokens,
-            budgetPeriod: newKeyBudgetPeriod,
-            alertPct,
-            hardCutoff: newKeyHardCutoff,
-          })
-          // An empty allowlist means allow-all, so with no patterns the form
-          // simply writes nothing rather than sending a pattern that denies
-          // everything.
-          if (modelPatterns.length > 0) {
-            await api.setApiKeyModels(res.id, modelPatterns)
-          }
-        } catch (err) {
-          alert(
-            `Key created, but its policy could not be applied: ${
-              err instanceof Error ? err.message : String(err)
-            }. Open the key's policy dialog to set the limits before sharing it.`,
-          )
-        }
-
         resetCreateForm()
         isCreateKeyOpen = false
         await loadStatus()
@@ -1433,7 +1287,7 @@
        that authorises it are managed in one place; the standalone "API Keys"
        tab was a duplicate of this card. -->
   <div class="min-w-0">
-    <ApiKeysTable {apiKeys} onRefresh={onRefresh} onCreate={() => (isCreateKeyOpen = true)} />
+    <ApiKeysTable {apiKeys} onRefresh={onRefresh} onCreate={() => (isCreateKeyOpen = true)} onOpenPolicies={() => navigate?.('policies')} />
   </div>
   </div>
 </div>
@@ -1441,57 +1295,28 @@
 <!-- MODAL: Create API Key -->
 {#if isCreateKeyOpen}
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 backdrop-blur-sm p-0 sm:items-center sm:p-4"
     onclick={(e) => {
-      // Clicking the backdrop closes, matching every other overlay on this
-      // dashboard (Tunnel Settings below). The handler sits on the backdrop
-      // and compares the event target against itself, so a click that starts
-      // inside the panel does not close the modal on its way out.
-      if (e.target === e.currentTarget) {
-        isCreateKeyOpen = false
-        resetCreateForm()
-      }
+      if (e.target === e.currentTarget) closeCreateKey()
     }}
+    role="presentation"
   >
-    <div class="w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 class="text-base font-bold text-text-main">Create API Key</h3>
+    <div class="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[14px] sm:rounded-[14px] bg-surface border border-border shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-6">
+        <div class="min-w-0">
+          <h3 class="text-base font-bold text-text-main">Create API Key</h3>
+          <p class="text-[11px] text-text-subtle">The policy sets the key's limits.</p>
+        </div>
         <button
           type="button"
-          onclick={() => {
-            isCreateKeyOpen = false
-            resetCreateForm()
-          }}
-          class="text-text-muted hover:text-text-main cursor-pointer"
+          onclick={closeCreateKey}
+          class="shrink-0 rounded-lg p-2 text-text-muted transition hover:bg-surface-2 hover:text-text-main cursor-pointer"
           aria-label="Close"
         >
           <X class="w-4 h-4" />
         </button>
       </div>
-      <!-- One form with the key's whole policy (9router-next): the same fields
-           the policy dialog edits afterwards, settable at mint time instead
-           of only through a preset. Every field is optional; blank is the
-           engine default for that axis. -->
-      <form onsubmit={handleCreateKey} class="space-y-4">
-        <div class="space-y-1">
-          <label for="key-preset-input" class="block text-xs font-semibold text-text-muted">
-            Issue with
-          </label>
-          <select
-            id="key-preset-input"
-            bind:value={createKeyPreset}
-            onchange={prefillFromPreset}
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
-          >
-            {#each BUYER_PRESETS as preset (preset.id)}
-              <option value={preset.id}>{preset.label}</option>
-            {/each}
-          </select>
-          <p class="text-[11px] text-text-subtle">
-            {BUYER_PRESETS.find((p) => p.id === createKeyPreset)?.description ?? ''}
-            Picking a preset fills the policy fields below; adjust anything before creating.
-          </p>
-        </div>
+      <form onsubmit={handleCreateKey} class="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
         <div class="space-y-1">
           <label for="key-name-input" class="block text-xs font-semibold text-text-muted">
             Key Name
@@ -1501,155 +1326,63 @@
             type="text"
             bind:value={newKeyName}
             placeholder="Production Key"
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-2.5 rounded-[10px] bg-bg border border-border text-sm text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500"
           />
         </div>
 
-        <p class="border-t border-border-subtle pt-3 text-[11px] font-bold uppercase tracking-wider text-text-subtle">
-          Rate limits
-        </p>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="key-rpm-input" class="block text-xs font-semibold text-text-muted">Requests / minute</label>
-            <input id="key-rpm-input" type="text" inputmode="numeric" bind:value={newKeyRpm} placeholder="Unlimited" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="key-tpm-input" class="block text-xs font-semibold text-text-muted">Tokens / minute</label>
-            <input id="key-tpm-input" type="text" inputmode="numeric" bind:value={newKeyTpm} placeholder="Unlimited" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="key-rph-input" class="block text-xs font-semibold text-text-muted">Requests / hour</label>
-            <input id="key-rph-input" type="text" inputmode="numeric" bind:value={newKeyRph} placeholder="Unlimited" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="key-rpd-input" class="block text-xs font-semibold text-text-muted">Requests / day</label>
-            <input id="key-rpd-input" type="text" inputmode="numeric" bind:value={newKeyRpd} placeholder="Unlimited" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="key-conc-input" class="block text-xs font-semibold text-text-muted">Concurrency</label>
-            <input id="key-conc-input" type="text" inputmode="numeric" bind:value={newKeyConcurrency} placeholder="Unlimited" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="key-queue-input" class="block text-xs font-semibold text-text-muted">Queue timeout (ms)</label>
-            <input id="key-queue-input" type="text" inputmode="numeric" bind:value={newKeyQueueTimeout} placeholder="Server default" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-        </div>
-
-        <p class="border-t border-border-subtle pt-3 text-[11px] font-bold uppercase tracking-wider text-text-subtle">
-          Budgets
-        </p>
-        <div class="space-y-1">
-          <label for="key-quota-input" class="block text-xs font-semibold text-text-muted">
-            Lifetime token quota (optional)
-          </label>
-          <input
-            id="key-quota-input"
-            type="text"
-            bind:value={newKeyQuota}
-            placeholder="10M"
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
-          />
-          <p class="text-[10px] text-text-subtle">
-            Lifetime tokens this key may spend. Once spent, requests are refused with 429.
+        {#if createPoliciesLoading}
+          <p class="flex items-center gap-2 text-xs text-text-muted">
+            <Loader2 class="w-3.5 h-3.5 animate-spin" /> Loading policies…
           </p>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="key-budget-usd-input" class="block text-xs font-semibold text-text-muted">Budget per period (USD)</label>
-            <input id="key-budget-usd-input" type="text" inputmode="decimal" bind:value={newKeyBudgetUsd} placeholder="No limit" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="key-budget-tokens-input" class="block text-xs font-semibold text-text-muted">Budget tokens / period</label>
-            <input id="key-budget-tokens-input" type="text" bind:value={newKeyBudgetTokens} placeholder="No limit" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-          <div class="space-y-1">
-            <label for="key-budget-period-input" class="block text-xs font-semibold text-text-muted">Budget period</label>
-            <select id="key-budget-period-input" bind:value={newKeyBudgetPeriod} class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500">
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="total">Total (never resets)</option>
-            </select>
-          </div>
-          <div class="space-y-1">
-            <label for="key-alert-input" class="block text-xs font-semibold text-text-muted">Alert at (% of budget)</label>
-            <input id="key-alert-input" type="text" inputmode="numeric" bind:value={newKeyAlertPct} placeholder="Off" class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-xs font-semibold text-text-muted">Hard cutoff</p>
-            <p class="text-[10px] text-text-subtle">Refuse requests with 402 when the period budget is spent, instead of only warning.</p>
-          </div>
-          <Toggle checked={newKeyHardCutoff} size="sm" label="Hard cutoff" onChange={(v: boolean) => (newKeyHardCutoff = v)} />
-        </div>
+        {:else if createPoliciesError}
+          <p class="rounded-[10px] border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs leading-relaxed text-rose-600 dark:text-rose-400" role="alert">
+            Policies could not be loaded: {createPoliciesError}
+          </p>
+        {:else}
+          <PolicySelect
+            policies={createPolicies}
+            bind:value={newKeyPolicyId}
+            id="key-policy-input"
+            label="Policy"
+            onOpenPolicies={() => {
+              closeCreateKey()
+              navigate?.('policies')
+            }}
+          />
+        {/if}
+
         <div class="space-y-1">
-          <label for="key-context-input" class="block text-xs font-semibold text-text-muted">
-            Context limit (optional)
+          <label for="key-expiry-input" class="block text-xs font-semibold text-text-muted">
+            Expires at <span class="font-normal text-text-subtle">(optional)</span>
           </label>
           <input
-            id="key-context-input"
-            type="text"
-            bind:value={newKeyContextLimit}
-            placeholder="200K"
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            id="key-expiry-input"
+            type="datetime-local"
+            bind:value={newKeyExpiresAt}
+            class="w-full px-3 py-2.5 rounded-[10px] bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
           />
-          <p class="text-[10px] text-text-subtle">
-            Context window one request may use. A longer conversation is trimmed instead of refused.
+          <p class="text-[10px] leading-relaxed text-text-subtle">
+            Leave blank to use the policy's expiry, if it sets one.
           </p>
         </div>
 
-        <p class="border-t border-border-subtle pt-3 text-[11px] font-bold uppercase tracking-wider text-text-subtle">
-          Access &amp; expiry
-        </p>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="key-plan-input" class="block text-xs font-semibold text-text-muted">Plan</label>
-            <select id="key-plan-input" bind:value={newKeyPlanId} class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500">
-              <option value="">No plan</option>
-              {#each createPlans as plan (plan.id)}
-                <option value={plan.id}>{plan.name}</option>
-              {/each}
-            </select>
-          </div>
-          <div class="space-y-1">
-            <label for="key-expiry-input" class="block text-xs font-semibold text-text-muted">Expires at</label>
-            <input id="key-expiry-input" type="datetime-local" bind:value={newKeyExpiresAt} class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500" />
-          </div>
-        </div>
-        <div class="space-y-1">
-          <label for="key-models-input" class="block text-xs font-semibold text-text-muted">
-            Model access (optional)
-          </label>
-          <textarea
-            id="key-models-input"
-            bind:value={newKeyModels}
-            rows={3}
-            placeholder={'One pattern per line — blank means all models\nopenai/gpt-4o\nanthropic/*'}
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border font-mono text-xs text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500 resize-y"
-          ></textarea>
-        </div>
-
-        <div class="flex gap-2 pt-2">
+        <div class="flex gap-2 pt-1">
           <button
             type="submit"
-            disabled={!newKeyName.trim() || isSubmittingKey}
-            class="flex-1 py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
+            disabled={!newKeyName.trim() || !newKeyPolicyId || isSubmittingKey}
+            class="flex-1 py-2.5 px-4 rounded-[10px] bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
           >
             {#if isSubmittingKey}
               <Loader2 class="w-3.5 h-3.5 animate-spin" />
-              <span>Creating...</span>
+              <span>Creating…</span>
             {:else}
               <span>Create</span>
             {/if}
           </button>
           <button
             type="button"
-            onclick={() => {
-              isCreateKeyOpen = false
-              resetCreateForm()
-            }}
-            class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
+            onclick={closeCreateKey}
+            class="flex-1 py-2.5 px-4 rounded-[10px] bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
           >
             Cancel
           </button>

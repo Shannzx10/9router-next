@@ -11,6 +11,7 @@ import {
   liveModelCaps,
   resolveFilteredCombos,
   resolveFilteredGroups,
+  countPickerModels,
   resolveModelPickerGroups,
 } from './pickerData'
 
@@ -65,7 +66,15 @@ describe('pickerData', () => {
       },
     ]
 
-    const groups = resolveModelPickerGroups(connections, [])
+    // No-auth providers are off by default: opencode earns no group
+    // until the operator opts it in.
+    const defaultGroups = resolveModelPickerGroups(connections, [])
+    assert.strictEqual(defaultGroups.find((g) => g.id === 'opencode'), undefined)
+    assert.strictEqual(defaultGroups.find((g) => g.id === 'devin-cli'), undefined)
+
+    const groups = resolveModelPickerGroups(connections, [], {
+      enabledNoAuthProviders: ['opencode'],
+    })
 
     const agGroup = groups.find((g) => g.id === 'antigravity')
     assert.ok(agGroup)
@@ -575,5 +584,98 @@ describe('pickerData', () => {
     // Both disjoint models appear, the shared model appears once, and the
     // inactive connection's model is absent.
     assert.deepStrictEqual(ids, ['alpha/model-a', 'shared/model-x', 'beta/model-b'])
+  })
+
+  it('offers the four Hoonify models for a hoonify connection', () => {
+    // Regression: the prompt-injection variant editor built its choices
+    // from the backend static catalog (doc.models), which has no per-key
+    // provider models, so Hoonify never appeared. The shared picker
+    // resolves Hoonify from the frontend catalog instead.
+    const groups = resolveModelPickerGroups([conn('h1', 'hoonify', 1)], [], {})
+    const hoonify = groups.find((g) => g.id === 'hoonify')
+    assert.ok(hoonify)
+    assert.deepStrictEqual(
+      hoonify.models.map((m) => m.value).sort(),
+      [
+        'hoonify/Qwen/Qwen3.6-27B',
+        'hoonify/google/gemma-4-31B-it',
+        'hoonify/thinkingmachines/Inkling-Small',
+        'hoonify/zai-org/GLM-5.3',
+      ]
+    )
+  })
+
+  it('counts only picker-offered models, not the full catalog', () => {
+    // One connected provider (hoonify, 4 catalog models) and no opt-in:
+    // disabled no-auth catalogs and every unconnected provider stay out.
+    const connections = [conn('h1', 'hoonify', 1)]
+    assert.strictEqual(countPickerModels(connections, [], []), 4)
+    // Combos the playground target shows are offered models too;
+    // search combos are not.
+    const combos = [
+      { id: 'c1', name: 'my-combo', kind: 'llm' },
+      { id: 'c2', name: 'search-combo', kind: 'llm' },
+    ] as unknown as Combo[]
+    assert.strictEqual(countPickerModels(connections, [], combos), 5)
+    // Opting a no-auth provider in adds exactly its picker group.
+    const optedIn = countPickerModels(connections, [], [], {
+      enabledNoAuthProviders: ['opencode'],
+    })
+    const ocGroup = resolveModelPickerGroups(connections, [], {
+      enabledNoAuthProviders: ['opencode'],
+    }).find((g) => g.id === 'opencode')
+    assert.ok(ocGroup)
+    assert.strictEqual(optedIn, 4 + ocGroup.models.length)
+    // Nothing connected, nothing opted in: zero, not the catalog size.
+    assert.strictEqual(countPickerModels([], [], []), 0)
+  })
+
+  it('offers enabled variants as picker models and counts them', () => {
+    // Regression: glm-5.3-uncensored was published in /v1/models (5) but
+    // absent from the shared picker, so Playground showed 4.
+    const connections = [conn('h1', 'hoonify', 1)]
+    const extras = {
+      variants: [
+        { name: 'glm-5.3-uncensored', model: 'hoonify/zai-org/GLM-5.3', enabled: true },
+        { name: 'off-variant', model: 'hoonify/Qwen/Qwen3.6-27B', enabled: false },
+      ],
+    }
+    const groups = resolveModelPickerGroups(connections, [], extras)
+    const variantGroup = groups.find((g) => g.id === '__variants__')
+    assert.ok(variantGroup)
+    assert.deepStrictEqual(
+      variantGroup.models.map((m) => m.value),
+      ['glm-5.3-uncensored']
+    )
+    // Caps come from the backing model (GLM: reasoning, no vision).
+    assert.strictEqual(variantGroup.models[0].caps.reasoning, true)
+    assert.strictEqual(variantGroup.models[0].caps.vision, false)
+    assert.strictEqual(countPickerModels(connections, [], [], extras), 5)
+
+    // The injection editor must not offer variants as backings.
+    const injectionGroups = resolveModelPickerGroups(connections, [], extras, {
+      includeVariants: false,
+    })
+    assert.strictEqual(
+      injectionGroups.find((g) => g.id === '__variants__'),
+      undefined
+    )
+
+    // A combo owning the variant's name wins, mirroring /v1/models.
+    const combos = [{ id: 'c1', name: 'glm-5.3-uncensored', kind: 'llm' }] as unknown as Combo[]
+    assert.strictEqual(countPickerModels(connections, [], combos, extras), 5)
+  })
+
+  it('offers an enabled variant whose backing provider is unconnected', () => {
+    // appendVariants publishes regardless of backing connectivity.
+    const groups = resolveModelPickerGroups([], [], {
+      variants: [{ name: 'orphan', model: 'openai/gpt-5', enabled: true }],
+    })
+    const variantGroup = groups.find((g) => g.id === '__variants__')
+    assert.ok(variantGroup)
+    assert.deepStrictEqual(
+      variantGroup.models.map((m) => m.value),
+      ['orphan']
+    )
   })
 })

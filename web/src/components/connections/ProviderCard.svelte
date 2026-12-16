@@ -11,6 +11,9 @@
     apiType?: string
     stats: ProviderStats
     noAuth?: boolean
+    /** No-auth providers are off by default; only an explicit opt-in in
+     * settings.enabledNoAuthProviders makes one Ready. */
+    noAuthEnabled?: boolean
     onClick: () => void
     onToggleAll?: (active: boolean) => void
   }
@@ -21,6 +24,7 @@
     apiType,
     stats,
     noAuth = false,
+    noAuthEnabled = false,
     onClick,
     onToggleAll,
   }: Props = $props()
@@ -47,7 +51,8 @@
     if (stats.connected > 0)
       segments.push({ dot: 'bg-success', text: `${stats.connected} connected` })
     if (segments.length > 0) return segments
-    if (noAuth) return [{ dot: 'bg-success', text: 'Ready — no auth needed' }]
+    if (noAuth && noAuthEnabled) return [{ dot: 'bg-success', text: 'Ready — no auth needed' }]
+    if (noAuth) return [{ dot: 'bg-text-subtle', text: 'Disabled — off by default' }]
     return [{ dot: 'bg-text-subtle', text: 'No connections' }]
   })
 
@@ -56,7 +61,7 @@
       ? 'border-border opacity-60'
       : stats.errorCount > 0
         ? 'border-error/40 hover:border-error/60'
-        : stats.connected > 0 || noAuth
+        : stats.connected > 0 || (noAuth && noAuthEnabled)
           ? 'border-success/30 hover:border-success/50'
           : 'border-border hover:border-brand-500/40'
   )

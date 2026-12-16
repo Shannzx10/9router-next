@@ -55,30 +55,17 @@ func TestBackupPreservesApiKeyLimits(t *testing.T) {
 	}
 
 	restored, err := repo.GetApiKeyByID("bk1")
-	if err != nil {
+	if err != nil || restored == nil {
 		t.Fatalf("GetApiKeyByID: %v", err)
 	}
-	if restored == nil {
-		t.Fatal("key was not restored")
+	// The governance values live on the restored policy.
+	pol, err := repo.GetPolicyForKeyID("bk1")
+	if err != nil {
+		t.Fatal(err)
 	}
-	checks := map[string]struct {
-		got  *int
-		want int
-	}{
-		"rateLimitRPM":         {restored.RateLimitRPM, 120},
-		"rateLimitTPM":         {restored.RateLimitTPM, 250000},
-		"rateLimitConcurrency": {restored.RateLimitConcurrency, 8},
-		"tokenQuota":           {restored.TokenQuota, 9000000},
-		"queueTimeoutMs":       {restored.QueueTimeoutMs, 45000},
-	}
-	for name, c := range checks {
-		if c.got == nil {
-			t.Errorf("%s: nil after restore, want %d", name, c.want)
-			continue
-		}
-		if *c.got != c.want {
-			t.Errorf("%s = %d after restore, want %d", name, *c.got, c.want)
-		}
+	if pol.RateLimitRPM != 120 || pol.RateLimitTPM != 250000 || pol.RateLimitConcurrency != 8 ||
+		pol.TokenQuota != 9000000 || pol.QueueTimeoutMs != 45000 {
+		t.Errorf("restored policy = %+v, want 120/250000/8/9000000/45000", pol)
 	}
 }
 
@@ -114,10 +101,13 @@ func TestBackupExportIncludesApiKeyLimitKeys(t *testing.T) {
 		t.Fatalf("exported %d api keys, want 1", len(rows))
 	}
 	row, _ := rows[0].(map[string]any)
-	for _, key := range []string{"tokenQuota", "queueTimeoutMs", "rateLimitRPM", "rateLimitTPM", "rateLimitConcurrency"} {
+	for _, key := range []string{"tokenQuota", "queueTimeoutMs", "rateLimitRPM", "rateLimitTPM", "rateLimitConcurrency", "policyId"} {
 		if _, ok := row[key]; !ok {
 			t.Errorf("exported api key is missing %q", key)
 		}
+	}
+	if policies, _ := payload["policies"].([]any); len(policies) == 0 {
+		t.Error("export carries no policies")
 	}
 }
 
@@ -177,11 +167,72 @@ func TestBackupPreservesApiKeyPeriodBudget(t *testing.T) {
 	if err != nil || restored == nil {
 		t.Fatalf("GetApiKeyByID after restore: %v", err)
 	}
-	if restored.LimitMicros != 5_000_000 || restored.LimitTokens != 1_000_000 {
-		t.Errorf("restored limits = %d/%d, want 5000000/1000000", restored.LimitMicros, restored.LimitTokens)
+	pol, err := repo.GetPolicyForKeyID("bk3")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if restored.BudgetPeriod != "weekly" || restored.AlertPct != 75 || !restored.HardCutoff {
-		t.Errorf("restored budget = %q/%d/%v, want weekly/75/true",
-			restored.BudgetPeriod, restored.AlertPct, restored.HardCutoff)
+	if pol.LimitMicros != 5_000_000 || pol.LimitTokens != 1_000_000 {
+		t.Errorf("restored policy limits = %d/%d, want 5000000/1000000", pol.LimitMicros, pol.LimitTokens)
+	}
+	if pol.BudgetPeriod != "weekly" || pol.AlertPct != 75 || !pol.HardCutoff {
+		t.Errorf("restored policy budget = %q/%d/%v, want weekly/75/true",
+			pol.BudgetPeriod, pol.AlertPct, pol.HardCutoff)
+	}
+}
+
+// TestOldBackupImportMaterializesPolicies: a pre-policy backup (no
+// policies array, no policyId, limits in key columns + allowedModels)
+// restores with a materialized policy per key, deduped, and templates
+// re-seeded.
+func TestOldBackupImportMaterializesPolicies(t *testing.T) {
+	authTestEnv(t)
+	repo, cleanup := setupSettingsTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+
+	old := map[string]any{
+		"apiKeys": []any{
+			map[string]any{
+				"id": "old1", "key": "sk-old1", "name": "Old One", "isActive": true,
+				"createdAt": "2026-01-01T00:00:00Z", "rateLimitRPM": 30,
+				"tokenQuota": 1000, "allowedModels": []any{"gpt-4o"},
+			},
+			map[string]any{
+				"id": "old2", "key": "sk-old2", "name": "Old Two", "isActive": true,
+				"createdAt": "2026-01-01T00:00:00Z", "rateLimitRPM": 30,
+				"tokenQuota": 1000, "allowedModels": []any{"gpt-4o"},
+			},
+			map[string]any{
+				"id": "old3", "key": "sk-old3", "name": "Old Zero", "isActive": true,
+				"createdAt": "2026-01-01T00:00:00Z",
+			},
+		},
+	}
+	raw, _ := json.Marshal(old)
+	req := httptest.NewRequest(http.MethodPost, "/api/settings/database", bytes.NewReader(raw))
+	req.Header.Set(cliTokenHeader, auth.CLIToken())
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("old import = %d %s", rec.Code, rec.Body.String())
+	}
+	p1, err := repo.GetPolicyForKeyID("old1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p1.RateLimitRPM != 30 || p1.TokenQuota != 1000 || len(p1.ModelAccess) != 1 || p1.ModelAccess[0] != "gpt-4o" {
+		t.Errorf("materialized policy = %+v", p1)
+	}
+	p2, _ := repo.GetPolicyForKeyID("old2")
+	if p2.ID != p1.ID {
+		t.Errorf("identical old keys not deduped: %s vs %s", p1.ID, p2.ID)
+	}
+	p3, _ := repo.GetPolicyForKeyID("old3")
+	if p3.ID != "template-unlimited" {
+		t.Errorf("zero old key policy = %s, want template-unlimited", p3.ID)
+	}
+	if _, err := repo.GetPolicy("template-buyer-chat"); err != nil {
+		t.Errorf("templates not re-seeded: %v", err)
 	}
 }

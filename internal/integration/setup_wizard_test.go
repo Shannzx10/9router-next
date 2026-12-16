@@ -159,16 +159,16 @@ func TestSetupWizardPersonalModeHidesSurfaces(t *testing.T) {
 			found[id] = true
 		}
 	}
-	for _, want := range []string{"plans", "token-saver", "jailbreak"} {
+	for _, want := range []string{"policies", "token-saver", "jailbreak"} {
 		if !found[want] {
 			t.Errorf("personal hide list missing %q (got %v)", want, hidden)
 		}
 	}
 
 	// And the route still answers: hidden, not forbidden.
-	plans := env.Get(t, "/api/plans", WithoutAPIKey(), WithHeader("Cookie", cookie))
+	plans := env.Get(t, "/api/policies", WithoutAPIKey(), WithHeader("Cookie", cookie))
 	if plans.Status != http.StatusOK {
-		t.Fatalf("GET /api/plans (personal) = %d, want 200 — the mode is a preset, not an authz gate", plans.Status)
+		t.Fatalf("GET /api/policies (personal) = %d, want 200 — the mode is a preset, not an authz gate", plans.Status)
 	}
 }
 

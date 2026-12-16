@@ -8,7 +8,6 @@ import (
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
@@ -32,7 +31,7 @@ func IsPolicyUnavailable(err error) bool {
 	return errors.As(err, &target)
 }
 
-// Per-API-key model access control (F-7).
+// Model access control, governed by the key's policy.
 //
 // This is per-key POLICY and nothing else: it never changes which provider
 // serves a model, never aliases one provider onto another, and never applies to
@@ -68,16 +67,21 @@ func IsModelNotAllowed(err error) bool {
 	return errors.As(err, &target)
 }
 
-// effectiveAllowedModels is the ONE loader a key's allowlist passes through.
-// Both dispatch (checkModelAccess) and listing (filterModelsByAccess) go
-// through it, so a client can never list a model it may not call.
+// effectiveAllowedModels is the ONE loader a key's model access passes
+// through. Both dispatch (checkModelAccess) and listing
+// (filterModelsByAccess) go through it, so a client can never list a model
+// it may not call.
 //
-// The result is the key's own patterns unioned with the ones its plan grants
-// (F-3). An empty result means "no allowlist configured" and allows every
-// model, which is what keeps every key minted before this feature behaving
-// exactly as it did. A nil key (no API-key middleware on the route) also
-// returns empty. A storage failure degrades fail-closed with ErrPolicyUnavailable
-// (503) rather than failing open.
+// The patterns are the key's policy modelAccess — the single source. An
+// empty list means "no restriction" and allows every model. A nil key (no
+// API-key middleware on the route) also returns empty. A key whose
+// in-memory row lacks policyId resolves through its stored row.
+//
+// Fail mode: CLOSED. A policy read failure — including a policyId that no
+// longer resolves — is ErrPolicyUnavailable (503), never an empty list:
+// the policy is the whole restriction now, so an unreadable one must not
+// read as unrestricted. (policy.Resolve, used by the limiter, fails open;
+// the two contracts are deliberately different.)
 func (h *ChatHandler) effectiveAllowedModels(key *models.APIKey) ([]string, error) {
 	if h == nil || key == nil || key.ID == "" {
 		return nil, nil
@@ -86,28 +90,36 @@ func (h *ChatHandler) effectiveAllowedModels(key *models.APIKey) ([]string, erro
 		log.Error("chat", "nil repo, fail-closed", "apiKeyId", key.ID)
 		return nil, &ErrPolicyUnavailable{Message: "Policy service temporarily unavailable"}
 	}
-	patterns, err := h.Repo.GetAllowedModels(key.ID)
+	if key.PolicyID == nil || strings.TrimSpace(*key.PolicyID) == "" {
+		// The in-memory key carries no policyId (a caller that built it
+		// without the column): resolve through the key row. No policy
+		// found means no restriction; a storage failure still fails
+		// closed, so a dead database cannot read as unrestricted.
+		pol, err := h.Repo.GetPolicyForKeyID(key.ID)
+		if err != nil {
+			if errors.Is(err, db.ErrPolicyNotFound) {
+				return nil, nil
+			}
+			log.Error("chat", "policy read failed, fail-closed", "error", err, "apiKeyId", key.ID)
+			return nil, &ErrPolicyUnavailable{Message: "Policy service temporarily unavailable"}
+		}
+		return pol.ModelAccess, nil
+	}
+	pol, err := h.Repo.GetPolicy(strings.TrimSpace(*key.PolicyID))
 	if err != nil {
-		log.Error("chat", "allowlist read failed, fail-closed", "error", err, "apiKeyId", key.ID)
+		log.Error("chat", "policy read failed, fail-closed", "error", err, "apiKeyId", key.ID)
 		return nil, &ErrPolicyUnavailable{Message: "Policy service temporarily unavailable"}
 	}
-	merged, err := h.withPlanPatterns(key.ID, key.PlanID, patterns)
-	if err != nil {
-		// The plan half of the policy is unknown, so the union is unknown.
-		// Dropping the plan silently would leave the key's own rows alone,
-		// and a key whose only rows came from its plan would become
-		// unrestricted — the same fail-open the own-rows read above avoids.
-		log.Error("chat", "plan read failed, fail-closed", "error", err, "apiKeyId", key.ID)
-		return nil, &ErrPolicyUnavailable{Message: "Policy service temporarily unavailable"}
-	}
-	return merged, nil
+	return pol.ModelAccess, nil
 }
 
 // allowedModelPatterns is the same loader for callers that hold a key id
-// rather than the key itself — the capacity-adapter pool filter runs deep in
-// dispatch, long after the request context is gone. It returns nil for an
-// empty id, which modelAllowed reads as "no allowlist". When keyID is non-empty,
-// any repo or storage failure fails closed by returning SentinelDenyAll ("!*").
+// rather than the key itself — the capacity-adapter pool filter runs deep
+// in dispatch, long after the request context is gone. It resolves the
+// key's policy exactly as effectiveAllowedModels does, so the adapter can
+// never inject a model the gate would refuse. An empty id means "no
+// allowlist"; any repo or storage failure fails closed with
+// SentinelDenyAll ("!*").
 func (h *ChatHandler) allowedModelPatterns(keyID string) []string {
 	if h == nil || keyID == "" {
 		return nil
@@ -116,84 +128,15 @@ func (h *ChatHandler) allowedModelPatterns(keyID string) []string {
 		log.Error("chat", "nil repo, fail-closed", "apiKeyId", keyID)
 		return []string{SentinelDenyAll}
 	}
-	patterns, err := h.Repo.GetAllowedModels(keyID)
+	pol, err := h.Repo.GetPolicyForKeyID(keyID)
 	if err != nil {
-		log.Error("chat", "allowlist read failed, fail-closed", "error", err, "apiKeyId", keyID)
+		if errors.Is(err, db.ErrPolicyNotFound) {
+			return nil
+		}
+		log.Error("chat", "policy read failed, fail-closed", "error", err, "apiKeyId", keyID)
 		return []string{SentinelDenyAll}
 	}
-	merged, err := h.withPlanPatterns(keyID, nil, patterns)
-	if err != nil {
-		// Same reason as the own-rows read above: an unknown plan half means
-		// the union is unknown, and a key whose only rows came from its plan
-		// would otherwise be treated as unrestricted.
-		log.Error("chat", "plan read failed, fail-closed", "error", err, "apiKeyId", keyID)
-		return []string{SentinelDenyAll}
-	}
-	return merged
-}
-
-// withPlanPatterns widens a key's allowlist with the patterns its plan grants.
-//
-// The two sides are UNIONED, so the result can only ever add a model, never
-// take one away: a plan names what every key on it may call, and the key's own
-// rows are how an operator widens that for this one key. An empty list on
-// either side contributes nothing, which keeps "no plan" and "no allowlist"
-// both reading as "no constraint".
-//
-// planID may be nil when the caller holds only a key id, in which case the
-// plan is fetched with one joined query. A caller that already holds the key
-// passes its plan id: an empty one — every key minted before F-3 — skips that
-// query entirely, so the common case pays nothing extra.
-//
-// A failed plan read returns an error rather than an empty plan: the union is
-// then unknown, and returning the own rows alone would drop the plan's grant
-// without saying so. A key whose only rows came from its plan would read as
-// unrestricted, which is the fail-open the caller has to be able to refuse.
-//
-// A plan that simply does not exist is not an error: a key can name a plan
-// that was deleted after the key was pointed at it, and such a key grants
-// nothing beyond its own rows.
-func (h *ChatHandler) withPlanPatterns(keyID string, planID *string, own []string) ([]string, error) {
-	if h.Repo == nil {
-		return own, nil
-	}
-	var planPatterns []string
-	if planID != nil && strings.TrimSpace(*planID) != "" {
-		plan, err := h.Repo.GetPlan(strings.TrimSpace(*planID))
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				// The plan row is gone, or the database predates the
-				// plans table: the key's own rows are all that is
-				// left, and that is not a failure.
-				return own, nil
-			}
-			if errors.Is(err, db.ErrNoPlansTable) {
-				// A database without the plans table cannot have a
-				// key on a plan.
-				return own, nil
-			}
-			return nil, err
-		}
-		planPatterns = plan.AllowedModels
-	} else if planID == nil {
-		// The caller holds only a key id, so the plan id is unknown: one joined
-		// read answers it. A caller that passed a known-empty plan id is not
-		// here, so a key with no plan skips this query entirely.
-		plans, err := h.Repo.GetPlansForKeys([]string{keyID})
-		if err != nil {
-			if errors.Is(err, db.ErrNoPlansTable) {
-				// A database created before F-3 has no plans table, and
-				// a key in it cannot be on a plan.
-				return own, nil
-			}
-			return nil, err
-		}
-		planPatterns = plans[keyID].AllowedModels
-	}
-	if len(planPatterns) == 0 {
-		return own, nil
-	}
-	return unionModelPatterns(own, planPatterns), nil
+	return pol.ModelAccess
 }
 
 // unionModelPatterns merges two allowlists in stable order, dropping
@@ -411,6 +354,18 @@ func (h *ChatHandler) filterModelsByAccess(key *models.APIKey, data []ModelInfoO
 // here would be policy deciding routing.
 func modelEntryCandidates(m ModelInfoObject) []string {
 	owner := strings.TrimSpace(m.OwnedBy)
+	if owner == "variant" {
+		// Dispatch resolves a variant to its backing before matching
+		// (accessCandidatesCtx), so an allowlist naming the backing
+		// provider/model (e.g. "hoonify/*") permits the variant call.
+		// Listing must offer the same candidates or the variant is
+		// callable but invisible in /v1/models.
+		out := []string{m.ID}
+		if backing := strings.TrimSpace(m.Backing); backing != "" {
+			out = append(out, backing)
+		}
+		return out
+	}
 	if owner == "" || owner == "combo" {
 		return []string{m.ID}
 	}

@@ -132,6 +132,16 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		// Connections
 		r.Get("/connections", h.HandleGetConnections)
 		r.Post("/connections", h.HandleCreateConnection)
+		// Token stock (per-key purchased Input/Output/Cache allowance). The
+		// static segment is registered before the {id} routes; chi prefers a
+		// static segment over a param, and no GET /connections/{id} exists
+		// to shadow it either way.
+		r.Get("/connections/token-stock", h.HandleGetProviderTokenStock)
+		r.Put("/connections/{id}/token-stock", h.HandleSetConnectionTokenStock)
+		r.Delete("/connections/{id}/token-stock", h.HandleDeleteConnectionTokenStock)
+		// Per-key model assignment: heal connections whose model tab
+		// assignment is not yet persisted as an enabledModels pin.
+		r.Post("/connections/model-assignment", h.HandleAssignPerKeyModels)
 		r.Put("/connections/{id}", h.HandleUpdateConnection)
 		r.Put("/providers/{id}", h.HandleUpdateConnection)
 		r.Delete("/connections/{id}", h.HandleDeleteConnection)
@@ -204,18 +214,20 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Delete("/keys/{id}", h.HandleDeleteApiKey)
 		r.Put("/keys/{id}/toggle", h.HandleToggleApiKey)
 		r.Post("/keys/{id}/rotate", h.HandleRotateApiKey)
+		r.Post("/keys/{id}/reset-quota", h.HandleResetApiKeyQuota)
 		r.Get("/keys/{id}/models", h.HandleGetApiKeyModels)
 		r.Put("/keys/{id}/models", h.HandleSetApiKeyModels)
 		r.Get("/keys/{id}/budget", h.HandleGetApiKeyBudget)
+		r.Put("/keys/{id}/policy", h.HandleSetApiKeyPolicy)
 		r.Put("/keys/{id}", h.HandleUpdateApiKey)
 
-		// F-3 Plans: reusable policy templates the keys inherit from.
-		r.Get("/plans", h.HandleListPlans)
-		r.Post("/plans", h.HandleCreatePlan)
-		r.Get("/plans/{id}", h.HandleGetPlan)
-		r.Put("/plans/{id}", h.HandleUpdatePlan)
-		r.Delete("/plans/{id}", h.HandleDeletePlan)
-		r.Get("/plans/{id}/keys", h.HandlePlanKeys)
+		// Policies: the one governance entity every key carries.
+		r.Get("/policies", h.HandleListPolicies)
+		r.Post("/policies", h.HandleCreatePolicy)
+		r.Get("/policies/{id}", h.HandleGetPolicy)
+		r.Put("/policies/{id}", h.HandleUpdatePolicy)
+		r.Delete("/policies/{id}", h.HandleDeletePolicy)
+		r.Post("/policies/{id}/duplicate", h.HandleDuplicatePolicy)
 
 		// F-5 Credential vault: status and master-key rotation.
 		r.Get("/vault/status", h.HandleGetVaultStatus)

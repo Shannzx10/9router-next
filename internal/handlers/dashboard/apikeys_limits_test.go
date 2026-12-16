@@ -11,9 +11,8 @@ import (
 	"9router/proxy/internal/db"
 )
 
-// TestCreateApiKeyAcceptsTheCeilings proves a key can be bounded at the moment
-// it is created: the operator sets a budget and a context ceiling in the same
-// form as the policy dialog writes them.
+// TestCreateApiKeyAcceptsTheCeilings proves a key is bounded from the
+// moment it is created by the policy it is minted under.
 //
 // A key created unbounded and bounded afterwards is the same key, but it is
 // two steps and a window in which the key spends without a ceiling.
@@ -25,11 +24,11 @@ func TestCreateApiKeyAcceptsTheCeilings(t *testing.T) {
 	}
 	router := setupTestRouter(repo)
 
-	body, _ := json.Marshal(map[string]any{
-		"name":         "Bounded Key",
-		"tokenQuota":   10_000_000,
-		"contextLimit": 200_000,
-	})
+	pol, err := repo.CreatePolicy(db.Policy{Name: "bounded", TokenQuota: 10_000_000, ContextLimit: 200_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]any{"name": "Bounded Key", "policyId": pol.ID})
 	req := httptest.NewRequest(http.MethodPost, "/api/keys", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -80,8 +79,9 @@ func TestCreateApiKeyRejectsANegativeCeiling(t *testing.T) {
 	router := setupTestRouter(repo)
 
 	for _, payload := range []map[string]any{
-		{"name": "Bad Quota", "tokenQuota": -1},
-		{"name": "Bad Context", "contextLimit": -5},
+		{"name": "Bad Quota", "policyId": "template-unlimited", "tokenQuota": -1},
+		{"name": "Bad Context", "policyId": "template-unlimited", "contextLimit": -5},
+		{"name": "No Policy"},
 	} {
 		body, _ := json.Marshal(payload)
 		req := httptest.NewRequest(http.MethodPost, "/api/keys", bytes.NewReader(body))
@@ -106,8 +106,8 @@ func TestCreateApiKeyRejectsANegativeCeiling(t *testing.T) {
 	}
 }
 
-// TestUpdateApiKeyPolicySetsTheContextLimit proves the policy dialog can set
-// the context ceiling, and that a rename leaves it alone.
+// TestUpdateApiKeyPolicySetsTheContextLimit proves assigning a policy
+// sets the context ceiling, and that a rename leaves it alone.
 func TestUpdateApiKeyPolicySetsTheContextLimit(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
@@ -117,8 +117,12 @@ func TestUpdateApiKeyPolicySetsTheContextLimit(t *testing.T) {
 	router := setupTestRouter(repo)
 	id, _ := createTestKey(t, router, "Context Key")
 
-	body, _ := json.Marshal(map[string]any{"contextLimit": 128_000})
-	req := httptest.NewRequest(http.MethodPut, "/api/keys/"+id, bytes.NewReader(body))
+	pol, err := repo.CreatePolicy(db.Policy{Name: "ctx", ContextLimit: 128_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]any{"policyId": pol.ID})
+	req := httptest.NewRequest(http.MethodPut, "/api/keys/"+id+"/policy", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
