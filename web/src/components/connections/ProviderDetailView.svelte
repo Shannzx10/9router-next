@@ -4267,7 +4267,7 @@
             type="checkbox"
             checked={isAllSelected}
             onchange={toggleSelectAll}
-            class="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+            class="h-3.5 w-3.5 rounded border-border text-primary focus:ring-primary cursor-pointer"
           />
           Select All
         </label>
@@ -4434,7 +4434,7 @@
                 type="checkbox"
                 checked={isSelected}
                 onchange={() => toggleSelect(conn.id)}
-                class="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                class="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
               />
             </div>
 
