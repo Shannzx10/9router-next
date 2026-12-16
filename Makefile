@@ -66,7 +66,7 @@ GOAMD64 ?= v1
 export CGO_ENABLED
 export GOAMD64
 
-.PHONY: build run dev version update test test-short test-live test-integration vet vet-integration bench bench-go cross mitm-enable mitm-disable mitm-status docker docker-build clean help web-build web-dev changelog-merge ipk ipk-bins audit-file-size
+.PHONY: build run dev version update test test-short test-live test-integration vet vet-integration bench-go cross mitm-enable mitm-disable mitm-status docker docker-build clean help web-build web-dev changelog-merge ipk ipk-bins audit-file-size
 
 ## web-build — build frontend static assets (Svelte/Vite) into web/dist
 #
@@ -87,7 +87,6 @@ web-build:
 ## build — compile binary with version embedding
 build: web-build
 	go build -ldflags="$(LDFLAGS)" -o $(BINARY_NAME) ./cmd/9router-next/
-	go build -ldflags="$(LDFLAGS)" -o opencode-go$(BINARY_SUFFIX) ./cmd/9router-next/
 
 # `PORT=20130 ./9router-next` is POSIX env-assignment prefix syntax. cmd.exe does
 # not parse it: it tried to execute a program literally named "PORT" and failed
@@ -215,9 +214,6 @@ vet-integration: web-build
 vet:
 	go vet ./...
 
-## bench — run bash comparison benchmark
-bench: build
-	bash benchmark/run_comparison.sh
 
 ## bench-go — run native Go high-throughput benchmark
 bench-go:
