@@ -118,8 +118,7 @@ describe('usage details panels', () => {
     async () => {
       const page = app.page
       await page.goto(`${app.baseURL}/dashboard/usage`)
-      await page.getByRole('button', { name: /Overview/ }).click()
-      await page.getByRole('option', { name: 'Details' }).click()
+      await page.getByRole('tab', { name: 'Details' }).click()
 
       // The panel headers only exist once `data` is assigned AND `loading` is
       // false. Under the regression the spinner wins that branch forever, so
@@ -150,8 +149,7 @@ describe('usage details panels', () => {
     async () => {
       const page = app.page
       await page.goto(`${app.baseURL}/dashboard/usage`)
-      await page.getByRole('button', { name: /Overview/ }).click()
-      await page.getByRole('option', { name: 'Details' }).click()
+      await page.getByRole('tab', { name: 'Details' }).click()
       await page.getByText('Activity Heatmap').waitFor({ timeout: SLOW })
 
       const cells = page.locator('div[title="No activity"], div[title*=" requests,"]')

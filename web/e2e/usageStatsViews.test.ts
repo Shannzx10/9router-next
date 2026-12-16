@@ -92,7 +92,9 @@ describe('usage stats poll payload', () => {
     async () => {
       const page = app.page
       await page.goto(`${app.baseURL}/dashboard/usage`)
-      await page.getByText('Usage & Analytics').waitFor({ timeout: SLOW })
+      // The old top-bar title ("Usage & Analytics") left with the redesign;
+      // the Overview tab landing is the new "the page painted" marker.
+      await page.getByRole('tab', { name: 'Overview' }).waitFor({ timeout: SLOW })
       // Wait for initial full read to render before recording poll requests
       await page.getByText('7', { exact: true }).first().waitFor({ timeout: SLOW })
 

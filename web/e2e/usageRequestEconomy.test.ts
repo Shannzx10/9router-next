@@ -72,21 +72,23 @@ afterAll(async () => {
 })
 
 /**
- * Section switcher button inside `<AnalyticsView>`. Waiting on it guarantees
- * `App.svelte`'s `loadData()` has already awaited `/api/connections` and
- * `/api/provider-nodes` and flipped `isLoading` to `false`; `'Usage & Analytics'`
- * in `<TopBar>` renders earlier while `loadData()` may still be awaiting the
- * catalog and before those boot-time fetches start.
+ * Section tab inside `<AnalyticsView>`. The four Usage sections render as
+ * direct tab buttons now (the pre-redesign select dropdown is gone), so
+ * switching is one click on the named tab; waiting on this same locator
+ * also guarantees `App.svelte`'s `loadData()` has finished its boot-time
+ * fetches.
  */
-function sectionMenuButton(page: Dashboard['page']) {
-  return page.getByRole('button', { name: /Overview|Details|Cache Analytics|Compression Analytics/ }).first()
+function sectionTabButton(page: Dashboard['page'], label: string) {
+  // role="tab": the section buttons carry it explicitly inside the tablist,
+  // so the ARIA lookup is 'tab' — getByRole('button') will not see them.
+  return page.getByRole('tab', { name: new RegExp(label) }).first()
 }
 
 /** Switches the Usage page to one of its four sections. */
 async function openSection(label: string): Promise<void> {
   const page = app.page
-  await sectionMenuButton(page).click()
-  await page.getByRole('option', { name: new RegExp(label) }).click()
+  await sectionTabButton(page, 'Overview|Details|Cache Analytics|Compression Analytics').waitFor()
+  await sectionTabButton(page, label).click()
 }
 
 describe('usage page request economy', () => {
@@ -95,7 +97,7 @@ describe('usage page request economy', () => {
     async () => {
       const page = app.page
       await page.goto(`${app.baseURL}/dashboard/usage`)
-      await sectionMenuButton(page).waitFor({ timeout: SLOW })
+      await sectionTabButton(page, 'Overview|Details|Cache Analytics|Compression Analytics').waitFor({ timeout: SLOW })
 
       const reads: string[] = []
       const onRequest = (req: Request) => {
@@ -125,7 +127,7 @@ describe('usage page request economy', () => {
     async () => {
       const page = app.page
       await page.goto(`${app.baseURL}/dashboard/usage`)
-      await sectionMenuButton(page).waitFor({ timeout: SLOW })
+      await sectionTabButton(page, 'Overview|Details|Cache Analytics|Compression Analytics').waitFor({ timeout: SLOW })
 
       const polls: string[] = []
       const onRequest = (req: Request) => {
