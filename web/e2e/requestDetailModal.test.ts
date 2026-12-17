@@ -43,7 +43,7 @@ const DETAIL_ROW = {
 let app: Dashboard
 
 beforeAll(async () => {
-  app = await startDashboard(20431)
+  app = await startDashboard(21014)
   await app.page.route('**/api/usage/request-details**', (route) => {
     // The by-id read the dialog makes once it opens; the list read is
     // everything else on the same prefix.

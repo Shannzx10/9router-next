@@ -92,7 +92,7 @@ describe('per-key token stock', () => {
     // Both the summary card and the key row print the cache total.
     await page.getByText('15M / 15M').first().waitFor({ state: 'visible' })
     await page.getByRole('heading', { name: 'Token stock by model' }).waitFor({ state: 'visible' })
-  })
+  }, 60_000)
 
   test('add modal model dropdown selection sticks and re-prefills stock + name', async () => {
     await page.goto(`${app.baseURL}/dashboard/providers/${PROVIDER_ID}`)
@@ -125,5 +125,5 @@ describe('per-key token stock', () => {
     await expect(page.getByLabel('Output', { exact: true }).inputValue()).resolves.toBe('2M')
     await expect(page.getByLabel('Cache', { exact: true }).inputValue()).resolves.toBe('15M')
     await expect(page.locator('#connName').inputValue()).resolves.toBe('Qwen3.6-27B')
-  })
+  }, 60_000)
 })

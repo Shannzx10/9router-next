@@ -15,10 +15,11 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { chromium, type Browser, type Page } from '@playwright/test'
+import { chromium, type Browser, type Locator, type Page } from '@playwright/test'
 
 /** Dashboard password for the throwaway instance. */
 export const PASSWORD = 'e2e-password'
@@ -61,6 +62,7 @@ export async function startDashboard(
   if (!existsSync(BINARY)) {
     throw new Error(`gateway binary not found at ${BINARY}; build it before running the e2e suite`)
   }
+  await assertPortFree(port)
 
   const dataDir = mkdtempSync(join(tmpdir(), '9router-e2e-'))
   const server = spawn(BINARY, [], {
@@ -122,8 +124,35 @@ export async function startDashboard(
   }
 }
 
-/** Resolves once the gateway answers, and fails fast if the process died. */
-async function waitForServer(baseURL: string, server: ChildProcess): Promise<void> {
+/**
+ * Fails when something already answers on `port`.
+ *
+ * A leftover gateway from a crashed run keeps its port and its stale
+ * database. The next suite on that port spawns a binary that cannot bind,
+ * while the browser happily reaches the orphan: tests then fail with
+ * mysteries like a UNIQUE constraint in a supposedly fresh database. Fail
+ * fast, with the reason, instead.
+ */
+async function assertPortFree(port: number): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const socket = connect({ port, host: '127.0.0.1' })
+    socket.setTimeout(500)
+    socket.once('connect', () => {
+      socket.destroy()
+      reject(new Error(`port ${port} is already serving (leftover gateway?); kill it before running this suite`))
+    })
+    socket.once('timeout', () => {
+      socket.destroy()
+      resolve()
+    })
+    socket.once('error', () => {
+      socket.destroy()
+      resolve()
+    })
+  })
+}
+
+/** Resolves once the gateway answers, and fails fast if the process died. */async function waitForServer(baseURL: string, server: ChildProcess): Promise<void> {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     if (server.exitCode !== null) {
@@ -173,6 +202,32 @@ export async function createKey(page: Page, name: string): Promise<string> {
  */
 export function keyCard(page: Page, keyName: string) {
   return page.getByRole('listitem').filter({ hasText: keyName })
+}
+
+/**
+ * Polls a locator's attribute until it reaches `want`.
+ *
+ * Dashboard switches re-render asynchronously: after a click they follow the
+ * settings write, after a reload they follow the initial fetch. An instant
+ * read races both and flakes under parallel load. Polling is spelled out here
+ * because bun:test has no `expect.poll`, and every saver suite needs the same
+ * loop.
+ */
+export async function waitAttribute(
+  locator: Locator,
+  name: string,
+  want: string,
+  timeoutMs = 15_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const got = await locator.getAttribute(name)
+    if (got === want) return
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${name}="${want}" (last read: ${got})`)
+    }
+    await locator.page().waitForTimeout(100)
+  }
 }
 
 /**

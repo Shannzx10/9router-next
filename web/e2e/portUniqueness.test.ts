@@ -25,8 +25,11 @@ function portDeclarations(): Map<number, string[]> {
   const byPort = new Map<number, string[]>()
   for (const file of readdirSync(E2E_DIR).filter((f) => f.endsWith('.test.ts'))) {
     const source = readFileSync(join(E2E_DIR, file), 'utf8')
-    for (const match of source.matchAll(/const (?:UPSTREAM_)?PORT = (\d+)/g)) {
-      const port = Number(match[1])
+    // Both shapes bind a port: the per-file constant and an inline
+    // startDashboard(N) literal (requestDetailModal used the latter and was
+    // invisible here while colliding with autoPingSchedule).
+    for (const match of source.matchAll(/const (?:UPSTREAM_)?PORT = (\d+)|startDashboard\((\d+)\)/g)) {
+      const port = Number(match[1] ?? match[2])
       byPort.set(port, [...(byPort.get(port) ?? []), file])
     }
   }

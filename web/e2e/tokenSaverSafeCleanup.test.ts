@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Page } from '@playwright/test'
 
-import { startDashboard, type Dashboard } from './harness'
+import { startDashboard, waitAttribute, type Dashboard } from './harness'
 
 const PORT = 21006
 const SLOW = 60_000
@@ -41,13 +41,15 @@ describe('safe whitespace cleanup toggle', () => {
       await cleanupSwitch(page).waitFor()
       expect(await cleanupSwitch(page).getAttribute('aria-checked')).toBe('false')
 
+      // The switch follows the saved value, not an optimistic one: poll past
+      // the settings write and past the post-reload initial fetch.
       await cleanupSwitch(page).click()
-      expect(await cleanupSwitch(page).getAttribute('aria-checked')).toBe('true')
+      await waitAttribute(cleanupSwitch(page), 'aria-checked', 'true')
 
       await page.reload()
       await page.goto(`${app.baseURL}/dashboard/token-saver`)
       await cleanupSwitch(page).waitFor()
-      expect(await cleanupSwitch(page).getAttribute('aria-checked')).toBe('true')
+      await waitAttribute(cleanupSwitch(page), 'aria-checked', 'true')
     },
     SLOW,
   )

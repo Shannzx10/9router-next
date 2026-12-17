@@ -109,19 +109,23 @@ describe('web search combos', () => {
     'deleting a combo asks for confirmation in a dialog before removing it',
     async () => {
       const page = app.page
-      // Seed one combo through the API the page reads; the fresh data dir has none.
+      // Seed one combo through the API the page reads. The name is unique on
+      // purpose: the dashboard seeds its own `search-combo`, and reusing that
+      // name made this test a race against the seed (UNIQUE constraint → 500
+      // whenever the seed landed first).
       const created = await page.evaluate(async () => {
         const res = await fetch('/api/combos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'search-combo', kind: 'webSearch', models: '[]' }),
+          body: JSON.stringify({ name: 'e2e-search-combo', kind: 'webSearch', models: '[]' }),
         })
         return { ok: res.ok, status: res.status, body: await res.text() }
       })
+      if (!created.ok) throw new Error(`combo create answered ${created.status}: ${created.body}`)
       expect(created.ok).toBe(true)
 
       await page.goto(`${app.baseURL}/dashboard/media-providers/web`)
-      const comboRow = page.getByRole('button', { name: /search-combo/i })
+      const comboRow = page.getByRole('button', { name: /e2e-search-combo/i })
       await comboRow.waitFor()
       await comboRow.click()
 
@@ -136,7 +140,7 @@ describe('web search combos', () => {
       await confirm.waitFor({ state: 'hidden' })
 
       // Cancelling really cancelled: the combo is still on the page.
-      expect(await page.getByRole('button', { name: /search-combo/i }).count()).toBe(1)
+      expect(await page.getByRole('button', { name: /e2e-search-combo/i }).count()).toBe(1)
     },
     SLOW,
   )

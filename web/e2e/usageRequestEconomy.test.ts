@@ -91,6 +91,36 @@ async function openSection(label: string): Promise<void> {
   await sectionTabButton(page, label).click()
 }
 
+/**
+ * Resolves after a quiet gap on the connection-list endpoints.
+ *
+ * The navigation's own boot reads for `/api/connections` and
+ * `/api/provider-nodes` can land many seconds late under full-suite load, and
+ * the observation window below would count them as polls. A poll is periodic,
+ * so a quiet gap separates the boot burst from any tick; a regression that
+ * polls faster than the gap never settles and the window still catches it
+ * (bounded by the cap so the drain itself cannot hang).
+ */
+async function drainBootReads(quietMs = 2_000, capMs = 15_000): Promise<void> {
+  const page = app.page
+  const start = Date.now()
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      page.off('request', onRequest)
+      resolve()
+    }
+    let timer = setTimeout(done, quietMs)
+    const onRequest = (req: Request) => {
+      const url = req.url()
+      if (!url.includes('/api/connections') && !url.includes('/api/provider-nodes')) return
+      clearTimeout(timer)
+      timer = setTimeout(done, Date.now() - start > capMs ? 0 : quietMs)
+    }
+    page.on('request', onRequest)
+  })
+}
+
 describe('usage page request economy', () => {
   test(
     'switching sections re-reads the dashboard once, not once per visit',
@@ -128,6 +158,9 @@ describe('usage page request economy', () => {
       const page = app.page
       await page.goto(`${app.baseURL}/dashboard/usage`)
       await sectionTabButton(page, 'Overview|Details|Cache Analytics|Compression Analytics').waitFor({ timeout: SLOW })
+
+      // Let the navigation's own reads settle before the window opens.
+      await drainBootReads()
 
       const polls: string[] = []
       const onRequest = (req: Request) => {

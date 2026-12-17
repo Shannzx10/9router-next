@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Locator, Page } from '@playwright/test'
 
-import { startDashboard, type Dashboard } from './harness'
+import { startDashboard, waitAttribute, type Dashboard } from './harness'
 
 const PORT = 21007
 const SLOW = 60_000
@@ -73,7 +73,7 @@ describe('token saver wiring toggles', () => {
       await page.reload()
       await page.goto(`${app.baseURL}/dashboard/token-saver`)
       await compactSwitch(page).waitFor()
-      await waitSwitch(() => compactSwitch(page), 'true')
+      await waitAttribute(compactSwitch(page), 'aria-checked', 'true')
 
       await setSwitch(() => compactSwitch(page), 'false')
       expect(await compactSwitch(page).getAttribute('aria-checked')).toBe('false')
@@ -99,7 +99,7 @@ describe('token saver wiring toggles', () => {
       await page.reload()
       await page.goto(`${app.baseURL}/dashboard/token-saver`)
       await exactCacheSwitch(page).waitFor()
-      await waitSwitch(() => exactCacheSwitch(page), 'true')
+      await waitAttribute(exactCacheSwitch(page), 'aria-checked', 'true')
       expect(await semanticCacheSwitch(page).getAttribute('aria-checked')).toBe('false')
     },
     SLOW,

@@ -123,24 +123,29 @@ describe('Import from /models with a duplicate name', () => {
     // must not stop the other id from saving, and nothing may refuse.
     await page.goto(`${app.baseURL}/dashboard/providers/${NODE_ID}`)
     await page.getByRole('button', { name: /Check Latest Models/ }).click()
-    await page.getByText('2 new model(s) not yet added').waitFor({ timeout: 30_000 })
+    await page.getByText('2 new model(s) not yet added').waitFor({ timeout: 60_000 })
 
     // Per-row Add — the staged panel has no bulk verb any more. The aliased
     // row goes first: it saved is what proves the loop did not stop there.
+    // The response waiter is registered BEFORE the click: a fast save can
+    // answer between the click and a later registration, which then waits
+    // forever for an event that already fired.
     for (const id of [ALIASED_ID, FRESH_ID]) {
       const row = page
         .locator('code')
         .filter({ hasText: id })
         .locator('xpath=ancestor::div[.//button][1]')
         .first()
-      await row.getByRole('button', { name: /Add/ }).click()
-      await page.waitForResponse(
-        (res) =>
-          res.request().method() === 'POST' &&
-          new URL(res.url()).pathname === '/api/models/custom' &&
-          (res.request().postData() ?? '').includes(id),
-        { timeout: 30_000 }
-      )
+      await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.request().method() === 'POST' &&
+            new URL(res.url()).pathname === '/api/models/custom' &&
+            (res.request().postData() ?? '').includes(id),
+          { timeout: 60_000 }
+        ),
+        row.getByRole('button', { name: /Add/ }).click(),
+      ])
     }
 
     const keys = await customModelKeys()

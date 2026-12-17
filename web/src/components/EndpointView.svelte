@@ -919,7 +919,7 @@
   // So it is all or nothing: a fixed-width run of bullets that does not vary
   // with the URL's length, because a mask whose length tracks the thing it hides
   // tells the reader how long the hidden value is.
-  function maskUrl(_url: string): string {
+  function maskUrl(): string {
     return '•'.repeat(24)
   }
 
@@ -1048,7 +1048,7 @@
         <Link2 class="w-4 h-4 shrink-0 text-text-subtle" aria-hidden="true" />
         <input
           type="text"
-          value={o.revealed ? `${o.urlValue}/v1` : maskUrl(`${o.urlValue}/v1`)}
+          value={o.revealed ? `${o.urlValue}/v1` : maskUrl()}
           readonly
           aria-label="{o.label} endpoint URL"
           class="w-full min-w-0 font-mono text-sm bg-transparent border-0 rounded-none py-2.5 text-text-main selection:bg-brand-500/30 focus:outline-none"
@@ -1202,12 +1202,13 @@
        cards sit side by side; below that they stack. When both optional rows
        are hidden the grid collapses to one column so Local keeps the full
        width. -->
-  <!-- Page composition (9router-next): on wide screens the page is a
-       two-column arrangement — connections in a fixed rail on the left, API
-       keys in the flexible column on the right — instead of upstream's single
-       stacked column. Below `xl` it collapses back to one column, connections
-       first. -->
-  <div class="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[370px_minmax(0,1fr)] xl:items-start">
+  <!-- Page composition (9router-next): one stacked column at every width.
+       Connections first, API keys below, both full width. An earlier
+       two-column arrangement (connections in a 370px rail beside the keys)
+       left a tall empty area under the shorter column on wide screens; the
+       stacked layout fills the page at desktop exactly as it already does on
+       tablet and mobile. -->
+  <div class="grid grid-cols-1 gap-4 sm:gap-6">
   <Card padding="md" radius="10px" class="space-y-4 min-w-0">
     <div class="flex items-center gap-3 px-1">
       <div class="p-3 rounded-lg bg-brand-500/10 text-brand-500">
@@ -1221,7 +1222,7 @@
 
     <div
       class="grid grid-cols-1 gap-3 min-w-0 {showTunnelRow || showTailscaleRow
-        ? 'lg:grid-cols-3 xl:grid-cols-1'
+        ? 'lg:grid-cols-3'
         : ''}"
     >
       <div class="min-w-0">
@@ -1281,11 +1282,10 @@
          that only one of the two tunnels owns. -->
   </Card>
 
-  <!-- API Keys section: the right column of the composition grid on wide
-       screens, the second block in the single column below `xl`. The key list
-       lives here (issue #199) so the endpoint a client calls and the token
-       that authorises it are managed in one place; the standalone "API Keys"
-       tab was a duplicate of this card. -->
+  <!-- API Keys section: the second block of the stacked column, full width
+       below the connections card. The key list lives here (issue #199) so the
+       endpoint a client calls and the token that authorises it are managed in
+       one place; the standalone "API Keys" tab was a duplicate of this card. -->
   <div class="min-w-0">
     <ApiKeysTable {apiKeys} onRefresh={onRefresh} onCreate={() => (isCreateKeyOpen = true)} onOpenPolicies={() => navigate?.('policies')} />
   </div>
