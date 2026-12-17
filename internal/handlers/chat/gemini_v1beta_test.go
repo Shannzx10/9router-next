@@ -173,7 +173,10 @@ func TestGeminiStreamGenerateContent_KeepAliveIsEmptyFrame(t *testing.T) {
 
 	// The upstream holds the stream open after the first data frame, so every
 	// later frame is the gateway's keep-alive. Read frames until a second one
-	// arrives; 30s covers the 15s heartbeat interval with room to spare.
+	// arrives. The contract is that the heartbeat EXISTS, not that it is
+	// punctual: 60s leaves the 15s interval four times over, because a loaded
+	// CI runner delayed one tick past the old 30s deadline and failed this
+	// without a product regression.
 	frames := make(chan string, 8)
 	go func() {
 		defer close(frames)
@@ -185,7 +188,7 @@ func TestGeminiStreamGenerateContent_KeepAliveIsEmptyFrame(t *testing.T) {
 
 	var body strings.Builder
 	second := ""
-	deadline := time.After(30 * time.Second)
+	deadline := time.After(60 * time.Second)
 	for second == "" {
 		select {
 		case line, ok := <-frames:
@@ -198,7 +201,7 @@ func TestGeminiStreamGenerateContent_KeepAliveIsEmptyFrame(t *testing.T) {
 			}
 		case <-deadline:
 			releaseUpstream()
-			t.Fatalf("no keep-alive frame within 30s, body = %q", body.String())
+			t.Fatalf("no keep-alive frame within 60s, body = %q", body.String())
 		}
 	}
 	releaseUpstream()
