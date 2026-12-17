@@ -16,7 +16,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Page } from '@playwright/test'
 
-import { startDashboard, type Dashboard } from './harness'
+import { startDashboard, waitAttribute, type Dashboard } from './harness'
 
 const PORT = 21013
 const SLOW = 60_000
@@ -75,5 +75,32 @@ describe('endpoint page composition', () => {
       .getByText(/security required/i)
       .first()
       .waitFor({ timeout: 15_000 })
+  }, SLOW)
+
+  // The tunnel guard tells the operator to enable "Require API key", which
+  // used to exist nowhere in the UI (the notice that could flip it only
+  // appears once a tunnel is already on). The switch now lives in the tunnel
+  // settings modal's Global tab, and this pins that it is reachable from the
+  // endpoint page and round-trips through the settings API.
+  test('the require-API-key switch the tunnel guard points to is reachable', async () => {
+    await page.goto(`${app.baseURL}/dashboard/endpoint`, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Local actions' }).click()
+    await page.locator('[role^="menuitem"]').filter({ hasText: /Settings/ }).first().click()
+
+    const sw = page.getByRole('switch', { name: 'Require API key' })
+    await sw.waitFor({ timeout: 15_000 })
+    const before = (await sw.getAttribute('aria-checked')) ?? 'false'
+    const flip = async () => {
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT' && r.ok(),
+        ),
+        sw.click(),
+      ])
+    }
+    await flip()
+    await waitAttribute(sw, 'aria-checked', before === 'true' ? 'false' : 'true')
+    await flip()
+    await waitAttribute(sw, 'aria-checked', before)
   }, SLOW)
 })

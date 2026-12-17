@@ -2179,6 +2179,15 @@
               </p>
             </div>
             <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-xs text-text-main">Require API key</p>
+                <p class="text-[11px] text-text-muted">
+                  Clients must send a Bearer key. Tunnels refuse to start while this is off.
+                </p>
+              </div>
+              <Toggle checked={requireApiKey} label="Require API key" onChange={toggleRequireApiKey} />
+            </div>
+            <div class="flex items-center justify-between gap-3">
               <p class="text-xs text-text-main">Allow dashboard access via tunnel</p>
               <Toggle
                 checked={tunnelDashboardAccess}

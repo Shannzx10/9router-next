@@ -17,3 +17,10 @@
     limit rows, and the kebab lists Edit / Regenerate / Pause / Delete.
   - Code pass: every function in `EndpointView.svelte` has a call site (no dead
     handlers), and `maskUrl`'s unused argument was dropped.
+- **The "Require API key" switch the tunnel guard points to now exists in the
+  UI.** Enabling Tunnel/Tailscale refused with `security required: enable
+  "Require API key"`, but no screen rendered that switch: the only control that
+  could flip it was a notice shown *after* a tunnel was already on — a deadlock.
+  It now sits in the tunnel settings modal → Global tab → Dashboard access,
+  beside "Allow dashboard access via tunnel", and round-trips through
+  `PUT /api/settings` (pinned by the same e2e suite).
