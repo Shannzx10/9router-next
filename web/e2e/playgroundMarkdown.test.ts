@@ -32,7 +32,6 @@ const CAPTURE = process.env.CAPTURE_SCREENSHOTS === '1'
 
 const PROVIDER = 'deepseek'
 const MODEL = 'deepseek-chat'
-const WIRE_MODEL = `${PROVIDER}/${MODEL}`
 
 /**
  * The canned markdown reply: bold, a list, a link, and raw HTML that must
@@ -136,8 +135,14 @@ describe('playground markdown', () => {
         timeout: SLOW,
       })
 
-      await page.getByLabel('Model to chat with').waitFor({ timeout: SLOW })
-      await page.getByLabel('Model to chat with').fill(WIRE_MODEL)
+      // The model control is a trigger + shared ModelPickerModal now (it used
+      // to be a free-form input labelled "Model to chat with"). The pill's
+      // accessible name is the catalog's human name for deepseek-chat; its
+      // value attribute is the wire model the gateway will receive.
+      await page.getByRole('button', { name: 'Select a model' }).click()
+      const picker = page.getByRole('dialog')
+      await picker.getByRole('button', { name: 'DeepSeek V3.2 Chat' }).click()
+      await picker.waitFor({ state: 'hidden', timeout: SLOW })
       await page.getByLabel('Prompt to send').fill('Who was Al-Khwarizmi?')
 
       await page.getByRole('button', { name: 'Send' }).click()

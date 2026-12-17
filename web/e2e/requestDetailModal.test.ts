@@ -72,8 +72,10 @@ describe('request detail payload dialog', () => {
     async () => {
       const page = app.page
       await page.goto(`${app.baseURL}/dashboard/usage`)
-      await page.getByRole('button', { name: /Overview/ }).click()
-      await page.getByRole('option', { name: 'Details' }).click()
+      // The view header is a tab strip now, not a dropdown: Details is a
+      // role="tab" beside Overview/Cache/Compression (they used to be a
+      // button + option pair, which the aria roles here track).
+      await page.getByRole('tab', { name: /Details/ }).click()
       await page.getByRole('button', { name: 'View', exact: true }).click()
       // The footer button, not the header's aria-label="Close" icon: the dialog
       // carries both, so an exact accessible-name match resolves to two nodes.

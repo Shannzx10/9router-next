@@ -57,8 +57,12 @@ describe('per-key token stock', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await page.getByText('Estimated from gateway usage').waitFor({ state: 'visible' })
+    // exact matters: the row bar is "Cache tokens remaining", but the summary
+    // card's bar is "<model> Cache tokens remaining", and role-name matching
+    // is a case-insensitive substring — without exact both match and the
+    // multi-match locator refuses to read the attribute.
     await expect(
-      page.getByRole('progressbar', { name: 'Cache tokens remaining' }).getAttribute('aria-valuenow'),
+      page.getByRole('progressbar', { name: 'Cache tokens remaining', exact: true }).getAttribute('aria-valuenow'),
     ).resolves.toBe('100')
 
     // Server state: the endpoint reports the stock, and a reload re-renders it.
@@ -93,7 +97,10 @@ describe('per-key token stock', () => {
   test('add modal model dropdown selection sticks and re-prefills stock + name', async () => {
     await page.goto(`${app.baseURL}/dashboard/providers/${PROVIDER_ID}`)
 
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    // The trigger's accessible name carries the Material ligature ("add
+    // Add"), so a bare exact 'Add' matches nothing; the anchored regex keeps
+    // the sibling "Add Model" out.
+    await page.getByRole('button', { name: /^add add$/i }).click()
     const modelSelect = page.getByLabel('Model for this key')
     await modelSelect.waitFor({ state: 'visible' })
     // Opened from the GLM tab: GLM preselected with its $10 stock defaults.
@@ -105,9 +112,15 @@ describe('per-key token stock', () => {
     // Regression: the open-reset effect tracked the state it seeded, so a
     // selection change re-ran the reset and snapped back to GLM. Poll so a
     // snap-back after the change event is caught, not just the instant value.
-    await expect
-      .poll(() => modelSelect.inputValue(), { timeout: 3_000 })
-      .toBe('Qwen/Qwen3.6-27B')
+    // (bun:test has no expect.poll — spell the loop out.)
+    let snapped = ''
+    const deadline = Date.now() + 3_000
+    while (Date.now() < deadline) {
+      snapped = await modelSelect.inputValue()
+      if (snapped === 'Qwen/Qwen3.6-27B') break
+      await page.waitForTimeout(100)
+    }
+    expect(snapped, 'the selection must stick, not snap back to the preselected model').toBe('Qwen/Qwen3.6-27B')
     await expect(page.getByLabel('Input', { exact: true }).inputValue()).resolves.toBe('4M')
     await expect(page.getByLabel('Output', { exact: true }).inputValue()).resolves.toBe('2M')
     await expect(page.getByLabel('Cache', { exact: true }).inputValue()).resolves.toBe('15M')

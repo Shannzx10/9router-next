@@ -365,11 +365,6 @@ jobs:
 
       - name: Dashboard E2E (shard ${{ matrix.shard }}/2)
         working-directory: web
-        # Temporary: the upstream E2E suite still asserts the pre-redesign
-        # selectors (`Available Models`, light/dark, `ADVANCED FEATURES`, …).
-        # Until every page has its updated suite, report the failures without
-        # blocking the run; remove this once the redesign is complete.
-        continue-on-error: true
         env:
           SHARD: ${{ matrix.shard }}
         run: |

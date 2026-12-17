@@ -11,7 +11,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
 
@@ -30,6 +30,26 @@ const exactCacheSwitch = (page: Page) =>
 const semanticCacheSwitch = (page: Page) =>
   page.getByRole('switch', { name: 'Semantic cache' })
 
+/**
+ * Polls a switch's `aria-checked` until it reaches `want`. Both the post-click
+ * re-render and the post-reload initial fetch land asynchronously, so any
+ * instant read races them and flakes under load. Polling is spelled out
+ * because bun:test has no expect.poll.
+ */
+async function waitSwitch(sw: () => Locator, want: 'true' | 'false'): Promise<void> {
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    if ((await sw().getAttribute('aria-checked')) === want) return
+    await page.waitForTimeout(100)
+  }
+  expect(await sw().getAttribute('aria-checked')).toBe(want)
+}
+
+async function setSwitch(sw: () => Locator, want: 'true' | 'false'): Promise<void> {
+  await sw().click()
+  await waitSwitch(sw, want)
+}
+
 beforeAll(async () => {
   app = await startDashboard(PORT)
   page = app.page
@@ -47,15 +67,15 @@ describe('token saver wiring toggles', () => {
       await compactSwitch(page).waitFor()
       expect(await compactSwitch(page).getAttribute('aria-checked')).toBe('false')
 
-      await compactSwitch(page).click()
+      await setSwitch(() => compactSwitch(page), 'true')
       expect(await compactSwitch(page).getAttribute('aria-checked')).toBe('true')
 
       await page.reload()
       await page.goto(`${app.baseURL}/dashboard/token-saver`)
       await compactSwitch(page).waitFor()
-      expect(await compactSwitch(page).getAttribute('aria-checked')).toBe('true')
+      await waitSwitch(() => compactSwitch(page), 'true')
 
-      await compactSwitch(page).click()
+      await setSwitch(() => compactSwitch(page), 'false')
       expect(await compactSwitch(page).getAttribute('aria-checked')).toBe('false')
     },
     SLOW,
@@ -69,7 +89,7 @@ describe('token saver wiring toggles', () => {
       expect(await exactCacheSwitch(page).getAttribute('aria-checked')).toBe('false')
       expect(await semanticCacheSwitch(page).getAttribute('aria-checked')).toBe('false')
 
-      await exactCacheSwitch(page).click()
+      await setSwitch(() => exactCacheSwitch(page), 'true')
       expect(await exactCacheSwitch(page).getAttribute('aria-checked')).toBe('true')
       // The semantic switch must stay where it was: the two caches are
       // independent settings, and this is the reachability fix on the surface
@@ -79,7 +99,7 @@ describe('token saver wiring toggles', () => {
       await page.reload()
       await page.goto(`${app.baseURL}/dashboard/token-saver`)
       await exactCacheSwitch(page).waitFor()
-      expect(await exactCacheSwitch(page).getAttribute('aria-checked')).toBe('true')
+      await waitSwitch(() => exactCacheSwitch(page), 'true')
       expect(await semanticCacheSwitch(page).getAttribute('aria-checked')).toBe('false')
     },
     SLOW,

@@ -106,8 +106,10 @@ describe('provider thinking selector (#1214)', () => {
     'built-in reasoning provider exposes explicit Off option without appending (off) suffix to model ids',
     async () => {
       await page.goto(`${app.baseURL}/dashboard/providers/openai`)
-      const modelsCardHeader = page.getByRole('heading', { name: 'Available Models' }).locator('xpath=..')
-      const thinkingSelect = modelsCardHeader.locator('select')
+      // The models header no longer nests the select beside the heading
+      // (it is a flex sibling now), so anchor on the accessible name instead
+      // of the DOM shape — the same locator the custom-node case uses.
+      const thinkingSelect = page.getByRole('combobox', { name: 'Provider thinking mode' })
       await thinkingSelect.waitFor({ timeout: 10_000 })
 
       const options = await thinkingSelect

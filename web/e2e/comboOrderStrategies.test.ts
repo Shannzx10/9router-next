@@ -51,13 +51,16 @@ afterAll(async () => {
 })
 
 describe('order-only combo strategies', () => {
+  // Under a full parallel e2e run the shared gateway can answer slower than
+  // bun's 5s default, which surfaced as bogus locator rejections here.
+  const SLOW = 60_000
   test('the strategy picker offers lkgp, least-used, random, strict-random', async () => {
     if (BASE) return
     const sel = strategySelect(page)
     for (const value of ['lkgp', 'least-used', 'random', 'strict-random']) {
       await expect(sel.locator(`option[value="${value}"]`).count()).resolves.toBe(1)
     }
-  })
+  }, SLOW)
 
   test('selecting lkgp binds the value', async () => {
     if (BASE) return
@@ -71,7 +74,7 @@ describe('order-only combo strategies', () => {
         path: join(SHOTS, '1627-combo-strategies-after.png'),
       })
     }
-  })
+  }, SLOW)
 
   test('the original strategies are unchanged', async () => {
     const sel = strategySelect(page)
@@ -84,5 +87,5 @@ describe('order-only combo strategies', () => {
         path: join(SHOTS, '1627-combo-strategies-before.png'),
       })
     }
-  })
+  }, SLOW)
 })

@@ -24,6 +24,26 @@ function dedupSwitch(page: Page) {
   return page.getByRole('switch', { name: 'Deduplicate repeated tool output' })
 }
 
+/**
+ * Polls the switch's `aria-checked` until it reaches `want`. Both the
+ * post-click re-render and the post-reload initial fetch land asynchronously,
+ * so any instant read races them and flakes under load (bun:test has no
+ * expect.poll).
+ */
+async function waitChecked(want: 'true' | 'false'): Promise<void> {
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    if ((await dedupSwitch(page).getAttribute('aria-checked')) === want) return
+    await page.waitForTimeout(100)
+  }
+  expect(await dedupSwitch(page).getAttribute('aria-checked')).toBe(want)
+}
+
+async function toggle(want: 'true' | 'false'): Promise<void> {
+  await dedupSwitch(page).click()
+  await waitChecked(want)
+}
+
 beforeAll(async () => {
   app = await startDashboard(PORT)
   page = app.page
@@ -41,13 +61,13 @@ describe('tool output dedup toggle', () => {
       await dedupSwitch(page).waitFor()
       expect(await dedupSwitch(page).getAttribute('aria-checked')).toBe('false')
 
-      await dedupSwitch(page).click()
+      await toggle('true')
       expect(await dedupSwitch(page).getAttribute('aria-checked')).toBe('true')
 
       await page.reload()
       await page.goto(`${app.baseURL}/dashboard/token-saver`)
       await dedupSwitch(page).waitFor()
-      expect(await dedupSwitch(page).getAttribute('aria-checked')).toBe('true')
+      await waitChecked('true')
     },
     SLOW,
   )

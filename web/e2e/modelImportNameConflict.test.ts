@@ -117,27 +117,31 @@ describe('Import from /models with a duplicate name', () => {
       data: { model: 'openai/gpt-4o', alias: ALIASED_ID },
     })
 
+    // The custom-node import surface is "Check Latest Models" now (§3.D:
+    // the Import-from-modelstoolbar is gated to hosted discovery providers);
+    // the conflict contract is unchanged underneath it — the occupant alias
+    // must not stop the other id from saving, and nothing may refuse.
     await page.goto(`${app.baseURL}/dashboard/providers/${NODE_ID}`)
-    // The import is one request per model, and the list opens with the colliding
-    // id. Awaiting the save of the id that follows it — rather than a duration —
-    // is what says the run reached the end of the list.
-    const savedFresh = page.waitForResponse(
-      (res) =>
-        res.request().method() === 'POST' &&
-        new URL(res.url()).pathname === '/api/models/custom' &&
-        (res.request().postData() ?? '').includes(FRESH_ID),
-      { timeout: 30_000 }
-    )
+    await page.getByRole('button', { name: /Check Latest Models/ }).click()
+    await page.getByText('2 new model(s) not yet added').waitFor({ timeout: 30_000 })
 
-    // The button's accessible name carries its Material Symbols ligature
-    // ("download Import from /models"), so an exact name match never hits.
-    await page.getByRole('button', { name: /Import from \/models/ }).click()
-    // The panel stages the fetch; "Add all" is the apply step now. Wait for the
-    // staged count first so the click cannot land before the chips exist.
-    const addAll = page.getByRole('button', { name: /Add all/ })
-    await addAll.waitFor({ state: 'visible', timeout: 30_000 })
-    await addAll.click()
-    expect((await savedFresh).ok()).toBe(true)
+    // Per-row Add — the staged panel has no bulk verb any more. The aliased
+    // row goes first: it saved is what proves the loop did not stop there.
+    for (const id of [ALIASED_ID, FRESH_ID]) {
+      const row = page
+        .locator('code')
+        .filter({ hasText: id })
+        .locator('xpath=ancestor::div[.//button][1]')
+        .first()
+      await row.getByRole('button', { name: /Add/ }).click()
+      await page.waitForResponse(
+        (res) =>
+          res.request().method() === 'POST' &&
+          new URL(res.url()).pathname === '/api/models/custom' &&
+          (res.request().postData() ?? '').includes(id),
+        { timeout: 30_000 }
+      )
+    }
 
     const keys = await customModelKeys()
     expect(keys).toContain(`${NODE_ID}|${ALIASED_ID}|llm`)

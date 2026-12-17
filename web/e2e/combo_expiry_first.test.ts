@@ -31,11 +31,18 @@ let app: Dashboard
 let page: Page
 
 /**
- * The strategy <select> of the combo card. Cards are Cards, not list items, so
- * the select is the combobox inside the card that carries the combo's name.
+ * The strategy <select> of the combo card. The redesigned card is a lib/ui
+ * <Card> whose corner radius arrives as an inline style, not a Tailwind
+ * class — so the locator keys on the shell's style plus the card's own
+ * Strategy label, which is unique to the per-combo control grid.
  */
 function strategySelect(page: Page) {
-  return page.locator('div.rounded-\\[14px\\]').filter({ hasText: COMBO_NAME }).getByRole('combobox').first()
+  return page
+    .locator('div[style*="border-radius"]')
+    .filter({ hasText: COMBO_NAME })
+    .filter({ has: page.getByText('Strategy', { exact: true }) })
+    .getByRole('combobox')
+    .first()
 }
 
 beforeAll(async () => {
@@ -68,7 +75,7 @@ describe('expiry-first combo strategy', () => {
     await expect(option.count()).resolves.toBe(1)
     // The label names what the strategy does, not its wire value.
     await expect(option.innerText()).resolves.toBe(OPTION_LABEL)
-  })
+  }, SLOW)
 
   test('selecting it saves on the combo and survives a reload', async () => {
     await strategySelect(page).selectOption(OPTION_VALUE)
@@ -84,12 +91,12 @@ describe('expiry-first combo strategy', () => {
       mkdirSync(SHOTS, { recursive: true })
       await strategySelect(page).screenshot({ path: join(SHOTS, 'after-strategy.png') })
     }
-  })
+  }, SLOW)
 
   test('the neighbouring strategies are unchanged', async () => {
     // Adding a case must not drop the existing ones.
     for (const value of ['inherit', 'fallback', 'round-robin', 'sticky', 'tokenmaxxing', 'cascade']) {
       await expect(strategySelect(page).locator(`option[value="${value}"]`).count()).resolves.toBe(1)
     }
-  })
+  }, SLOW)
 })

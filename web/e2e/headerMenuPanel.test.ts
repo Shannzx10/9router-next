@@ -15,7 +15,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Page } from '@playwright/test'
 
-import { startDashboard, type Dashboard } from './harness'
+import { keyCard, openKeyMenu, startDashboard, type Dashboard } from './harness'
 
 let app: Dashboard
 let page: Page
@@ -148,9 +148,11 @@ describe('menu panels are placed against the viewport', () => {
     )
     await page.getByLabel('Key Name').press('Enter')
     await page.getByRole('button', { name: 'Done' }).click()
-    await page.getByRole('row').filter({ hasText: 'e2e-panel' }).first().waitFor()
-
-    await page.getByRole('button', { name: 'Actions for e2e-panel' }).first().click()
+    // The keys page lists cards in a grid (role=listitem), not table rows;
+    // the kebab lives in the card's expanded panel, so openKeyMenu expands
+    // first and then opens "Actions for <name>".
+    await keyCard(page, 'e2e-panel').first().waitFor()
+    await openKeyMenu(page, 'e2e-panel')
     const panel = await inspectPanel()
 
     expect(panel.left).toBeGreaterThanOrEqual(0)

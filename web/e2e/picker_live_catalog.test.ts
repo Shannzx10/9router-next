@@ -93,7 +93,11 @@ afterAll(async () => {
 async function openPicker(): Promise<void> {
   await page.goto(`${app.baseURL}/dashboard/combos`)
   await page.getByRole('button', { name: /Create Combo/i }).first().click()
-  await page.getByRole('button', { name: /Add Models Manually/ }).click()
+  // The create form is inline now ("Add Models Manually" is gone): its
+  // "add Add Models" trigger opens the shared picker. The accessible name
+  // carries the Material ligature, so the match is anchored to avoid the
+  // combo cards' own "add Add Model" buttons.
+  await page.getByRole('button', { name: /^add add models$/i }).click()
   await page.getByPlaceholder(/Search models/).waitFor({ state: 'visible', timeout: 30_000 })
 }
 

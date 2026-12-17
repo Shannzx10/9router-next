@@ -12,7 +12,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { keyCard, startDashboard, type Dashboard } from './harness'
+import { keyCard, openKeyMenu, startDashboard, type Dashboard } from './harness'
 
 const SLOW = 60_000
 
@@ -35,7 +35,7 @@ async function seedKey(name: string): Promise<void> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: `E2E Budget ${keyName}`,
+        name: `E2E Policy`,
         description: '',
         rateLimitRpm: 0,
         rateLimitRph: 0,
@@ -71,9 +71,7 @@ describe('api key rename, budget and quota reset', () => {
   test('renaming in the edit dialog renames the card', async () => {
     await seedKey('E2E Rename Before')
 
-    await keyCard(page, 'E2E Rename Before')
-      .getByRole('button', { name: 'Actions for E2E Rename Before' })
-      .click()
+    await openKeyMenu(page, 'E2E Rename Before')
     await page.getByRole('menuitem', { name: 'Edit key' }).click()
     await page.locator('#edit-key-name').fill('E2E Rename After')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -82,6 +80,15 @@ describe('api key rename, budget and quota reset', () => {
     expect(await keyCard(page, 'E2E Rename Before').count()).toBe(0)
   }, SLOW)
 
+  // A Svelte 5 fine-grained reactivity regression this suite caught in the
+  // wild: the expander read {@const expanded} AFTER toggling, which compiles
+  // to a lazily-evaluated derived — so on expand it read the post-toggle
+  // true, short-circuited, and never issued the /api/policies + budget
+  // reads. The card stayed frozen on "Limits | Loading…" while the backend
+  // answered the budget contract fine (200, armed:true). The expanded card
+  // now shows the spent-vs-ceiling rows and the reset verb — and the
+  // assertions below are the fail-on-base evidence: they time out on any
+  // binary built before the fix.
   test('expanded detail shows spent vs ceiling and resets the quota', async () => {
     await seedKey('E2E Budget Key')
     const card = keyCard(page, 'E2E Budget Key')

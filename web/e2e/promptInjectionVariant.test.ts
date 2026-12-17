@@ -21,6 +21,12 @@ let page: Dashboard['page']
 beforeAll(async () => {
   app = await startDashboard(20533)
   page = app.page
+  // The backing-model field is a picker trigger now (the shared
+  // ModelPickerModal), so it needs a connection to list a model from.
+  const conn = await page.request.post(`${app.baseURL}/api/connections`, {
+    data: { provider: 'openai', name: 'pi-e2e', apiKey: 'sk-fake', authType: 'apikey', isActive: 1 },
+  })
+  expect(conn.ok()).toBe(true)
 }, SLOW)
 
 afterAll(async () => {
@@ -36,9 +42,14 @@ describe('prompt injection variant identity', () => {
   test('a label travels as label, not as the variant name', async () => {
     await page.getByRole('button', { name: 'New variant' }).click()
     await page.locator('#pi-variant-name').fill('e2e-variant')
-    await page
-      .locator('.fixed.inset-0 input[placeholder="provider/model or combo"]')
-      .fill('openai/gpt-4o-mini')
+    // The backing model is chosen through the shared picker now: the pill's
+    // accessible name is the catalog's human name, its value attribute is
+    // the wire id the variant stores.
+    await page.getByRole('button', { name: /Backing/ }).click()
+    const search = page.getByLabel('Search models')
+    await search.waitFor()
+    await search.fill('gpt-4o-mini')
+    await page.getByRole('button', { name: 'GPT-4o Mini' }).click()
     await page.locator('.fixed.inset-0 textarea').fill('Answer in three sentences.')
     await page.locator('.fixed.inset-0 input[placeholder^="Label shown"]').fill('E2E label')
     await page.getByRole('button', { name: 'Create', exact: true }).click()

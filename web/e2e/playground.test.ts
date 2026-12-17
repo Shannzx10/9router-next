@@ -36,7 +36,6 @@ const CAPTURE = process.env.CAPTURE_SCREENSHOTS === '1'
 const UPSTREAM_REPLY = 'upstream reply'
 const PROVIDER = 'deepseek'
 const MODEL = 'deepseek-chat'
-const WIRE_MODEL = `${PROVIDER}/${MODEL}`
 
 /** A non-streaming completion, for a body that did not ask to stream. */
 function completionBody(): string {
@@ -152,8 +151,17 @@ describe('playground', () => {
         timeout: SLOW,
       })
 
-      await page.getByLabel('Model to chat with').waitFor({ timeout: SLOW })
-      await page.getByLabel('Model to chat with').fill(WIRE_MODEL)
+      // The model control is a trigger + shared ModelPickerModal now (it used
+      // to be a free-form input labelled "Model to chat with"). The pill's
+      // accessible name is the catalog's human name for deepseek-chat; its
+      // value attribute is the wire model the gateway will receive, so the
+      // test reads it instead of hardcoding the provider alias prefix.
+      await page.getByRole('button', { name: 'Select a model' }).click()
+      const picker = page.getByRole('dialog')
+      const modelPill = picker.getByRole('button', { name: 'DeepSeek V3.2 Chat' })
+      const selectedModel = await modelPill.getAttribute('value')
+      await modelPill.click()
+      await picker.waitFor({ state: 'hidden', timeout: SLOW })
       await page.getByLabel('Prompt to send').fill('Summarize the Go memory model.')
 
       const resPromise = page.waitForResponse(
@@ -172,7 +180,7 @@ describe('playground', () => {
       expect(headers.authorization).toBeUndefined()
 
       const sent = res.request().postDataJSON() as Record<string, unknown>
-      expect(sent.model).toBe(WIRE_MODEL)
+      expect(sent.model).toBe(selectedModel)
       expect(sent.stream).toBe(true)
       expect(Array.isArray(sent.messages)).toBe(true)
 
@@ -225,7 +233,7 @@ describe('playground', () => {
 
       // A reload starts from an empty page: the conversation lived in memory.
       await page.reload({ waitUntil: 'domcontentloaded', timeout: SLOW })
-      await page.getByLabel('Model to chat with').waitFor({ timeout: SLOW })
+      await page.getByRole('button', { name: 'Select a model' }).waitFor({ timeout: SLOW })
       const afterReload = await page.evaluate(() => document.body.innerText)
       expect(afterReload).not.toContain('Summarize the Go memory model.')
     },

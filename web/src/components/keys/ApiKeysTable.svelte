@@ -1028,8 +1028,16 @@
             <button
               type="button"
               onclick={() => {
+                // Read the set BEFORE toggling. {@const expanded} compiles to
+                // a lazily-evaluated derived signal, so reading it after
+                // toggleExpanded would return the post-toggle value and the
+                // load below would never fire on expand — it fired on collapse
+                // instead, leaving the detail frozen on "Loading…" with no
+                // /api/policies or budget request ever issued (found by
+                // e2e apiKeyBudgetRename while modernizing, 2026-12-16).
+                const willExpand = !expandedIds.has(k.id)
                 toggleExpanded(k.id)
-                if (!expanded) void onExpand(k)
+                if (willExpand) void onExpand(k)
               }}
               aria-expanded={expanded}
               class="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"

@@ -67,6 +67,9 @@ describe('custom model edit and delete', () => {
       .locator("xpath=ancestor::div[.//button[@title='Disable this model' or @title='Delete this custom model']][1]")
       .locator("button[title='Disable this model'], button[title='Delete this custom model']")
       .click()
+    // Deleting confirms through the shared in-app ConfirmModal now, not a
+    // native confirm() — accept it in the dialog so the delete actually runs.
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
     await modelRowGone()
     expect(await storedRow()).toBeUndefined()
     expect(await disabledIds()).not.toContain(MODEL_ID)

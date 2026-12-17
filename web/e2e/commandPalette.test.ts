@@ -89,38 +89,45 @@ describe('Search palette', () => {
   }, SLOW)
 })
 
-describe('Pinned entries', () => {
-  test('a pin survives a reload and an unpin removes it', async () => {
+describe('Bookmarked entries', () => {
+  test('a bookmark survives a reload and un-starring removes it', async () => {
     await openPalette()
     await queryInput().fill('usage')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
 
-    await page.locator('ul[role="listbox"] li button[title*="Pin"]').first().click()
+    // The star bookmarks the page inside the palette now; it used to pin it
+    // into the sidebar. The storage key moved with it (the old pin key is
+    // adopted once on load, so this asserts the new one).
+    await page.locator('ul[role="listbox"] li button[title*="Bookmark"]').first().click()
     await page.waitForTimeout(300)
-    expect(await page.evaluate(() => localStorage.getItem('9router-nav-pinned'))).toContain(
+    expect(await page.evaluate(() => localStorage.getItem('9router-search-bookmarks'))).toContain(
       'analytics'
     )
 
+    // Reopen: the home view draws the bookmark under its own heading.
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(500)
-    // The section is drawn above the groups, with the row it names.
-    expect(await page.locator('nav p', { hasText: 'PINNED' }).count()).toBe(1)
-    expect(await page.locator('nav a:has-text("Usage")').count()).toBeGreaterThan(0)
+    await page.waitForTimeout(400)
+    await openPalette()
+    expect(await page.getByText('Bookmarks', { exact: true }).count()).toBe(1)
 
     await page.reload()
     await page.waitForTimeout(1_500)
-    expect(await page.locator('nav p', { hasText: 'PINNED' }).count()).toBe(1)
-
     await openPalette()
+    expect(await page.getByText('Bookmarks', { exact: true }).count()).toBe(1)
+
+    // The star's title flips on a bookmarked row, and the un-star is a write.
     await queryInput().fill('usage')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
-    await page.locator('ul[role="listbox"] li button[title*="Unpin"]').first().click()
+    await page.locator('ul[role="listbox"] li button[title*="Remove bookmark"]').first().click()
     await page.waitForTimeout(300)
+    expect(
+      await page.evaluate(() => localStorage.getItem('9router-search-bookmarks') ?? '')
+    ).not.toContain('analytics')
+    // Leave no overlay behind: the next suite clicks the sidebar underneath.
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(500)
-    expect(await page.locator('nav p', { hasText: 'PINNED' }).count()).toBe(0)
+    await page.waitForTimeout(400)
   }, SLOW)
 })
 

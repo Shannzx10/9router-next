@@ -57,6 +57,9 @@ describe('browser-login provider tile (#352)', () => {
 
     const text = (await tile.innerText()).replace(/\s+/g, ' ')
     expect(text).not.toContain('No connections')
-    expect(text).toContain('1 Connected')
+    // The policy-era card prints the count in lower case ("1 connected")
+    // beside its "1 connection" census and the Open action; the assertion
+    // keeps pinning the counted-on-the-card contract from issue #352.
+    expect(text).toContain('1 connected')
   }, 60_000)
 })
