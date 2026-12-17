@@ -256,7 +256,7 @@ func Enable(ctx context.Context, opts Options) (*EnableResult, error) {
 	// could never connect.
 	if err := probeEdge(ctx); err != nil {
 		log.Error("tunnel", "enable failed: edge unreachable", "error", err)
-		return nil, fmt.Errorf("Cloudflare Tunnel cannot connect from this machine: outbound port 7844 to Cloudflare's edge is blocked. Allow TCP and UDP 7844 in the firewall or security group, then try again")
+		return nil, fmt.Errorf("cannot reach Cloudflare's edge from this machine: outbound port 7844 is blocked. Allow TCP and UDP 7844 in the firewall or security group, then try again")
 	}
 
 	// The operator's own id wins when they typed one. The stored id is only a
