@@ -13,6 +13,7 @@
     cancelText = 'Cancel',
     variant = 'danger',
     loading = false,
+    hideCancel = false,
   }: {
     isOpen?: boolean
     onClose?: () => void
@@ -23,6 +24,8 @@
     cancelText?: string
     variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'success'
     loading?: boolean
+    /** Single-action mode: the dialog only acknowledges (used for alerts). */
+    hideCancel?: boolean
   } = $props()
 
   type Tone = { ring: string; iconName: string }
@@ -35,9 +38,11 @@
 </script>
 
 {#snippet footer()}
-  <Button variant="ghost" onclick={() => onClose?.()} disabled={loading}>
-    {cancelText}
-  </Button>
+  {#if !hideCancel}
+    <Button variant="ghost" onclick={() => onClose?.()} disabled={loading}>
+      {cancelText}
+    </Button>
+  {/if}
   <Button {variant} onclick={() => onConfirm?.()} {loading}>
     {confirmText}
   </Button>

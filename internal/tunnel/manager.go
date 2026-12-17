@@ -183,6 +183,37 @@ func localPort() int {
 // The order matters. Reuse is checked before anything is killed, so a tunnel
 // that is already up and reachable is returned as-is instead of being torn
 // down and rebuilt — which would rotate the quick-tunnel URL for no reason.
+// edgeProbeAddrs are Cloudflare's tunnel edge endpoints. Two regions are
+// tried because they are independent anycast services: one blocked address
+// does not mean the port is blocked.
+var edgeProbeAddrs = []string{
+	"region1.v2.argotunnel.com:7844",
+	"region2.v2.argotunnel.com:7844",
+}
+
+// edgeDial is a variable so tests can stub the network.
+var edgeDial = func(ctx context.Context, addr string) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, "tcp", addr)
+}
+
+// probeEdge reports whether any Cloudflare edge endpoint accepts a TCP
+// connection on the tunnel port.
+func probeEdge(ctx context.Context) error {
+	var lastErr error
+	for _, addr := range edgeProbeAddrs {
+		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		conn, err := edgeDial(probeCtx, addr)
+		cancel()
+		if err == nil {
+			_ = conn.Close()
+			return nil
+		}
+		lastErr = err
+	}
+	return lastErr
+}
+
 func Enable(ctx context.Context, opts Options) (*EnableResult, error) {
 	port := localPort()
 
@@ -216,6 +247,16 @@ func Enable(ctx context.Context, opts Options) (*EnableResult, error) {
 	if err != nil {
 		log.Error("tunnel", "enable failed: no cloudflared binary", "error", err)
 		return nil, err
+	}
+	// The connector registers with Cloudflare's edge over TCP/UDP 7844.
+	// A network that blocks that port can never bring a tunnel up, however
+	// the tunnel is configured, and the only symptom used to be a 60-second
+	// health-check timeout. Probing first turns that into an answer the
+	// operator can act on, and keeps a connector from being spawned that
+	// could never connect.
+	if err := probeEdge(ctx); err != nil {
+		log.Error("tunnel", "enable failed: edge unreachable", "error", err)
+		return nil, fmt.Errorf("Cloudflare Tunnel cannot connect from this machine: outbound port 7844 to Cloudflare's edge is blocked. Allow TCP and UDP 7844 in the firewall or security group, then try again")
 	}
 
 	// The operator's own id wins when they typed one. The stored id is only a

@@ -120,6 +120,10 @@ func (h *DashboardHandler) HandleCreateCombo(w http.ResponseWriter, r *http.Requ
 	if h.guardNameCollision(w, nsCombo, req.Name) {
 		return
 	}
+	// ...and a second combo with the same name would be unreachable too.
+	if h.guardComboNameExists(w, req.Name, req.ID) {
+		return
+	}
 	if err := h.Repo.CreateCombo(req.ID, req.Name, req.Kind, modelsJSON, req.Strategy, req.CustomPrompt); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -254,6 +258,9 @@ func (h *DashboardHandler) HandleUpdateCombo(w http.ResponseWriter, r *http.Requ
 	// same check as a create. Leaving the name alone is unaffected: the guard
 	// skips the combo space when the caller is writing a combo.
 	if name != existing.Name && h.guardNameCollision(w, nsCombo, name) {
+		return
+	}
+	if name != existing.Name && h.guardComboNameExists(w, name, id) {
 		return
 	}
 	if err := h.Repo.UpdateCombo(id, name, kind, modelsJSON, strategy, req.CustomPrompt); err != nil {

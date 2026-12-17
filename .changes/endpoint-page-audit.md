@@ -24,3 +24,8 @@
   It now sits in the tunnel settings modal → Global tab → Dashboard access,
   beside "Allow dashboard access via tunnel", and round-trips through
   `PUT /api/settings` (pinned by the same e2e suite).
+- **Tunnel/Tailscale error lines wrap instead of truncating.** The card's
+  status row clipped the gateway's sentences behind an ellipsis in the narrow
+  connection columns; they now break across lines so the operator reads the
+  whole answer. The e2e guard test asserts the line is not horizontally
+  clipped (`scrollWidth <= clientWidth`).

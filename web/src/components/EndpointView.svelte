@@ -4,7 +4,6 @@
     AlertCircle,
     Check,
     Cloud,
-    CloudUpload,
     Copy,
     Eye,
     EyeOff,
@@ -14,14 +13,13 @@
     Monitor,
     Radio,
     RotateCcw,
-    Settings as SettingsIcon,
     Waypoints,
     Wrench,
-    Shield,
     X
   } from 'lucide-svelte'
   import Card from '../lib/ui/Card.svelte'
   import RibbonLoader from '../lib/ui/RibbonLoader.svelte'
+  import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
@@ -515,6 +513,13 @@
     }
   })
 
+  // A failed save used to raise window.alert, which blocks the page and cannot
+  // be styled. One in-app dialog, settled by its single OK button.
+  let alertState = $state<{ title: string; message: string } | null>(null)
+  function showAlert(title: string, err: unknown) {
+    alertState = { title, message: err instanceof Error ? err.message : String(err) }
+  }
+
   function copy(text: string, id: string) {
     copyToClipboard(text)
     copiedId = id
@@ -531,7 +536,7 @@
       onRefresh?.()
     } catch (err) {
       requireApiKey = !value
-      alert(`Failed to update requireApiKey: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to update requireApiKey', err)
     }
   }
 
@@ -543,7 +548,7 @@
       onRefresh?.()
     } catch (err) {
       tunnelDashboardAccess = !value
-      alert(`Failed to update tunnelDashboardAccess: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to update tunnelDashboardAccess', err)
     }
   }
 
@@ -612,7 +617,7 @@
       await api.updateSettings({ tunnelWatchdogEnabled: value })
     } catch (err) {
       tunnelWatchdogEnabled = !value
-      alert(`Failed to update Cloudflare auto-reconnect: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to update Cloudflare auto-reconnect', err)
     }
   }
 
@@ -662,7 +667,7 @@
       await api.updateSettings({ tailscaleWatchdogEnabled: value })
     } catch (err) {
       tailscaleWatchdogEnabled = !value
-      alert(`Failed to update Tailscale auto-reconnect: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to update Tailscale auto-reconnect', err)
     }
   }
 
@@ -677,7 +682,7 @@
       onRefresh?.()
     } catch (err) {
       hideUnusedTunnel = !value
-      alert(`Failed to update hide unused tunnel: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to update hide unused tunnel', err)
     }
   }
   // Reset the mapping service to the default. Clearing the setting on the server
@@ -692,7 +697,7 @@
       await api.updateSettings({ tunnelWorkerUrl: '' })
       workerUrlSaved = true
     } catch (err) {
-      alert(`Failed to reset mapping service: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to reset mapping service', err)
     } finally {
       isSavingWorkerUrl = false
     }
@@ -730,7 +735,7 @@
       await api.updateSettings({ tunnelWorkerUrl: next })
       workerUrlSaved = true
     } catch (err) {
-      alert(`Failed to update mapping service: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to update mapping service', err)
     } finally {
       isSavingWorkerUrl = false
     }
@@ -809,6 +814,11 @@
     } finally {
       isTunnelLoading = false
       tunnelStatusText = ''
+      // A failed enable can still leave a connector running: the process is
+      // started before the health wait, so the 500 does not mean nothing is
+      // up. Re-read the status so the badge and the URL row tell the truth
+      // instead of freezing on the pre-attempt state.
+      if (tunnelError) void loadStatus()
     }
   }
 
@@ -887,6 +897,10 @@
     } finally {
       isTailscaleLoading = false
       tailscaleStatusText = ''
+      // Same as the tunnel: a failed enable may have left a funnel process
+      // running, so re-read the status rather than trusting the pre-attempt
+      // badge.
+      if (tailscaleError) void loadStatus()
     }
   }
 
@@ -944,7 +958,7 @@
         onRefresh?.()
       }
     } catch (err) {
-      alert(`Failed to create key: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert('Failed to create key', err)
     } finally {
       isSubmittingKey = false
     }
@@ -1079,10 +1093,10 @@
           <span class="truncate">{tailscaleStatusText || 'Connecting...'}</span>
         {:else if o.label === 'Tunnel' && tunnelError}
           <AlertCircle class="w-3.5 h-3.5 shrink-0 text-danger" />
-          <span class="truncate">{tunnelError}</span>
+          <span class="min-w-0 break-words">{tunnelError}</span>
         {:else if o.label === 'Tailscale' && tailscaleError}
           <AlertCircle class="w-3.5 h-3.5 shrink-0 text-danger" />
-          <span class="truncate">{tailscaleError}</span>
+          <span class="min-w-0 break-words">{tailscaleError}</span>
         {:else if o.label === 'Tunnel' && tunnelEnabled}
           <RibbonLoader class="h-4 w-4 shrink-0" />
           <span class="truncate">{tunnelConnectingLabel}</span>
@@ -1158,6 +1172,7 @@
       />
     {:else}
       <MenuItem label="Enable" icon="shield" onSelect={doStartTunnel} />
+      <MenuItem label="Settings" icon="tune" onSelect={() => openTunnelSettings('cloudflare')} />
     {/if}
   </Menu>
 {/snippet}
@@ -1190,6 +1205,7 @@
       />
     {:else}
       <MenuItem label="Enable" icon="shield" onSelect={handleTailscaleClick} />
+      <MenuItem label="Settings" icon="tune" onSelect={() => openTunnelSettings('tailscale')} />
     {/if}
   </Menu>
 {/snippet}
@@ -1248,7 +1264,11 @@
             caption: 'Cloudflare Tunnel · public',
             active: tunnelRunning && !!tunnelUrl,
             menuLabel: 'Tunnel actions',
-            urlValue: publicUrl || tunnelUrl,
+            // A stored URL outlives the connector (it is saved before the
+            // health wait). Showing it beside an Offline badge offers a copy
+            // of an address nothing serves, so it only renders while the
+            // tunnel is actually running.
+            urlValue: tunnelRunning ? publicUrl || tunnelUrl : '',
             revealed: showTunnelUrl,
             onCopy: () => copy(`${publicUrl || tunnelUrl}/v1`, 'tunnel_url'),
             copied: copiedId === 'tunnel_url',
@@ -1266,7 +1286,8 @@
             labelClass: 'text-indigo-400',
             active: tailscaleRunning && !!tailscaleUrl,
             menuLabel: 'Tailscale actions',
-            urlValue: tailscaleUrl,
+            // Same rule as the tunnel row: no URL while the funnel is off.
+            urlValue: tailscaleRunning ? tailscaleUrl : '',
             revealed: showTailscaleUrl,
             onCopy: () => copy(`${tailscaleUrl}/v1`, 'ts_url'),
             copied: copiedId === 'ts_url',
@@ -1292,16 +1313,26 @@
   </div>
 </div>
 
+<ConfirmModal
+  isOpen={!!alertState}
+  onClose={() => (alertState = null)}
+  onConfirm={() => (alertState = null)}
+  title={alertState?.title ?? ''}
+  message={alertState?.message ?? ''}
+  confirmText="OK"
+  variant="primary"
+  hideCancel
+/>
 <!-- MODAL: Create API Key -->
 {#if isCreateKeyOpen}
   <div
-    class="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 backdrop-blur-sm p-0 sm:items-center sm:p-4"
+    class="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 backdrop-blur-sm p-0 md:items-center md:p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) closeCreateKey()
     }}
     role="presentation"
   >
-    <div class="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[14px] sm:rounded-[14px] bg-surface border border-border shadow-2xl">
+    <div class="w-full md:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[14px] md:rounded-[14px] bg-surface border border-border shadow-2xl">
       <div class="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-6">
         <div class="min-w-0">
           <h3 class="text-base font-bold text-text-main">Create API Key</h3>
@@ -1355,12 +1386,27 @@
           <label for="key-expiry-input" class="block text-xs font-semibold text-text-muted">
             Expires at <span class="font-normal text-text-subtle">(optional)</span>
           </label>
-          <input
-            id="key-expiry-input"
-            type="datetime-local"
-            bind:value={newKeyExpiresAt}
-            class="w-full px-3 py-2.5 rounded-[10px] bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
-          />
+          <div class="relative">
+            <!-- Mobile: the native control is fully transparent over this
+                 shell, so exactly one indicator shows. Android draws its own
+                 chevron and desktop its own calendar, and neither can be
+                 styled away from here — hiding the whole native widget is the
+                 only cross-platform guarantee. The overlay still receives
+                 every tap, so the platform picker opens as usual.
+                 On sm+ the native field stays visible (typing has to be
+                 legible) but its indicator is hidden too, and the same icon
+                 marks the right edge on every platform. -->
+            <div class="flex h-[42px] items-center rounded-[10px] border border-border bg-bg pl-3 pr-10 text-sm text-text-main sm:hidden">
+              <span class="truncate">{newKeyExpiresAt ? newKeyExpiresAt.replace('T', ' ') : 'No expiry'}</span>
+            </div>
+            <input
+              id="key-expiry-input"
+              type="datetime-local"
+              bind:value={newKeyExpiresAt}
+              class="absolute inset-0 h-full w-full cursor-pointer rounded-[10px] border-0 bg-transparent p-0 text-sm text-text-main opacity-0 focus:outline-none [color-scheme:dark] sm:relative sm:inset-auto sm:h-auto sm:w-full sm:border sm:border-border sm:bg-bg sm:py-2.5 sm:pl-3 sm:pr-9 sm:opacity-100 sm:focus:border-brand-500 sm:[&::-webkit-calendar-picker-indicator]:cursor-pointer sm:[&::-webkit-calendar-picker-indicator]:opacity-0"
+            />
+            <span class="material-symbols-outlined pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">calendar_month</span>
+          </div>
           <p class="text-[10px] leading-relaxed text-text-subtle">
             Leave blank to use the policy's expiry, if it sets one.
           </p>
@@ -1462,16 +1508,36 @@
        starts inside the panel — a Toggle, a select, a drag that ends on the
        backdrop — does not close the modal on its way out. -->
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 backdrop-blur-sm p-0 md:items-center md:p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) showTunnelSettingsModal = false
     }}
   >
-    <div class="w-full max-w-lg rounded-2xl bg-surface border border-border shadow-2xl flex flex-col max-h-[90vh]">
-      <!-- Header: title, tabs, close. Fixed so the way out is always reachable. -->
-      <div class="p-4 pb-0 sm:p-6 sm:pb-0 border-b border-border shrink-0 space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-bold text-text-main">Tunnel Settings</h3>
+    <!-- One panel, three shapes: a bottom sheet on phones (the actions are
+         thumb-reachable and it reads as a sheet, not a floating card), a
+         centred vertical dialog on tablets, and a wide horizontal one on
+         desktop where the body splits into two columns. -->
+    <div
+      class="w-full md:max-w-lg rounded-t-2xl md:rounded-2xl bg-surface border border-border shadow-2xl flex flex-col max-h-[92dvh] md:max-h-[90vh] lg:max-w-4xl"
+    >
+      <!-- Header: title with its section caption, close. Fixed so the way out
+           is always reachable. -->
+      <div class="p-4 pb-4 sm:p-6 sm:pb-5 border-b border-border shrink-0">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="text-base font-bold text-text-main">Tunnel Settings</h3>
+            <!-- One section per modal: the tab strip is gone. The menu that
+                 opened this dialog already named the section (Local → Global,
+                 Tunnel → Cloudflare, Tailscale → Tailscale), so the caption
+                 sits with the title instead of a chip row. -->
+            <p class="text-[11px] text-text-subtle">
+              {tunnelSettingsTab === 'global'
+                ? 'Global'
+                : tunnelSettingsTab === 'cloudflare'
+                  ? 'Cloudflare Tunnel'
+                  : 'Tailscale Funnel'}
+            </p>
+          </div>
           <button
             type="button"
             onclick={() => (showTunnelSettingsModal = false)}
@@ -1481,57 +1547,11 @@
             <X class="w-4 h-4" />
           </button>
         </div>
-        <div class="flex gap-1" role="tablist" aria-label="Expose path">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tunnelSettingsTab === 'global'}
-            onclick={() => (tunnelSettingsTab = 'global')}
-            class="flex-1 py-2 px-3 rounded-t-lg text-xs font-semibold transition cursor-pointer border-b-2 {tunnelSettingsTab ===
-            'global'
-              ? 'border-brand-500 text-brand-500'
-              : 'border-transparent text-text-muted hover:text-text-main'}"
-          >
-            <span class="flex items-center justify-center gap-1.5">
-              <SettingsIcon class="w-3.5 h-3.5" />
-              Global
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tunnelSettingsTab === 'cloudflare'}
-            onclick={() => (tunnelSettingsTab = 'cloudflare')}
-            class="flex-1 py-2 px-3 rounded-t-lg text-xs font-semibold transition cursor-pointer border-b-2 {tunnelSettingsTab ===
-            'cloudflare'
-              ? 'border-brand-500 text-brand-500'
-              : 'border-transparent text-text-muted hover:text-text-main'}"
-          >
-            <span class="flex items-center justify-center gap-1.5">
-              <CloudUpload class="w-3.5 h-3.5" />
-              Cloudflare
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tunnelSettingsTab === 'tailscale'}
-            onclick={() => (tunnelSettingsTab = 'tailscale')}
-            class="flex-1 py-2 px-3 rounded-t-lg text-xs font-semibold transition cursor-pointer border-b-2 {tunnelSettingsTab ===
-            'tailscale'
-              ? 'border-indigo-500 text-indigo-400'
-              : 'border-transparent text-text-muted hover:text-text-main'}"
-          >
-            <span class="flex items-center justify-center gap-1.5">
-              <Shield class="w-3.5 h-3.5" />
-              Tailscale
-            </span>
-          </button>
-        </div>
       </div>
-
-      <!-- Body: scrolls, so a long configuration never pushes the footer away. -->
-      <div class="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 min-h-0">
+      <!-- Body: scrolls, so a long configuration never pushes the footer away.
+           On desktop the panel is a wide landscape rectangle, so the sections
+           flow in two columns instead of one tall strip. -->
+      <div class="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 min-h-0 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-5 lg:space-y-0">
         {#if tunnelSettingsTab === 'cloudflare'}
           <!-- ── STATUS ─────────────────────────────────────────────── -->
           <section class="space-y-2">
@@ -1614,16 +1634,19 @@
                  dashboard, not of the tunnel. -->
             <div class="space-y-1.5">
               <label for="tunnel-method" class="text-xs font-semibold text-text-main">Connection Method</label>
-              <select
-                id="tunnel-method"
-                value={tunnelMode}
-                onchange={(e) => selectTunnelMode(e.currentTarget.value as 'quick' | 'named' | 'auto')}
-                class="w-full text-sm bg-bg border border-border rounded-lg px-3 py-2 text-text-main cursor-pointer focus:outline-none focus:border-brand-500/50"
-              >
-                <option value="quick">Quick Free</option>
-                <option value="named">Your Own</option>
-                <option value="auto">Automatic Setup</option>
-              </select>
+              <div class="relative">
+                <select
+                  id="tunnel-method"
+                  value={tunnelMode}
+                  onchange={(e) => selectTunnelMode(e.currentTarget.value as 'quick' | 'named' | 'auto')}
+                  class="w-full appearance-none text-sm bg-bg border border-border rounded-lg py-2 pl-3 pr-9 text-text-main cursor-pointer focus:outline-none focus:border-brand-500/50"
+                >
+                  <option value="quick">Quick Free</option>
+                  <option value="named">Your Own</option>
+                  <option value="auto">Automatic Setup</option>
+                </select>
+                <span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">expand_more</span>
+              </div>
               <p class="text-[11px] text-text-muted leading-relaxed">
                 {#if tunnelMode === 'quick'}
                   <!-- Fastest of the three and the only one that needs nothing at
@@ -2059,15 +2082,18 @@
           <section class="space-y-3 pt-4 border-t border-border">
             <div class="space-y-1.5">
               <label for="tailscale-auth-mode" class="text-xs font-semibold text-text-main">Authentication</label>
-              <select
-                id="tailscale-auth-mode"
-                value={tailscaleAuthMode}
-                onchange={(e) => selectTailscaleAuthMode(e.currentTarget.value as 'interactive' | 'key')}
-                class="w-full text-sm bg-bg border border-border rounded-lg px-3 py-2 text-text-main cursor-pointer focus:outline-none focus:border-indigo-500/50"
-              >
-                <option value="interactive">Interactive login</option>
-                <option value="key">Auth key</option>
-              </select>
+              <div class="relative">
+                <select
+                  id="tailscale-auth-mode"
+                  value={tailscaleAuthMode}
+                  onchange={(e) => selectTailscaleAuthMode(e.currentTarget.value as 'interactive' | 'key')}
+                  class="w-full appearance-none text-sm bg-bg border border-border rounded-lg py-2 pl-3 pr-9 text-text-main cursor-pointer focus:outline-none focus:border-indigo-500/50"
+                >
+                  <option value="interactive">Interactive login</option>
+                  <option value="key">Auth key</option>
+                </select>
+                <span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">expand_more</span>
+              </div>
               <p class="text-[11px] text-text-muted leading-relaxed">
                 {#if tailscaleAuthMode === 'interactive'}
                   Opens a Tailscale login page in your browser to authorise this machine. Best for a desktop or a laptop you

@@ -41,10 +41,14 @@ describe('api key row menu', () => {
   test('dismissing the delete dialog leaves the key intact', async () => {
     const key = await createKey(page, 'E2E Delete Guard')
 
-    page.once('dialog', (d) => d.dismiss())
     await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Delete key' }).click()
-    await page.waitForTimeout(500)
+    // The confirmation is the shared in-app ConfirmModal now, not a native
+    // window.confirm.
+    const confirm = page.getByRole('dialog')
+    await confirm.waitFor()
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await confirm.waitFor({ state: 'hidden' })
 
     // The row must still be there: a dismissed confirmation is a no-op.
     await keyCard(page, key).waitFor()
@@ -53,9 +57,9 @@ describe('api key row menu', () => {
   test('accepting the delete dialog removes the key', async () => {
     const key = await createKey(page, 'E2E Delete Confirm')
 
-    page.once('dialog', (d) => d.accept())
     await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Delete key' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
 
     await keyCard(page, key).waitFor({ state: 'detached' })
   })
@@ -65,10 +69,12 @@ describe('api key row menu', () => {
 
     const secretBefore = await keyCard(page, key).locator('code').innerText()
 
-    page.once('dialog', (d) => d.dismiss())
     await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Regenerate secret' }).click()
-    await page.waitForTimeout(500)
+    const confirm = page.getByRole('dialog')
+    await confirm.waitFor()
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await confirm.waitFor({ state: 'hidden' })
 
     const secretAfter = await keyCard(page, key).locator('code').innerText()
 
@@ -78,17 +84,14 @@ describe('api key row menu', () => {
   test('the delete confirmation names the key it is about to destroy', async () => {
     const key = await createKey(page, 'E2E Named Prompt')
 
-    const message = Promise.withResolvers<string>()
-    page.once('dialog', (d) => {
-      void message.resolve(d.message())
-      void d.dismiss()
-    })
-
     await openKeyMenu(page, key)
     await page.getByRole('menuitem', { name: 'Delete key' }).click()
 
+    const confirm = page.getByRole('dialog')
+    await confirm.waitFor()
     // A prompt reading "this key" would be true of every key and useless.
-    expect(await message.promise).toContain(key)
+    expect(await confirm.innerText()).toContain(key)
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
   })
 })
 

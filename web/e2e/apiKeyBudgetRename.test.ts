@@ -94,15 +94,18 @@ describe('api key rename, budget and quota reset', () => {
     const card = keyCard(page, 'E2E Budget Key')
 
     // The card header is the expand toggle.
+    // The detail renders twice in the DOM (inline panel + phone sheet,
+    // one hidden by CSS); the inline instance is first on desktop.
     await card.getByRole('button', { name: /E2E Budget Key/ }).first().click()
 
-    await card.getByText('Quota & budget').waitFor()
+    await card.getByText('Quota & budget').first().waitFor()
     // Period cost and lifetime quota, each spent against its own ceiling.
-    await card.getByText('$0.00 / $10.00').waitFor()
-    await card.getByText('0 / 250K tok').waitFor()
+    await card.getByText('$0.00 / $10.00').first().waitFor()
+    await card.getByText('0 / 250K tok').first().waitFor()
 
-    page.once('dialog', (d) => d.accept())
-    await card.getByRole('button', { name: 'Reset quota for E2E Budget Key' }).click()
+    // The confirmation is the shared in-app ConfirmModal now.
+    await card.getByRole('button', { name: 'Reset quota for E2E Budget Key' }).first().click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Reset', exact: true }).click()
     await page.getByText(/Quota reset for "E2E Budget Key"/).waitFor()
   }, SLOW)
 })

@@ -51,29 +51,32 @@
       {/if}
     </div>
   {:else}
-    <select
-      {id}
-      bind:value
-      {disabled}
-      required
-      class="w-full px-3 py-2.5 rounded-[10px] bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500 disabled:opacity-50 cursor-pointer"
-    >
-      <option value="" disabled>Choose a policy…</option>
-      {#if groups.templates.length > 0}
-        <optgroup label="Templates">
-          {#each groups.templates as policy (policy.id)}
-            <option value={policy.id}>{policy.name}</option>
-          {/each}
-        </optgroup>
-      {/if}
-      {#if groups.mine.length > 0}
-        <optgroup label="My policies">
-          {#each groups.mine as policy (policy.id)}
-            <option value={policy.id}>{policy.name}</option>
-          {/each}
-        </optgroup>
-      {/if}
-    </select>
+    <div class="relative">
+      <select
+        {id}
+        bind:value
+        {disabled}
+        required
+        class="w-full appearance-none pl-3 pr-9 py-2.5 rounded-[10px] bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500 disabled:opacity-50 cursor-pointer"
+      >
+        <option value="" disabled>Choose a policy…</option>
+        {#if groups.templates.length > 0}
+          <optgroup label="Templates">
+            {#each groups.templates as policy (policy.id)}
+              <option value={policy.id}>{policy.name}</option>
+            {/each}
+          </optgroup>
+        {/if}
+        {#if groups.mine.length > 0}
+          <optgroup label="My policies">
+            {#each groups.mine as policy (policy.id)}
+              <option value={policy.id}>{policy.name}</option>
+            {/each}
+          </optgroup>
+        {/if}
+      </select>
+      <span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">expand_more</span>
+    </div>
     {#if selected}
       {#if selected.description}
         <p class="text-[11px] leading-relaxed text-text-subtle">{selected.description}</p>

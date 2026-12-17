@@ -110,3 +110,25 @@ func writeNameConflict(w http.ResponseWriter, code, name, detail string) {
 		"details": detail,
 	})
 }
+
+// guardComboNameExists refuses a combo write whose name another combo owns.
+//
+// guardNameCollision deliberately skips combo-vs-combo (a combo renaming
+// itself must keep its name), but a SECOND combo with the same name can never
+// be addressed: the name resolves to one row. The UNIQUE constraint on
+// combos.name used to surface it as a 500 carrying the raw SQLite sentence.
+// The create and rename paths call this with the row they are writing, so
+// only a genuine other-owner is refused.
+func (h *DashboardHandler) guardComboNameExists(w http.ResponseWriter, name, ownID string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	existing, err := h.Repo.GetComboByName(name)
+	if err != nil || existing == nil || existing.ID == ownID {
+		return false
+	}
+	writeNameConflict(w, "COMBO_NAME_CONFLICT", name,
+		`a combo named "`+name+`" already exists; rename one of them`)
+	return true
+}

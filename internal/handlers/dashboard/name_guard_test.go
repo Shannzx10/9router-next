@@ -264,3 +264,52 @@ func TestGuardNameCollision(t *testing.T) {
 		}
 	})
 }
+
+// A second combo with an existing name can never be addressed (a bare name
+// resolves to one row), so the write is refused with the typed 409 instead of
+// the UNIQUE constraint surfacing as a 500 carrying the raw SQLite sentence.
+func TestComboDuplicateNameIs409(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	if err := repo.CreateCombo("c1", "taken-name", "", `[]`, "fallback", ""); err != nil {
+		t.Fatalf("seed combo: %v", err)
+	}
+	if err := repo.CreateCombo("c3", "other-name", "", `[]`, "fallback", ""); err != nil {
+		t.Fatalf("seed second combo: %v", err)
+	}
+	h := NewDashboardHandler(repo)
+	router := chi.NewRouter()
+	router.Route("/api", func(r chi.Router) {
+		r.Post("/combos", h.HandleCreateCombo)
+		r.Put("/combos/{id}", h.HandleUpdateCombo)
+	})
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, bytes.NewReader([]byte(body)))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := do(http.MethodPost, "/api/combos", `{"id":"c2","name":"taken-name","kind":"chat","models":[]}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("create duplicate: status = %d, want 409 (body %s)", rec.Code, rec.Body)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if payload["code"] != "COMBO_NAME_CONFLICT" {
+		t.Errorf("code = %v, want COMBO_NAME_CONFLICT", payload["code"])
+	}
+
+	rec = do(http.MethodPut, "/api/combos/c3", `{"name":"taken-name"}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("rename onto taken: status = %d, want 409 (body %s)", rec.Code, rec.Body)
+	}
+
+	// A combo keeping its own name is not a conflict.
+	rec = do(http.MethodPut, "/api/combos/c1", `{"name":"taken-name"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("self-rename: status = %d, want 200 (body %s)", rec.Code, rec.Body)
+	}
+}
