@@ -49,12 +49,12 @@ type ProviderMeta struct {
 	// of every connection's live catalog under this provider and routes a
 	// model only to a connection whose key actually serves it. Unlike the
 	// flags above this one has a routing consumer, not just a UI one.
-	PerKeyModels  bool     `json:"perKeyModels,omitempty"`
+	PerKeyModels bool `json:"perKeyModels,omitempty"`
 	// TokenStock marks a provider whose product is prepaid per-key stock
 	// (Input/Output/Cache buckets an operator records and the gateway draws
 	// down). Only Hoonify sells that; a provider with a metered daily
 	// allowance (Inferway) must not show the stock controls.
-	TokenStock    bool     `json:"tokenStock,omitempty"`
+	TokenStock bool `json:"tokenStock,omitempty"`
 	// ModelTabs marks a provider whose dashboard groups connections under a
 	// tab per catalog model (Hoonify: one key unlocks one model). A per-key
 	// provider serving a single shared catalog (Inferway) shows a flat list.
@@ -186,9 +186,9 @@ var ProviderRegistry = map[string]ProviderMeta{
 	// provider therefore carries no static catalog — what it serves is the
 	// union of the operator's keys, discovered per connection (PerKeyModels).
 	"hoonify": {
-		ID:            "hoonify",
-		Name:          "Hoonify",
-		Alias:         "hoonify",
+		ID:    "hoonify",
+		Name:  "Hoonify",
+		Alias: "hoonify",
 		// This fork's own shelf: Hoonify ships in 9router-next only.
 		Category:      CategoryNextOnly,
 		AuthType:      "apikey",

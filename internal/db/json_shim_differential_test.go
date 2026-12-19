@@ -22,10 +22,15 @@ func TestJSONShimDifferential(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	pgDB, err := sql.Open("pgx", pgDSN)
+	// Same connector the gateway uses in production: it rewrites the `?`
+	// placeholders the shared schema and seeds are written with. Opening the
+	// bare pgx driver here made every `?` a PG syntax error the moment this
+	// job stopped being skipped.
+	connector, err := newPgxRebindConnector(pgDSN)
 	if err != nil {
-		t.Fatalf("open pg: %v", err)
+		t.Fatalf("open pg connector: %v", err)
 	}
+	pgDB := sql.OpenDB(connector)
 	defer func() { _ = pgDB.Close() }()
 	if err := pgDB.PingContext(ctx); err != nil {
 		t.Fatalf("pg unreachable: %v", err)

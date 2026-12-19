@@ -12,6 +12,7 @@ Provider adalah layanan AI tujuan gateway meneruskan request. Ada **150+ provide
 ## Kategori di halaman Providers
 
 - **Custom** — endpoint kompatibel OpenAI/Anthropic milikmu sendiri. Tambah lewat **Add Custom Provider**, atau **Import** untuk memasukkan banyak sekaligus.
+- **9router-next** — provider yang hanya ada di edisi ini: **Hoonify**, **SubQ**, dan **Inferway**. SubQ dan Inferway adalah layanan OpenAI-compatible dengan katalog live di `/v1/models`; Hoonify menjual langganan per model (satu key satu model).
 - **OAuth** — akun langganan (Claude Code, Codex, GitHub Copilot, …) yang disambungkan lewat alur sign-in.
 - **Free Tier** — provider dengan jatah gratis, termasuk yang tanpa auth sama sekali seperti OpenCode Free.
 - **API Key** — provider berbasis kunci klasik; grid menampilkan 20 pertama, sisanya lewat tombol *Show all*.

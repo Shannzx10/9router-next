@@ -128,7 +128,7 @@ GROUP BY connectionId`
 	if err != nil {
 		return nil, fmt.Errorf("Repo.ConnectionTokenUsageSince: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id string
 		var totals TokenUsageTotals
