@@ -280,8 +280,8 @@ var modelsListURL = map[string]string{
 	// Hoonify's catalogue is per key: the same URL answers a different
 	// single-model list for every subscription key, which is exactly the
 	// per-connection discovery the live catalog already performs.
-	"hoonify": "https://api.hoonify.ai/v1/models",
-	"subq":    "https://api.subq.ai/v1/models",
+	"hoonify":  "https://api.hoonify.ai/v1/models",
+	"subq":     "https://api.subq.ai/v1/models",
 	"inferway": "https://api.inferway.ai/v1/models",
 }
 
