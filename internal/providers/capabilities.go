@@ -1062,6 +1062,13 @@ func init() {
 		"thinkingmachines/Inkling-Small": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1000000, MaxOutput: 65536},
 	}
 
+	// Inferway (9router-next only): context and output are the vendor's own
+	// published numbers, operator-verified 2026-12-19. Vision and tools are
+	// deliberately NOT claimed before they are tested live.
+	providerCapabilities["inferway"] = map[string]Capabilities{
+		"qwen/qwen4-35b-a3b-uncensored": {ContextWindow: 1048576, MaxOutput: 262144},
+	}
+
 	// llama-3.3-70b / llama-3.2-3b / Hermes-3 / QwQ carry the vendor 131072
 	// window (models.dev openrouter meta-llama entries); the reseller lanes
 	// (hyperbolic/nebius/fireworks/cerebras/openadapter/venice) had no row and

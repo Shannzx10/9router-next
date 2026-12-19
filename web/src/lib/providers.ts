@@ -18,7 +18,7 @@ export interface ProviderRegion {
 export interface ProviderCatalogItem {
   id: string
   name: string
-  category: 'oauth' | 'free' | 'freeTier' | 'apikey' | 'webCookie' | 'custom'
+  category: 'oauth' | 'free' | 'freeTier' | 'apikey' | 'webCookie' | 'custom' | 'nextOnly'
   alias?: string
   /**
    * The prefix this provider's model ids are published under — what
@@ -59,6 +59,10 @@ export interface ProviderCatalogItem {
    * so one connection per key and the gateway unions their live catalogues.
    */
   perKeyModels?: boolean
+  /** Prepaid per-key token stock (Hoonify): the stock controls only render for these. */
+  tokenStock?: boolean
+  /** Model-per-tab grouping above the connections (Hoonify): flat list otherwise. */
+  modelTabs?: boolean
   /** Upstream registry credentialForm: which credential form the dashboard renders. */
   credentialForm?: string
   /**
@@ -101,6 +105,7 @@ export interface ProviderCatalog {
 
 export const PROVIDER_CATEGORIES = [
   { id: 'custom', label: 'Compatible Endpoints' },
+  { id: 'nextOnly', label: '9router-next Providers' },
   { id: 'oauth', label: 'OAuth Providers' },
   { id: 'free', label: 'Free Providers (No Key)' },
   { id: 'freeTier', label: 'Free Tier Providers' },

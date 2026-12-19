@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Reconstructed from the operator's attached icon: a blue dot followed by
+       a bright chevron with a dimmer one behind it, on a dark tile. Replace
+       with the official asset when it is available. -->
+  <rect width="128" height="128" rx="20" fill="#0B0E14"/>
+  <circle cx="27" cy="64" r="9" fill="#5B8DEF"/>
+  <path d="M62 37 L87 64 L62 91" fill="none" stroke="#3E5FA8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 37 L69 64 L44 91" fill="none" stroke="#6FA0FF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

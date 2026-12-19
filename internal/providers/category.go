@@ -19,6 +19,9 @@ const (
 	CategoryAPIKey    Category = "apikey"    // paid API key
 	CategoryWebCookie Category = "webCookie" // web session cookie
 	CategoryCustom    Category = "custom"    // openai-compatible-* / anthropic-compatible-*
+	// CategoryNextOnly is this fork's own shelf: providers that exist in
+	// 9router-next and not in upstream 9router.
+	CategoryNextOnly Category = "nextOnly"
 )
 
 // CategoryOrder is the order the dashboard renders the sections in. Upstream
@@ -26,6 +29,7 @@ const (
 // creates themselves; the rest follow by how much of the setup is done for them.
 var CategoryOrder = []Category{
 	CategoryCustom,
+	CategoryNextOnly,
 	CategoryOAuth,
 	CategoryFreeTier,
 	CategoryFree,
@@ -80,6 +84,8 @@ func GetCategoryLabel(cat Category) string {
 		return "API Key Providers"
 	case CategoryWebCookie:
 		return "Web Cookie Providers"
+	case CategoryNextOnly:
+		return "9router-next Providers"
 	default:
 		return "Other Providers"
 	}

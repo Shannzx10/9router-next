@@ -89,7 +89,8 @@
             p.category === 'free' ||
             p.category === 'freeTier' ||
             p.category === 'apikey' ||
-            p.category === 'webCookie')
+            p.category === 'webCookie' ||
+            p.category === 'nextOnly')
         ).length
     )
   })
@@ -129,6 +130,15 @@
       .sort((a, b) => (b.stats.connected > 0 ? 1 : 0) - (a.stats.connected > 0 ? 1 : 0) || a.name.localeCompare(b.name))
   })
 
+  // The fork's own shelf: providers that exist in 9router-next and not in
+  // upstream 9router (Hoonify, SubQ). Rendered right under Custom Providers.
+  let nextOnlyProviders = $derived.by(() => {
+    void catalogReady
+    return PROVIDER_CATALOG
+      .filter((p) => isChatProvider(p) && !p.hidden && p.category === 'nextOnly' && matchesSearch(p.name, searchQuery, p.id, p.alias) && matchesFilter(getProviderStats(connections, p.id, providerAuthTypes(p, ['apikey', 'api_key'])), statusFilter))
+      .map((p) => ({ ...p, stats: getProviderStats(connections, p.id, providerAuthTypes(p, ['apikey', 'api_key'])) }))
+      .sort((a, b) => (b.stats.connected > 0 ? 1 : 0) - (a.stats.connected > 0 ? 1 : 0) || a.name.localeCompare(b.name))
+  })
   let visibleApikeyProviders = $derived(
     showAllApikey || searchQuery.trim() !== '' || statusFilter !== 'all'
       ? apikeyProviders
@@ -302,6 +312,33 @@
     {/if}
   </section>
 
+  <!-- 1b. 9router-next Providers -->
+  {#if nextOnlyProviders.length > 0}
+    <section
+      class="rounded-[10px] border border-border bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-5"
+    >
+      {@render sectionHead(
+        'hub',
+        '9router-next Providers',
+        'Available in 9router-next only',
+        nextOnlyProviders.length,
+        'nextOnly'
+      )}
+      {#if !collapsedSections.nextOnly}
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {#each nextOnlyProviders as p (p.id)}
+          <ProviderCard
+            id={p.id}
+            name={p.name}
+            stats={p.stats}
+            onClick={() => onSelectProvider(p.id)}
+            onToggleAll={(active) => onToggleAll(p.id, active)}
+          />
+        {/each}
+      </div>
+      {/if}
+    </section>
+  {/if}
   <!-- 2. OAuth Providers -->
   {#if oauthProviders.length > 0}
     <section

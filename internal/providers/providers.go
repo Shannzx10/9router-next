@@ -281,6 +281,8 @@ var modelsListURL = map[string]string{
 	// single-model list for every subscription key, which is exactly the
 	// per-connection discovery the live catalog already performs.
 	"hoonify": "https://api.hoonify.ai/v1/models",
+	"subq":    "https://api.subq.ai/v1/models",
+	"inferway": "https://api.inferway.ai/v1/models",
 }
 
 // modelsListHeaders carries the extra headers one live-catalogue endpoint
@@ -1564,6 +1566,16 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"hoonify": {
 		BaseURL:    "https://api.hoonify.ai/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	"subq": {
+		BaseURL:    "https://api.subq.ai/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	"inferway": {
+		BaseURL:    "https://api.inferway.ai/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},

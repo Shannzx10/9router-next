@@ -71,6 +71,8 @@
      * orphan it from its model tab. Omit for ordinary providers.
      */
     perKeyModels?: PerKeyModelTab[]
+    /** Provider sells prepaid token stock (Hoonify): show the stock fields. */
+    stockTracked?: boolean
     /**
      * The connection's recorded token stock (per-key providers), prefilled
      * into the stock fields; null/omitted when none is configured. Only
@@ -89,6 +91,7 @@
     onSave,
     onSaveError,
     perKeyModels = [],
+    stockTracked = false,
     initialTokenStock = null,
     testLabel = 'Test Connection',
     testSpinner = true
@@ -284,7 +287,7 @@
   async function save() {
     // Validate the stock fields before anything is written: a partial set
     // blocks the whole save rather than silently dropping the stock edit.
-    const stock = isPerKey ? stockChange() : undefined
+    const stock = stockTracked ? stockChange() : undefined
     if (stock === 'invalid') return
     isSaving = true
     try {
@@ -385,7 +388,7 @@
         </div>
       {/if}
 
-      {#if isPerKey}
+      {#if stockTracked}
         <div>
           <span class="block text-xs font-medium text-text-muted mb-1">Token stock</span>
           <div class="grid grid-cols-3 gap-2">

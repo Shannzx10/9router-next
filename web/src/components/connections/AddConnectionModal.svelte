@@ -34,6 +34,8 @@
      * the modal was opened from preselects via defaultEnabledModels.
      */
     perKeyModels?: { id: string; name: string }[]
+    /** Provider sells prepaid token stock (Hoonify): show the stock fields. */
+    stockTracked?: boolean
     proxyPools?: ProxyPool[]
     /** Save error reported by the parent. */
     error?: string
@@ -52,6 +54,7 @@
     defaultName = '',
     defaultEnabledModels = [],
     perKeyModels = [],
+    stockTracked = false,
     proxyPools = [],
     error = '',
     onClose,
@@ -253,7 +256,7 @@
 
   /** Per-key fields merged into providerSpecificData for both save paths. */
   function perKeySpecificData(): Record<string, unknown> | undefined | null {
-    if (!isPerKey || !selectedModelId) return undefined
+    if (!stockTracked || !selectedModelId) return undefined
     const tokenStock = buildTokenStock()
     if (tokenStock === null) return null
     return {
@@ -644,7 +647,7 @@
           <div class="mb-4 rounded-lg border border-border bg-surface-2/40 p-3">
             <div class="flex items-center gap-1.5">
               <span class="material-symbols-outlined text-[16px] text-text-muted">smart_toy</span>
-              <span class="text-xs font-semibold text-text-main">Model &amp; token stock</span>
+              <span class="text-xs font-semibold text-text-main">Model{stockTracked ? ' & token stock' : ''}</span>
             </div>
             <div class="mt-3">
               <label for="connModel" class={labelCls}>Model for this key</label>
@@ -664,6 +667,7 @@
                 </div>
               </div>
             </div>
+            {#if stockTracked}
             <div class="mt-3 grid grid-cols-3 gap-2">
               <div>
                 <label for="stockInput" class={labelCls}>Input</label>
@@ -710,6 +714,7 @@
                 cache ≫ input ≫ output). Edit freely, or clear all three to skip stock
                 tracking. Remaining stock is estimated from gateway usage.
               </p>
+            {/if}
             {/if}
           </div>
         {/if}

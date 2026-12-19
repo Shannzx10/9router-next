@@ -14,7 +14,11 @@
   let loading = $state(true)
   let loadError = $state('')
   // The form modal: null closed, 'create', or the policy being edited.
-  let formTarget = $state<Policy | 'create' | null>(null)
+  // Shortened so it reads at a glance on a phone; the header keeps it on one
+// full-width line there. Both placements render this same constant.
+const HEADER_DESCRIPTION =
+  'Every key follows one policy: its rate limits, budget and model access.'
+let formTarget = $state<Policy | 'create' | null>(null)
   let deleteTarget = $state<Policy | null>(null)
   let deleting = $state(false)
   let duplicatingId = $state<string | null>(null)
@@ -158,26 +162,30 @@
 
 <div class="space-y-4">
   <Card padding="md" radius="10px" class="space-y-4">
-    <div class="flex items-center gap-3 px-1">
-      <div class="p-3 rounded-[10px] bg-brand-500/10 text-brand-500">
-        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">policy</span>
+    <!-- Same reading order as the endpoint page: icon, title tight over its
+         description. The icon is an ordinary box centred against the block
+         but taken out of the flow, so it cannot push the description away
+         from the title; the action sits in the title row's corner and the
+         description runs the full column width under it. -->
+    <div class="relative min-h-12 pl-[60px] pr-1">
+      <div class="absolute left-0 top-1/2 -translate-y-1/2 p-3 rounded-[10px] bg-brand-500/10 text-brand-500">
+        <span class="flex h-6 w-6 items-center justify-center" aria-hidden="true">
+          <span class="material-symbols-outlined text-[24px] leading-none">policy</span>
+        </span>
       </div>
-      <div class="min-w-0 flex-1">
-        <h2 class="text-xl sm:text-2xl font-bold text-text-main">Policies</h2>
-        <p class="text-[11px] leading-relaxed text-text-subtle">
-          Every API key is governed by exactly one policy — its rate limits, budgets and model
-          access. Edit a policy and every key on it follows.
-        </p>
+      <div class="flex min-w-0 items-center gap-3">
+        <h2 class="min-w-0 flex-1 pr-28 text-xl sm:text-2xl font-bold text-text-main">Policies</h2>
       </div>
       <button
         type="button"
         onclick={() => (formTarget = 'create')}
-        class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
+        class="absolute right-1 -top-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
       >
         <Plus class="w-3.5 h-3.5" />
         <span class="hidden sm:inline">New Policy</span>
-        <span class="sm:hidden" aria-hidden="true">New</span>
+        <span class="sm:hidden">New</span>
       </button>
+      <p class="text-[11px] text-text-subtle">{HEADER_DESCRIPTION}</p>
     </div>
 
     {#if loading}

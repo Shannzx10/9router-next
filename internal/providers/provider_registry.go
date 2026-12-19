@@ -50,6 +50,15 @@ type ProviderMeta struct {
 	// model only to a connection whose key actually serves it. Unlike the
 	// flags above this one has a routing consumer, not just a UI one.
 	PerKeyModels  bool     `json:"perKeyModels,omitempty"`
+	// TokenStock marks a provider whose product is prepaid per-key stock
+	// (Input/Output/Cache buckets an operator records and the gateway draws
+	// down). Only Hoonify sells that; a provider with a metered daily
+	// allowance (Inferway) must not show the stock controls.
+	TokenStock    bool     `json:"tokenStock,omitempty"`
+	// ModelTabs marks a provider whose dashboard groups connections under a
+	// tab per catalog model (Hoonify: one key unlocks one model). A per-key
+	// provider serving a single shared catalog (Inferway) shows a flat list.
+	ModelTabs     bool     `json:"modelTabs,omitempty"`
 	MediaPriority int      `json:"mediaPriority,omitempty"`
 	ServiceKinds  []string `json:"serviceKinds,omitempty"`
 	HiddenKinds   []string `json:"hiddenKinds,omitempty"`
@@ -180,7 +189,8 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ID:            "hoonify",
 		Name:          "Hoonify",
 		Alias:         "hoonify",
-		Category:      CategoryAPIKey,
+		// This fork's own shelf: Hoonify ships in 9router-next only.
+		Category:      CategoryNextOnly,
 		AuthType:      "apikey",
 		Color:         "#115E59",
 		Icon:          "vpn_key",
@@ -189,6 +199,38 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Notice:        &Notice{Text: "OpenAI-compatible per-model subscriptions. Each API key unlocks a single model, so add one connection per key: the gateway discovers each key's model from its /v1/models answer, publishes the union, and routes a model only to a key that serves it.", APIKeyURL: "https://app.hoonify.ai"},
 		ModelsFetcher: &Fetcher{URL: "https://api.hoonify.ai/v1/models", Type: "openai"},
 		PerKeyModels:  true,
+		TokenStock:    true,
+		ModelTabs:     true,
+	},
+	// SubQ: this fork's own provider (it arrived as a compatible custom
+	// node in the operator's dashboard). OpenAI-compatible chat with a
+	// model catalogue served at /v1/models.
+	"subq": {
+		ID:            "subq",
+		Name:          "SubQ",
+		Alias:         "subq",
+		Category:      CategoryNextOnly,
+		AuthType:      "apikey",
+		Color:         "#475569",
+		Icon:          "hub",
+		ServiceKinds:  []string{"llm"},
+		ModelsFetcher: &Fetcher{URL: "https://api.subq.ai/v1/models", Type: "openai"},
+	},
+	// Inferway: this fork's own provider, OpenAI-compatible chat with a live
+	// catalogue at /v1/models.
+	"inferway": {
+		ID:            "inferway",
+		Name:          "Inferway",
+		Alias:         "inferway",
+		Category:      CategoryNextOnly,
+		AuthType:      "apikey",
+		Color:         "#4C7DFF",
+		Icon:          "double_arrow",
+		ServiceKinds:  []string{"llm"},
+		ModelsFetcher: &Fetcher{URL: "https://api.inferway.ai/v1/models", Type: "openai"},
+		// One connection per account: the free quota is per account per
+		// model, so each account is its own bucket (the Hoonify pattern).
+		PerKeyModels: true,
 	},
 	"antigravity": {
 		ID:           "antigravity",

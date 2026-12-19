@@ -40,7 +40,14 @@ describe('combo member attempt cap', () => {
       await capInput(page).waitFor()
 
       await capInput(page).fill('4')
-      await page.getByRole('button', { name: /Save/ }).first().click()
+      // Wait for the write: reloading first would abort the in-flight PUT
+      // and the reload would read the old value back.
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT' && r.ok(),
+        ),
+        page.getByRole('button', { name: /Save/ }).first().click(),
+      ])
 
       // The value comes from the API, not from the field it was typed into:
       // a reload drops every piece of client state.
@@ -58,7 +65,12 @@ describe('combo member attempt cap', () => {
       await capInput(page).waitFor()
 
       await capInput(page).fill('0')
-      await page.getByRole('button', { name: /Save/ }).first().click()
+      await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().includes('/api/settings') && r.request().method() === 'PUT' && r.ok(),
+        ),
+        page.getByRole('button', { name: /Save/ }).first().click(),
+      ])
       await page.reload()
       await capInput(page).waitFor()
 

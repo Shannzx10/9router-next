@@ -304,6 +304,8 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Get("/api/connections/token-stock", dashH.HandleGetProviderTokenStock)
 	r.Put("/api/connections/{id}/token-stock", dashH.HandleSetConnectionTokenStock)
 	r.Delete("/api/connections/{id}/token-stock", dashH.HandleDeleteConnectionTokenStock)
+	// The daily free allowance (Inferway): same mirroring rule as above.
+	r.Get("/api/connections/daily-quota", dashH.HandleGetProviderDailyQuota)
 	r.Post("/api/connections/model-assignment", dashH.HandleAssignPerKeyModels)
 	r.Put("/api/connections/{id}", dashH.HandleUpdateConnection)
 	r.Put("/api/providers/{id}", dashH.HandleUpdateConnection)

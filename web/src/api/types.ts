@@ -80,6 +80,28 @@ export interface TokenStockResponse {
   provider: string
   stocks: Record<string, ConnectionTokenStock>
 }
+/**
+ * One account's share of a provider's free daily allowance (Inferway), as the
+ * gateway estimates it from its own usage ledger: token-equivalents spent
+ * since `windowStart`, weighted input 1x / cached input 0.15x / output 6x.
+ * It is an estimate: usage of the same key outside this gateway is invisible.
+ */
+export interface DailyQuotaConnection {
+  id: string
+  name: string
+  isActive: boolean
+  usedEquivalents: number
+  remainingEquivalents: number
+  usedPct: number
+}
+/** GET /api/connections/daily-quota?provider=<id> */
+export interface DailyQuotaResponse {
+  provider: string
+  limit: number
+  windowStart: string
+  resetsAt: string
+  connections: DailyQuotaConnection[]
+}
 
 export interface Combo {
   id: string

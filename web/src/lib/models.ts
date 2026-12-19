@@ -1427,6 +1427,24 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "contextLength": 1000000
     }
   ],
+  // SubQ is this fork's own provider (nextOnly): OpenAI-compatible chat. The
+  // live catalogue is served at /v1/models; this row keeps the primary model
+  // selectable before a connection has fetched anything. No capability
+  // numbers are invented here.
+  "subq": [
+    {
+      "id": "subq-savant-1.4",
+      "name": "SubQ Savant 1.4"
+    }
+  ],
+  // Inferway (9router-next only): OpenAI-compatible chat with a live
+  // catalogue at /v1/models; this row is the known primary model.
+  "inferway": [
+    {
+      "id": "qwen/qwen4-35b-a3b-uncensored",
+      "name": "Qwen4 35B A3B Uncensored"
+    }
+  ],
   "tokenharbor": [
     {
       "id": "claude-opus-5.5",

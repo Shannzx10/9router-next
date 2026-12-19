@@ -97,6 +97,8 @@
   } from './connectionProbe'
   import EditConnectionModal, { type ConnectionUpdate } from './EditConnectionModal.svelte'
   import TokenStockBars from './TokenStockBars.svelte'
+  import DailyQuotaCard from './DailyQuotaCard.svelte'
+  import DailyQuotaBars from './DailyQuotaBars.svelte'
   import TokenStockSummaryCard from './TokenStockSummaryCard.svelte'
   import ModelImportPreview from './ModelImportPreview.svelte'
   import { buildImportPreviewActiveIds, type ImportPreviewModel } from './modelImportPreview'
@@ -104,7 +106,7 @@
   import { buildEditedRow, pruneDisabledAfterDelete } from '../../lib/customModelEdit'
   import AddCustomModelModal, { type ModelCaps as ModelCapModes } from './AddCustomModelModal.svelte'
   import { nodeLimitsDraftOf, nodeLimitsSummary, nodeLimitsUsageSummary } from '../../lib/node-limits'
-  import type { ProviderNodeLimitsPatch } from '../../api/client'
+  import type { ProviderNodeLimitsPatch, DailyQuotaResponse } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { PauseCircle } from 'lucide-svelte'
@@ -257,22 +259,28 @@
   // Active/Error/Banned sub-tabs: keys are separated by the model they
   // unlock. Other providers keep the flat list (modelTab stays null).
   let isPerKeyProvider = $derived(selectedCatalogItem?.perKeyModels === true)
+  // Prepaid token stock is a Hoonify product; the registry declares it, so the
+  // stock card, bars and modal fields never leak onto another per-key provider.
+  let isTokenStockProvider = $derived(selectedCatalogItem?.tokenStock === true)
+  // Model tabs are Hoonify's shape (one key unlocks one model); Inferway is
+  // per-key too but serves one shared catalog, so its list stays flat.
+  let isModelTabProvider = $derived(selectedCatalogItem?.modelTabs === true)
   let perKeyModelTabs = $derived(
-    isPerKeyProvider
+    isModelTabProvider
       ? getModelsByProviderId(providerId).map((m) => ({ id: m.id, name: m.name ?? m.id }))
       : []
   )
   let modelGroups = $derived(
-    isPerKeyProvider ? groupConnectionsByModel(providerConnections, perKeyModelTabs) : []
+    isModelTabProvider ? groupConnectionsByModel(providerConnections, perKeyModelTabs) : []
   )
   let modelTab = $state<string | null>(null)
   let activeModelTab = $derived(
-    isPerKeyProvider
+    isModelTabProvider
       ? (modelGroups.find((g) => g.tab.id === modelTab)?.tab.id ?? modelGroups[0]?.tab.id ?? null)
       : null
   )
   let modelTabConnections = $derived(
-    isPerKeyProvider
+    isModelTabProvider
       ? (modelGroups.find((g) => g.tab.id === activeModelTab)?.connections ?? [])
       : providerConnections
   )
@@ -287,7 +295,7 @@
   // and the edit dialog's model dropdown is the manual path.
   const modelAssignmentAttempted = new Set<string>()
   $effect(() => {
-    if (!isPerKeyProvider) return
+    if (!isModelTabProvider) return
     const pending = providerConnections.filter(
       (c) =>
         needsModelAssignment(c, perKeyModelTabs) && !modelAssignmentAttempted.has(c.id),
@@ -341,7 +349,7 @@
   let tokenStocks = $state<Record<string, ConnectionTokenStock>>({})
 
   async function loadTokenStock() {
-    if (!isPerKeyProvider) {
+    if (!isTokenStockProvider) {
       tokenStocks = {}
       return
     }
@@ -363,9 +371,34 @@
   // rename or a priority swap — same ids, new array — does not refetch.
   let tokenStockConnectionIds = $derived(providerConnections.map((c) => c.id).join(','))
   $effect(() => {
-    if (!isPerKeyProvider) return
+    if (!isTokenStockProvider) return
     void tokenStockConnectionIds
     void loadTokenStock()
+  })
+  // Free daily allowance (Inferway): same lifecycle as the token stock read,
+  // keyed on the connection set so a key added or removed re-estimates.
+  let dailyQuota = $state<DailyQuotaResponse | null>(null)
+  // Per-row lookup for the connection bars; the card above aggregates the same rows.
+  let dailyQuotaById = $derived(
+    Object.fromEntries((dailyQuota?.connections ?? []).map((c) => [c.id, c])),
+  )
+  async function loadDailyQuota() {
+    if (providerId !== 'inferway') {
+      dailyQuota = null
+      return
+    }
+    const pid = providerId
+    try {
+      const res = await api.getDailyQuota(pid)
+      if (pid === providerId) dailyQuota = res
+    } catch {
+      if (pid === providerId) dailyQuota = null
+    }
+  }
+  $effect(() => {
+    if (providerId !== 'inferway') return
+    void tokenStockConnectionIds
+    void loadDailyQuota()
   })
 
 
@@ -3471,6 +3504,10 @@
   const ModelsListURLs = new Set([
     // Per-key catalogue: each connection's key answers with its own model.
     'hoonify',
+    // SubQ (9router-next only) publishes its catalogue on the standard
+    // OpenAI /v1/models shape; the Go modelsListURL map carries it too.
+    'subq',
+    'inferway',
     'tokenharbor',
     'sumopod',
     'dahl',
@@ -4157,8 +4194,11 @@
   <!-- 2b. Token stock by model (per-key providers only): the prepaid
        Input/Output/Cache buckets totalled per model, above the keys
        themselves. Other providers have no per-key stock to total. -->
-  {#if isPerKeyProvider}
+  {#if isTokenStockProvider}
     <TokenStockSummaryCard groups={modelGroups} stocks={tokenStocks} />
+  {/if}
+  {#if providerId === 'inferway'}
+    <DailyQuotaCard quota={dailyQuota} />
   {/if}
 
   <!-- 3. Connections Card -->
@@ -4287,7 +4327,7 @@
 
     <!-- Per-key providers: parent tab per catalog model, keys separated by
          the model they unlock; Active/Error/Banned live inside each. -->
-    {#if isPerKeyProvider}
+    {#if isModelTabProvider}
       <!-- Parent model tabs: one size up from the status sub-tabs below so
            the hierarchy reads at a glance; count as a pill; the row scrolls
            sideways on a phone with a fade at both edges as the affordance. -->
@@ -4745,11 +4785,14 @@
                     </Menu>
                 </div>
               </div>
-              {#if isPerKeyProvider}
+              {#if isTokenStockProvider}
                 <TokenStockBars
                   stock={tokenStocks[conn.id] ?? null}
                   onSetUp={() => openEditConnection(conn)}
                 />
+              {/if}
+              {#if providerId === 'inferway'}
+                <DailyQuotaBars row={dailyQuotaById[conn.id] ?? null} limit={dailyQuota?.limit ?? 0} />
               {/if}
             </div>
           </div>
@@ -5825,7 +5868,8 @@
 {#if editingConnection}
   <EditConnectionModal
     connection={editingConnection}
-    perKeyModels={isPerKeyProvider ? perKeyModelTabs : []}
+    perKeyModels={isModelTabProvider ? perKeyModelTabs : []}
+    stockTracked={isTokenStockProvider}
     initialTokenStock={tokenStocks[editingConnection.id]?.stock ?? null}
     onClose={() => (editingConnection = null)}
     onSave={saveEditingConnection}
@@ -5888,13 +5932,14 @@
   isCompatible={!!selectedNode}
   isAnthropic={selectedNode?.apiType === 'responses'}
   existingNames={connections.map((c) => c.name).filter((n): n is string => !!n)}
-  defaultName={isPerKeyProvider && activeModelTab
+  defaultName={isModelTabProvider && activeModelTab
     ? (perKeyModelTabs.find((m) => m.id === activeModelTab)?.name ?? '')
     : ''}
-  defaultEnabledModels={isPerKeyProvider && activeModelTab
+  defaultEnabledModels={isModelTabProvider && activeModelTab
     ? [activeModelTab]
     : []}
-  perKeyModels={isPerKeyProvider ? perKeyModelTabs : []}
+  perKeyModels={isModelTabProvider ? perKeyModelTabs : []}
+  stockTracked={isTokenStockProvider}
   {proxyPools}
   error={addConnectionError}
   onClose={() => {

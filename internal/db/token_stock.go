@@ -88,3 +88,57 @@ GROUP BY connectionId`
 	}
 	return out, nil
 }
+
+// ConnectionTokenUsageSince is ConnectionTokenUsage narrowed to usage
+// recorded at or after `since` (RFC3339, the gateway's own clock). Daily
+// allowances (Inferway's free quota) reset on a fixed boundary, so the
+// estimate for the current window must never include yesterday's rows.
+func (r *Repo) ConnectionTokenUsageSince(ctx context.Context, ids []string, since string) (map[string]TokenUsageTotals, error) {
+	out := make(map[string]TokenUsageTotals, len(ids))
+	ids = lo.Uniq(lo.Compact(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	query := `
+SELECT
+	connectionId,
+	COALESCE(SUM(CASE WHEN promptTokens > cachedTokens THEN promptTokens - cachedTokens ELSE 0 END), 0),
+	COALESCE(SUM(completionTokens), 0),
+	COALESCE(SUM(cachedTokens), 0)
+FROM (
+	SELECT
+		connectionId,
+		COALESCE(promptTokens, 0) AS promptTokens,
+		COALESCE(completionTokens, 0) AS completionTokens,
+		CASE WHEN (` + sqlCachedTokensExpr + `) > 0 THEN (` + sqlCachedTokensExpr + `) ELSE 0 END AS cachedTokens
+	FROM usageHistory
+	WHERE connectionId IN (` + placeholders + `)
+		AND timestamp >= ?
+		AND status IN ('success', 'ok')
+)
+GROUP BY connectionId`
+	args := make([]any, 0, len(ids)+1)
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	args = append(args, since)
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("Repo.ConnectionTokenUsageSince: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var totals TokenUsageTotals
+		if err := rows.Scan(&id, &totals.Input, &totals.Output, &totals.Cache); err != nil {
+			return nil, fmt.Errorf("Repo.ConnectionTokenUsageSince scan: %w", err)
+		}
+		out[id] = totals
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("Repo.ConnectionTokenUsageSince iterate: %w", err)
+	}
+	return out, nil
+}

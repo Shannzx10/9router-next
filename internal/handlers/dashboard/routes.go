@@ -139,6 +139,9 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Get("/connections/token-stock", h.HandleGetProviderTokenStock)
 		r.Put("/connections/{id}/token-stock", h.HandleSetConnectionTokenStock)
 		r.Delete("/connections/{id}/token-stock", h.HandleDeleteConnectionTokenStock)
+		// The daily free allowance (Inferway) has no provider API to read:
+		// it is estimated from the gateway's own usage ledger.
+		r.Get("/connections/daily-quota", h.HandleGetProviderDailyQuota)
 		// Per-key model assignment: heal connections whose model tab
 		// assignment is not yet persisted as an enabledModels pin.
 		r.Post("/connections/model-assignment", h.HandleAssignPerKeyModels)

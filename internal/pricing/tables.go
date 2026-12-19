@@ -446,6 +446,12 @@ var (
 			"google/gemma-4-31B-it":          {InputPer1M: 0.12, OutputPer1M: 0.38, CachedPer1M: 0.09},
 			"thinkingmachines/Inkling-Small": {InputPer1M: 0.50, OutputPer1M: 1.20, CachedPer1M: 0.10},
 		},
+		// Inferway (api.inferway.ai), operator-verified 2026-12-19. These
+		// rates apply after the free daily allowance (2M token-equivalents
+		// per account per model); cache read is 5% of input.
+		"inferway": {
+			"qwen/qwen4-35b-a3b-uncensored": {InputPer1M: 0.048, OutputPer1M: 0.288, CachedPer1M: 0.0024},
+		},
 	}
 )
 

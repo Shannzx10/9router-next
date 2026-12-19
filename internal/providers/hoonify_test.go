@@ -13,8 +13,9 @@ func TestHoonifyProvider(t *testing.T) {
 	if !ok {
 		t.Fatal("hoonify missing from the provider registry")
 	}
-	if meta.Category != CategoryAPIKey {
-		t.Errorf("category = %q, want %q (API Key Providers)", meta.Category, CategoryAPIKey)
+	// The fork's own shelf: Hoonify ships in 9router-next, not upstream.
+	if meta.Category != CategoryNextOnly {
+		t.Errorf("category = %q, want %q (9router-next Providers)", meta.Category, CategoryNextOnly)
 	}
 	if meta.AuthType != "apikey" {
 		t.Errorf("authType = %q, want apikey", meta.AuthType)

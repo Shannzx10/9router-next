@@ -1,5 +1,6 @@
 import type {
   ConnectionTokenStock,
+  DailyQuotaResponse,
   CreateConnectionPayload,
   ProviderConnection,
   TokenStockAmounts,
@@ -127,6 +128,15 @@ const connectionsEndpoints = {
     request<{ success: boolean }>(`/api/connections/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  /**
+   * The free daily allowance per account for a provider that meters one
+   * (Inferway), estimated from the gateway's own usage since the 00:00 UTC
+   * reset. Usage outside the gateway is not counted.
+   */
+  getDailyQuota: (provider: string) =>
+    request<DailyQuotaResponse>(
+      `/api/connections/daily-quota?provider=${encodeURIComponent(provider)}`
+    ),
   /**
    * Token stock for every configured connection of one provider, keyed by
    * connection id. Connections without a recorded stock are absent.
