@@ -28,6 +28,7 @@ export type ActiveTab =
   | 'settings'
   | 'security'
   | 'policies'
+  | 'models'
   | 'jailbreak'
   | 'prompt-injection'
   | 'keys' // legacy alias for the endpoint tab; see ROUTE_TO_TAB below
@@ -59,6 +60,7 @@ export const TAB_ROUTES: Record<ActiveTab, string> = {
   settings: '/dashboard/profile',
   security: '/dashboard/security',
   policies: '/dashboard/policies',
+  models: '/dashboard/models',
   jailbreak: '/dashboard/jailbreak',
   'prompt-injection': '/dashboard/prompt-injection',
   // Legacy alias: keys are managed on the endpoint tab (issue #199), so both
@@ -187,6 +189,9 @@ const ROUTE_TO_TAB: Record<string, ActiveTab> = {
   '/policies': 'policies',
   '/dashboard/plans': 'policies',
   '/plans': 'policies',
+  // models: what /v1/models offers. Visibility only; it never disables.
+  '/dashboard/models': 'models',
+  '/models': 'models',
   '/dashboard/jailbreak': 'jailbreak',
   '/jailbreak': 'jailbreak',
 
@@ -257,6 +262,7 @@ export function pathToTab(pathname: string): ActiveTab {
   if (normalized.includes('combos')) return 'combos'
   if (normalized.includes('providers') || normalized.includes('connections')) return 'connections'
   if (normalized.includes('keys')) return 'endpoint'
+  if (normalized.includes('/models') || normalized === 'models') return 'models'
   if (normalized.includes('security')) return 'security'
   if (normalized.includes('policies') || normalized.includes('plans')) return 'policies'
   if (normalized.includes('profile') || normalized.includes('settings')) return 'settings'

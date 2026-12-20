@@ -372,6 +372,87 @@ func (h *DashboardHandler) HandleGetDisabledModels(w http.ResponseWriter, r *htt
 	handlerutil.WriteJSON(w, http.StatusOK, result)
 }
 
+// HandleGetOfferedModels handles GET /api/models/offered: the models the
+// /v1/models endpoint currently publishes, in the same shape a client sees
+// (combos, variants and per-key unions included). The visibility page lists
+// these rows instead of the whole static catalogue, so a toggle always refers
+// to something that exists.
+func (h *DashboardHandler) HandleGetOfferedModels(w http.ResponseWriter, r *http.Request) {
+	offered := chat.NewChatHandler(h.Repo).OfferedModels(r.Context())
+	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"models": offered})
+}
+
+// HandleGetHiddenModels handles GET /api/models/visibility.
+// Returns the models hidden from the /v1/models listing per provider (kv
+// scope hiddenModels). Hiding is not disabling: the model still routes.
+func (h *DashboardHandler) HandleGetHiddenModels(w http.ResponseWriter, r *http.Request) {
+	kv, err := h.Repo.GetKVScope("hiddenModels")
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	result := make(map[string]any, len(kv))
+	for k, v := range kv {
+		var arr any
+		if err := json.Unmarshal([]byte(v), &arr); err == nil {
+			result[k] = arr
+		} else {
+			result[k] = v
+		}
+	}
+	handlerutil.WriteJSON(w, http.StatusOK, result)
+}
+
+// HandleSaveHiddenModels handles PUT /api/models/visibility/{provider}.
+// Saves the array of hidden model IDs for one provider. A whole-list write,
+// like the disabled list: the page sends what the toggles now read.
+func (h *DashboardHandler) HandleSaveHiddenModels(w http.ResponseWriter, r *http.Request) {
+	provider := getURLParam(r, "provider")
+	if unescaped, err := url.PathUnescape(provider); err == nil && unescaped != "" {
+		provider = unescaped
+	}
+	if provider == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing provider")
+		return
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
+		return
+	}
+	defer r.Body.Close()
+	var raw any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	var modelsArr any
+	switch v := raw.(type) {
+	case []any:
+		modelsArr = v
+	case map[string]any:
+		if m, ok := v["models"]; ok {
+			modelsArr = m
+		} else if hm, ok := v["hiddenModels"]; ok {
+			modelsArr = hm
+		} else {
+			modelsArr = []any{}
+		}
+	default:
+		modelsArr = []any{}
+	}
+	b, err := json.Marshal(modelsArr)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to marshal models")
+		return
+	}
+	if err := h.Repo.SetKV("hiddenModels", provider, string(b)); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"provider": provider, "hidden": modelsArr})
+}
+
 // HandleSaveDisabledModels handles PUT /api/models/disabled/{provider}.
 // Saves an array of disabled model IDs for a provider in kv scope disabledModels.
 func (h *DashboardHandler) HandleSaveDisabledModels(w http.ResponseWriter, r *http.Request) {

@@ -16,6 +16,22 @@ const modelsEndpoints = {
       `/api/models/caps?provider=${encodeURIComponent(provider)}`
     ),
   getDisabledModels: () => request<Record<string, unknown>>('/api/models/disabled'),
+  /**
+   * Models hidden from the /v1/models listing, per provider. Hiding is not
+   * disabling: a hidden model still routes, it is just not offered.
+   */
+  getHiddenModels: () => request<Record<string, string[]>>('/api/models/visibility'),
+  /**
+   * The models /v1/models currently publishes (the same pipeline a client
+   * sees). The visibility page lists these rather than the whole catalogue.
+   */
+  getOfferedModels: () =>
+    request<{ models: Array<{ id: string; owned_by: string }> }>('/api/models/offered'),
+  saveHiddenModels: (provider: string, modelIds: string[]) =>
+    request<{ provider: string; hidden: string[] }>(
+      `/api/models/visibility/${encodeURIComponent(provider)}`,
+      { method: 'PUT', body: JSON.stringify(modelIds) }
+    ),
   saveCustomModel: (key: string, value: unknown) =>
     request<{ success: boolean }>('/api/models/custom', {
       method: 'POST',

@@ -63,6 +63,8 @@ export interface ProviderCatalogItem {
   tokenStock?: boolean
   /** Model-per-tab grouping above the connections (Hoonify): flat list otherwise. */
   modelTabs?: boolean
+  /** The dashboard catalogue decides what /v1/models offers; the live feed is discovery only. */
+  curatedCatalog?: boolean
   /** Upstream registry credentialForm: which credential form the dashboard renders. */
   credentialForm?: string
   /**

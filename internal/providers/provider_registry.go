@@ -58,15 +58,20 @@ type ProviderMeta struct {
 	// ModelTabs marks a provider whose dashboard groups connections under a
 	// tab per catalog model (Hoonify: one key unlocks one model). A per-key
 	// provider serving a single shared catalog (Inferway) shows a flat list.
-	ModelTabs     bool     `json:"modelTabs,omitempty"`
-	MediaPriority int      `json:"mediaPriority,omitempty"`
-	ServiceKinds  []string `json:"serviceKinds,omitempty"`
-	HiddenKinds   []string `json:"hiddenKinds,omitempty"`
-	Website       string   `json:"website,omitempty"`
-	Notice        *Notice  `json:"notice,omitempty"`
-	ModelsFetcher *Fetcher `json:"modelsFetcher,omitempty"`
-	Regions       []Region `json:"regions,omitempty"`
-	DefaultRegion string   `json:"defaultRegion,omitempty"`
+	ModelTabs bool `json:"modelTabs,omitempty"`
+	// CuratedCatalog marks a provider whose dashboard catalogue is the source
+	// of truth for what /v1/models offers. Its live feed stays available for
+	// discovery ("Check Latest Models") but no longer replaces the curated
+	// list: an operator who added one model expects exactly one to be served.
+	CuratedCatalog bool     `json:"curatedCatalog,omitempty"`
+	MediaPriority  int      `json:"mediaPriority,omitempty"`
+	ServiceKinds   []string `json:"serviceKinds,omitempty"`
+	HiddenKinds    []string `json:"hiddenKinds,omitempty"`
+	Website        string   `json:"website,omitempty"`
+	Notice         *Notice  `json:"notice,omitempty"`
+	ModelsFetcher  *Fetcher `json:"modelsFetcher,omitempty"`
+	Regions        []Region `json:"regions,omitempty"`
+	DefaultRegion  string   `json:"defaultRegion,omitempty"`
 }
 
 // Fetcher is the upstream registry modelsFetcher: a public catalog the
@@ -206,15 +211,16 @@ var ProviderRegistry = map[string]ProviderMeta{
 	// node in the operator's dashboard). OpenAI-compatible chat with a
 	// model catalogue served at /v1/models.
 	"subq": {
-		ID:            "subq",
-		Name:          "SubQ",
-		Alias:         "subq",
-		Category:      CategoryNextOnly,
-		AuthType:      "apikey",
-		Color:         "#475569",
-		Icon:          "hub",
-		ServiceKinds:  []string{"llm"},
-		ModelsFetcher: &Fetcher{URL: "https://api.subq.ai/v1/models", Type: "openai"},
+		ID:             "subq",
+		Name:           "SubQ",
+		Alias:          "subq",
+		Category:       CategoryNextOnly,
+		AuthType:       "apikey",
+		Color:          "#475569",
+		Icon:           "hub",
+		ServiceKinds:   []string{"llm"},
+		ModelsFetcher:  &Fetcher{URL: "https://api.subq.ai/v1/models", Type: "openai"},
+		CuratedCatalog: true,
 	},
 	// Inferway: this fork's own provider, OpenAI-compatible chat with a live
 	// catalogue at /v1/models.
@@ -230,7 +236,8 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ModelsFetcher: &Fetcher{URL: "https://api.inferway.ai/v1/models", Type: "openai"},
 		// One connection per account: the free quota is per account per
 		// model, so each account is its own bucket (the Hoonify pattern).
-		PerKeyModels: true,
+		PerKeyModels:   true,
+		CuratedCatalog: true,
 	},
 	"antigravity": {
 		ID:           "antigravity",

@@ -422,6 +422,7 @@
       description: 'Encrypt provider credentials at rest, and scan prompts for personal data and injection attempts before they leave the gateway',
     },
     policies: { title: 'Policies', description: 'The limits every API key is governed by' },
+    models: { title: 'Models', description: 'What /v1/models offers' },
     jailbreak: { title: 'Persona', description: 'Per-model system-prompt injection and Gemini safety bypass' },
     'prompt-injection': {
       title: 'Prompt Injection',
@@ -818,6 +819,10 @@
               <SecurityPanel />
             {:else if activeTab === 'policies'}
               <PoliciesView />
+            {:else if activeTab === 'models'}
+              {#await import('./components/ModelsView.svelte') then mod}
+                <mod.default navigate={(tab) => navigate(tab)} />
+              {/await}
             {:else if activeTab === 'jailbreak'}
               {#await import('./components/JailbreakView.svelte') then mod}
                 <mod.default />

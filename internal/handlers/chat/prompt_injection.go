@@ -471,7 +471,7 @@ func (h *ChatHandler) resolveInjectStackForAttempt(ctx context.Context, provider
 // the name (the combo entry already lists it — appendCombos ran first and
 // marked it seen). Capabilities come from the backing: the provider/model
 // itself, or a combo backing's first member.
-func (h *ChatHandler) appendVariants(ctx context.Context, data []ModelInfoObject, seen map[string]bool) []ModelInfoObject {
+func (h *ChatHandler) appendVariants(ctx context.Context, data []ModelInfoObject, seen map[string]bool, isExcluded func(provider, modelID string) bool) []ModelInfoObject {
 	snap := h.loadInjectSnapshot(ctx)
 	if len(snap.variants) == 0 {
 		return data
@@ -483,7 +483,7 @@ func (h *ChatHandler) appendVariants(ctx context.Context, data []ModelInfoObject
 	// Map iteration order is random; sort for a stable list.
 	slices.Sort(names)
 	for _, name := range names {
-		if seen[name] {
+		if seen[name] || isExcluded("variant", name) {
 			continue
 		}
 		variant := snap.variants[name]

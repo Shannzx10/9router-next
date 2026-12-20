@@ -134,6 +134,14 @@ func IsPerKeyModelsProvider(id string) bool {
 	return ok && meta.PerKeyModels
 }
 
+// IsCuratedCatalog reports whether the dashboard catalogue (not the live
+// feed) decides what /v1/models offers for this provider. The feed remains
+// readable for discovery, it just never replaces the curated list.
+func IsCuratedCatalog(id string) bool {
+	meta, ok := GetProviderMeta(id)
+	return ok && meta.CuratedCatalog
+}
+
 // ClassifyProvider resolves the category, its dashboard label, and the display
 // name for any provider string. The display name falls back to the raw id so a
 // provider this registry does not know still renders with something a person

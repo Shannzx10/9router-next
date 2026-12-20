@@ -223,11 +223,24 @@ func isCompatibleProviderID(providerID string) bool {
 // disabledModelIndex collects the `disabledModels` KV scope the dashboard
 // writes to, keyed by both the stored alias and its canonical provider.
 func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
+	return h.modelIndex("disabledModels")
+}
+
+// hiddenModelIndex collects the `hiddenModels` scope: models the operator hid
+// from the /v1/models listing. Unlike disabledModels this never stops routing
+// — a hidden model still answers requests, it is just not offered.
+func (h *ChatHandler) hiddenModelIndex() map[string]map[string]bool {
+	return h.modelIndex("hiddenModels")
+}
+
+// modelIndex reads one provider->model KV scope, keyed by both the stored
+// alias and its canonical provider.
+func (h *ChatHandler) modelIndex(scope string) map[string]map[string]bool {
 	disabled := make(map[string]map[string]bool)
 	if h.Repo == nil {
 		return disabled
 	}
-	disabledKV, err := h.Repo.GetKVScope("disabledModels")
+	disabledKV, err := h.Repo.GetKVScope(scope)
 	if err != nil {
 		return disabled
 	}
@@ -275,6 +288,34 @@ func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
 		}
 	}
 	return disabled
+}
+
+// mergeModelIndex unions two provider->model sets for a listing that honors
+// both. Returns `a` untouched when `b` is empty, so the common case allocates
+// nothing.
+func mergeModelIndex(a, b map[string]map[string]bool) map[string]map[string]bool {
+	if len(b) == 0 {
+		return a
+	}
+	out := make(map[string]map[string]bool, len(a)+len(b))
+	for prov, set := range a {
+		out[prov] = set
+	}
+	for prov, set := range b {
+		if existing, ok := out[prov]; ok {
+			merged := make(map[string]bool, len(existing)+len(set))
+			for id := range existing {
+				merged[id] = true
+			}
+			for id := range set {
+				merged[id] = true
+			}
+			out[prov] = merged
+		} else {
+			out[prov] = set
+		}
+	}
+	return out
 }
 
 // ModelsListMode selects which provider set buildModelsList walks. The zero
@@ -387,6 +428,14 @@ func isUsableProvider(providerID string, usable map[string]bool) bool {
 // the mode it used. Combos come first, then one model set per active
 // connection, with the static catalog dump only when the connections table
 // itself is empty (and unconditionally in modeListCatalog).
+// OfferedModels is the default-mode /v1/models listing: what a client is
+// offered right now, combos, variants, per-key unions and the hidden/disabled
+// filters included. The dashboard's visibility page reads it so the page and
+// the endpoint can never disagree about which models exist.
+func (h *ChatHandler) OfferedModels(ctx context.Context) []ModelInfoObject {
+	return h.buildModelsListResult(ctx, modeListAll).Models
+}
+
 func (h *ChatHandler) buildModelsListResult(ctx context.Context, mode ModelsListMode) ModelsListResult {
 	var allConns []*models.ProviderConnection
 	if h.Repo != nil {
@@ -460,6 +509,25 @@ func (h *ChatHandler) buildModelsListForMode(
 	var data []ModelInfoObject
 	seen := make(map[string]bool)
 	disabled := h.disabledModelIndex()
+	hidden := h.hiddenModelIndex()
+	isHidden := func(provider, modelID string) bool {
+		set := hidden[provider]
+		if set == nil {
+			return false
+		}
+		if set[modelID] {
+			return true
+		}
+		if set[provider+"/"+modelID] {
+			return true
+		}
+		if slash := strings.IndexByte(modelID, '/'); slash != -1 {
+			if set[modelID[slash+1:]] {
+				return true
+			}
+		}
+		return false
+	}
 	isDisabled := func(provider, modelID string) bool {
 		set := disabled[provider]
 		if set == nil {
@@ -478,15 +546,19 @@ func (h *ChatHandler) buildModelsListForMode(
 		}
 		return false
 	}
+	// The listing honors both lists; routing only honors disabledModels.
+	isExcluded := func(provider, modelID string) bool {
+		return isDisabled(provider, modelID) || isHidden(provider, modelID)
+	}
 	filterConnected := mode == modeListConnected && usable != nil
 	disabledNoAuth := h.disabledNoAuthProviders(ctx)
 
 	// 1. Combos first (upstream pushes them before provider models).
-	data = h.appendCombos(data, seen)
+	data = h.appendCombos(data, seen, isExcluded)
 
 	// 1b. Prompt Injection variants (9Router Pro port): directly routable
 	// names, listed right after combos like Pro's models route does.
-	data = h.appendVariants(ctx, data, seen)
+	data = h.appendVariants(ctx, data, seen, isExcluded)
 
 	// 2. Nothing to scope to: static catalog dump + custom models, so a fresh
 	// install still has a usable picker (upstream connections.length === 0).
@@ -524,13 +596,13 @@ func (h *ChatHandler) buildModelsListForMode(
 				continue
 			}
 			for _, mID := range models {
-				if isDisabled(alias, mID) || !isLLMModelEntry(alias, alias, alias, mID, false) {
+				if isExcluded(alias, mID) || !isLLMModelEntry(alias, alias, alias, mID, false) {
 					continue
 				}
 				data = appendStaticModel(data, seen, alias, mID)
 			}
 		}
-		data = h.appendLooseCustomModels(data, seen, disabled, filterConnected, usable)
+		data = h.appendLooseCustomModels(data, seen, mergeModelIndex(disabled, hidden), filterConnected, usable)
 		return finalizeModels(data)
 	}
 
@@ -611,12 +683,12 @@ func (h *ChatHandler) buildModelsListForMode(
 	for _, provID := range order {
 		if conns := perKeyConns[provID]; len(conns) > 0 {
 			for _, conn := range conns {
-				data = h.appendConnectionModels(ctx, data, seen, conn, provID, customs, aliases, nodePrefixes, isDisabled)
+				data = h.appendConnectionModels(ctx, data, seen, conn, provID, customs, aliases, nodePrefixes, isExcluded)
 			}
 			continue
 		}
 		conn := firstPerProvider[provID]
-		data = h.appendConnectionModels(ctx, data, seen, conn, provID, customs, aliases, nodePrefixes, isDisabled)
+		data = h.appendConnectionModels(ctx, data, seen, conn, provID, customs, aliases, nodePrefixes, isExcluded)
 	}
 	// 4. Connected mode additionally publishes the noAuth registry providers
 	// that have no connection row, mirroring the dashboard picker, which keeps
@@ -625,7 +697,7 @@ func (h *ChatHandler) buildModelsListForMode(
 	// enabledModels / live catalog has decided its model set, and re-adding the
 	// static catalog here would re-publish models the connection pinned out.
 	if filterConnected {
-		data = appendNoAuthCatalogModels(data, seen, order, isDisabled, disabledNoAuth)
+		data = appendNoAuthCatalogModels(data, seen, order, isExcluded, disabledNoAuth)
 	}
 
 	return finalizeModels(data)
@@ -643,7 +715,7 @@ func (h *ChatHandler) appendConnectionModels(
 	customs map[string][]*db.CustomModel,
 	aliases map[string]string,
 	nodePrefixes map[string]string,
-	isDisabled func(provider, modelID string) bool,
+	isExcluded func(provider, modelID string) bool,
 ) []ModelInfoObject {
 	connData := parseConnectionModelData(conn)
 
@@ -701,7 +773,7 @@ func (h *ChatHandler) appendConnectionModels(
 	// noAuth fake connection (upstream's {id: "noauth"} placeholder): it has
 	// no data to parse and no credentials, so it goes straight to static.
 	liveByID := make(map[string]LiveModel)
-	if len(ids) == 0 && conn != nil {
+	if len(ids) == 0 && conn != nil && !providers.IsCuratedCatalog(providerID) {
 		for _, live := range h.resolveLiveCatalog(ctx, conn, &sharedData, providerID) {
 			liveByID[live.ID] = live
 			ids = append(ids, live.ID)
@@ -837,7 +909,7 @@ func (h *ChatHandler) appendConnectionModels(
 	}
 
 	for _, modelID := range merged {
-		if isDisabled(outputAlias, modelID) || isDisabled(staticAlias, modelID) || isDisabled(providerID, modelID) {
+		if isExcluded(outputAlias, modelID) || isExcluded(staticAlias, modelID) || isExcluded(providerID, modelID) {
 			continue
 		}
 		// Upstream resolves kind from the custom row's own type, then the
@@ -931,7 +1003,7 @@ func appendNoAuthCatalogModels(
 	data []ModelInfoObject,
 	seen map[string]bool,
 	connected []string,
-	isDisabled func(provider, modelID string) bool,
+	isExcluded func(provider, modelID string) bool,
 	disabledNoAuth map[string]bool,
 ) []ModelInfoObject {
 	covered := make(map[string]bool, len(connected)*2)
@@ -972,7 +1044,7 @@ func appendNoAuthCatalogModels(
 			continue
 		}
 		for _, modelID := range modelIDs {
-			if isDisabled(alias, modelID) || !isLLMModelEntry(alias, alias, alias, modelID, false) {
+			if isExcluded(alias, modelID) || !isLLMModelEntry(alias, alias, alias, modelID, false) {
 				continue
 			}
 			data = appendStaticModel(data, seen, alias, modelID)
@@ -1371,7 +1443,7 @@ func foldWindowRange(minWindow, maxWindow, maxOutput, candidateWindow, candidate
 // appendCombos lists combo names with the union of their leaf capabilities,
 // matching upstream aggregateComboCapabilities, plus the combo-wide token
 // limits upstream comboSeatLimits derives.
-func (h *ChatHandler) appendCombos(data []ModelInfoObject, seen map[string]bool) []ModelInfoObject {
+func (h *ChatHandler) appendCombos(data []ModelInfoObject, seen map[string]bool, isExcluded func(provider, modelID string) bool) []ModelInfoObject {
 	if h.Repo == nil {
 		return data
 	}
@@ -1401,7 +1473,7 @@ func (h *ChatHandler) appendCombos(data []ModelInfoObject, seen map[string]bool)
 	}
 	index := loadComboIndex(combos)
 	for _, combo := range combos {
-		if combo == nil || combo.Name == "" || seen[combo.Name] {
+		if combo == nil || combo.Name == "" || seen[combo.Name] || isExcluded("combo", combo.Name) {
 			continue
 		}
 		// Upstream comboMatchesKinds: this endpoint is the LLM list
