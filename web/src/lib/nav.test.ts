@@ -223,11 +223,12 @@ describe('sidebar arrangement', () => {
   })
 
   it('moves a row one place inside its own container', () => {
-    // Declaration order is endpoint, policies, playground, connections;
-    // moving connections up one swaps it with playground.
-    expect(moveNavEntry([], 'connections', -1).slice(0, 4)).toEqual([
+    // Declaration order is endpoint, policies, models, playground,
+    // connections; moving connections up one swaps it with playground.
+    expect(moveNavEntry([], 'connections', -1).slice(0, 5)).toEqual([
       'endpoint',
       'policies',
+      'models',
       'connections',
       'playground',
     ])

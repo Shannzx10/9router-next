@@ -420,7 +420,7 @@ func (h *DashboardHandler) HandleSaveHiddenModels(w http.ResponseWriter, r *http
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	var raw any
 	if err := json.Unmarshal(body, &raw); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON")
