@@ -83,3 +83,51 @@ func braveSearchParams(targetURL string, body []byte) (string, error) {
 	u.RawQuery = params.Encode()
 	return u.String(), nil
 }
+
+// genericSearchParams turns the JSON search request into query parameters for
+// a GET search lane that has no provider-specific mapping (SearXNG and
+// friends): q from query/prompt, and every other scalar field forwarded as-is
+// (max_results, language, ...). Unknown parameters are ignored by the engines.
+// Sending a GET with no q is what made SearXNG answer its HTML page.
+func genericSearchParams(targetURL string, body []byte) (string, error) {
+	var req map[string]any
+	if err := json.Unmarshal(body, &req); err != nil {
+		return "", fmt.Errorf("invalid search request: %w", err)
+	}
+	q := ""
+	if v, ok := req["query"].(string); ok {
+		q = sanitizeSearchQuery(v)
+	}
+	if q == "" {
+		if v, ok := req["prompt"].(string); ok {
+			q = sanitizeSearchQuery(v)
+		}
+	}
+	if q == "" {
+		return "", fmt.Errorf("missing query in search request")
+	}
+	u, err := url.Parse(targetURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid search URL: %w", err)
+	}
+	params := u.Query()
+	params.Set("q", q)
+	for k, v := range req {
+		switch k {
+		case "query", "prompt", "model":
+			continue
+		}
+		switch val := v.(type) {
+		case string:
+			if val != "" {
+				params.Set(k, val)
+			}
+		case float64:
+			params.Set(k, strconv.FormatFloat(val, 'f', -1, 64))
+		case bool:
+			params.Set(k, strconv.FormatBool(val))
+		}
+	}
+	u.RawQuery = params.Encode()
+	return u.String(), nil
+}

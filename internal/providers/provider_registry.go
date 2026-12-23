@@ -239,6 +239,22 @@ var ProviderRegistry = map[string]ProviderMeta{
 		PerKeyModels:   true,
 		CuratedCatalog: true,
 	},
+	// ML AI Code (code.ml.ai): the login exchanges a PKCE code for a device
+	// token and immediately mints a 12-hour run token, which is what chat
+	// authenticates with. The device token is stored as refreshToken so the
+	// gateway renews the run token before expiry (90-minute lead) and on 401.
+	"mlai": {
+		ID:           "mlai",
+		Name:         "ML AI",
+		Alias:        "mlai",
+		Category:     CategoryNextOnly,
+		AuthModes:    []string{"oauth"},
+		Color:        "#6D28D9",
+		Icon:         "auto_awesome",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://code.ml.ai",
+		Notice:       &Notice{Text: "Sign in with ML AI Code (code.ml.ai) to mint a 12-hour run token automatically. The gateway stores the device token and renews the run token before expiry and whenever the upstream rejects it (including a 402 billing_limit used-up allowance).", SignupURL: "https://code.ml.ai"},
+	},
 	"antigravity": {
 		ID:           "antigravity",
 		Name:         "Antigravity",

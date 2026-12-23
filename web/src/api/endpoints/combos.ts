@@ -83,9 +83,16 @@ const combosEndpoints = {
   playgroundChatStream: async (
     payload: {
       model: string
-      messages: { role: string; content: string }[]
+      // Multimodal turns carry content parts, not just text.
+      messages: { role: string; content: unknown }[]
       temperature?: number
       maxTokens?: number
+      topP?: number
+      topK?: number
+      presencePenalty?: number
+      frequencyPenalty?: number
+      stop?: string | string[]
+      seed?: number
       keyId?: string
     },
     handlers: {

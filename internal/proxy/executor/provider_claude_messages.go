@@ -458,7 +458,7 @@ func convertOpenAIMessagesToClaude(messages []any) (systemText string, claudeMes
 		if role == "tool" {
 			toolCallID, _ := msgMap["tool_call_id"].(string)
 			toolCallID = sanitizeToolUseID(toolCallID, toolIDMap)
-			contentVal := convertClaudeImageParts(msgMap["content"])
+			contentVal := convertClaudeMediaParts(msgMap["content"])
 			// is_error is optional to Anthropic but REQUIRED by some gateways
 			// that re-serialize the block through a strict Rust struct — Zed
 			// answers "missing field `is_error`" to a request Anthropic itself
@@ -487,7 +487,7 @@ func convertOpenAIMessagesToClaude(messages []any) (systemText string, claudeMes
 						"text": cStr,
 					})
 				} else if cArr, ok := msgMap["content"].([]any); ok && len(cArr) > 0 {
-					contentBlocks = append(contentBlocks, convertClaudeImageParts(cArr).([]any)...)
+					contentBlocks = append(contentBlocks, convertClaudeMediaParts(cArr).([]any)...)
 				}
 				for _, tc := range toolCalls {
 					tcMap, ok := tc.(map[string]any)
@@ -533,7 +533,7 @@ func convertOpenAIMessagesToClaude(messages []any) (systemText string, claudeMes
 		intermediate = append(intermediate, claudeMessage(msgMap))
 	}
 
-	intermediate = dropImageEmptiedMessages(intermediate)
+	intermediate = dropMediaEmptiedMessages(intermediate)
 
 	var merged []any
 	for _, m := range intermediate {
@@ -570,10 +570,10 @@ func claudeMessage(msgMap map[string]any) map[string]any {
 		}
 	}
 	if content, has := clean["content"]; has {
-		converted := convertClaudeImageParts(content)
+		converted := convertClaudeMediaParts(content)
 		clean["content"] = converted
-		if emptiedByImageDrop(content, converted) {
-			clean[imageEmptiedMarker] = true
+		if emptiedByMediaDrop(content, converted) {
+			clean[mediaEmptiedMarker] = true
 		}
 	}
 	return clean

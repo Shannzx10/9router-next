@@ -1471,7 +1471,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	// excluded from the reactive refresh as well. credentialRejected widens the
 	// trigger from a bare 401 to a 403 whose body names the token, which is how
 	// Kiro reports an expired access token.
-	if errors.As(fwdErr, &ue) && credentialRejected(ue) && connectionID != "" && !customJSON && !connectionParkedForReauth(h, connectionID) {
+	if errors.As(fwdErr, &ue) && refreshableCredentialFailure(provider, ue) && connectionID != "" && !customJSON && !connectionParkedForReauth(h, connectionID) {
 		refreshedKey, _, rErr := h.forceRefreshOAuthToken(connectionID)
 		if rErr == nil && refreshedKey != "" && refreshedKey != apiKey {
 			log.Info("fallback", "reactive 401 token refresh success, retrying request", "conn", connectionID)
@@ -2805,6 +2805,55 @@ func sanitizeOutboundToolSchemas(body []byte, provider string) []byte {
 // instead of 401, which is why the reactive refresh never fired for it and the
 // account stayed unusable — 403 on every turn — until someone logged in again
 // by hand.
+// refreshableCredentialFailure widens credentialRejected to providers whose
+// run token can also be invalidated by budget exhaustion rather than only by
+// expiry. ML AI mint issues a fresh 40M-token run budget per run token, so a
+// refusal naming a spent/exhausted run token is answerable by minting a new
+// one exactly like a 401.
+func refreshableCredentialFailure(provider string, ue *upstreamError) bool {
+	if credentialRejected(ue) {
+		return true
+	}
+	return provider == "mlai" && mlaiRunTokenExhausted(ue)
+}
+
+func mlaiRunTokenExhausted(ue *upstreamError) bool {
+	if ue == nil {
+		return false
+	}
+	// A run can also end before its token expiry (observed 2026-12-23:
+	// HTTP 409 "This run has ended. Start a new task." while the dashboard
+	// still showed a fresh 40M run). Minting a new run token answers it
+	// exactly like billing exhaustion.
+	if ue.StatusCode == http.StatusConflict {
+		return strings.Contains(strings.ToLower(string(ue.Body)), "run has ended")
+	}
+	if ue.StatusCode != http.StatusPaymentRequired {
+		return false
+	}
+	var parsed struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		Error   struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(ue.Body, &parsed) == nil {
+		if parsed.Code == "billing_limit" || parsed.Error.Code == "billing_limit" {
+			return true
+		}
+		message := parsed.Message
+		if message == "" {
+			message = parsed.Error.Message
+		}
+		if strings.Contains(strings.ToLower(message), "plan allowance for this run is used up") {
+			return true
+		}
+	}
+	return strings.Contains(strings.ToLower(string(ue.Body)), "billing_limit")
+}
+
 func credentialRejected(ue *upstreamError) bool {
 	if ue == nil {
 		return false

@@ -5,7 +5,7 @@
   // toggle always refers to a model that exists right now.
   import { onMount } from 'svelte'
 
-  import { api } from '../api/client'
+  import { api, type ProviderNode } from '../api/client'
   import Card from '../lib/ui/Card.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
   import { notifications } from '../lib/notifications'
@@ -14,8 +14,9 @@
 
   interface Props {
     navigate?: (tab: 'connections') => void
+    providerNodes?: ProviderNode[]
   }
-  let { navigate }: Props = $props()
+  let { navigate, providerNodes = [] }: Props = $props()
 
   interface ProviderGroup {
     provider: string
@@ -31,6 +32,8 @@
   let savingKey = $state('')
 
   function providerName(provider: string): string {
+    const node = providerNodes.find((n) => n.id === provider || n.prefix === provider)
+    if (node?.name) return node.name
     const item = PROVIDER_CATALOG.find((p) => p.id === provider || p.alias === provider)
     return item?.name ?? provider
   }

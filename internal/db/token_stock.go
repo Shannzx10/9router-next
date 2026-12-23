@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/samber/lo"
@@ -93,6 +94,74 @@ GROUP BY connectionId`
 // recorded at or after `since` (RFC3339, the gateway's own clock). Daily
 // allowances (Inferway's free quota) reset on a fixed boundary, so the
 // estimate for the current window must never include yesterday's rows.
+// ConnectionTokenUsageTotalsSince is ConnectionTokenUsage narrowed to a
+// per-connection start timestamp. ML AI run tokens are each minted at a
+// different moment, so one shared `since` would mis-count sibling runs. One
+// VALUES CTE answers the whole provider page without a query per row
+// (AGENTS.md §4.A), reusing the same fresh/cache split as ConnectionTokenUsage.
+//
+// The split is what makes ML AI's 40M-token per-run budget readable: the run
+// token itself carries "budget": 40000000, and promptTokens in the ledger is
+// cache-inclusive. A long conversation re-reads mostly cached context, so
+// summing promptTokens+completionTokens showed 92M on a run that had spent
+// only ~4.5M fresh tokens and was still serving. Callers count Input+Output
+// against the budget and report Cache on the side.
+func (r *Repo) ConnectionTokenUsageTotalsSince(ctx context.Context, sinceByConnection map[string]string) (map[string]TokenUsageTotals, error) {
+	out := make(map[string]TokenUsageTotals, len(sinceByConnection))
+	ids := make([]string, 0, len(sinceByConnection))
+	for id, since := range sinceByConnection {
+		if strings.TrimSpace(id) == "" || strings.TrimSpace(since) == "" {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	sort.Strings(ids)
+	rows := make([]string, len(ids))
+	args := make([]any, 0, len(ids)*2)
+	for i, id := range ids {
+		rows[i] = "(?, ?)"
+		args = append(args, id, sinceByConnection[id])
+		out[id] = TokenUsageTotals{}
+	}
+	query := `WITH w(connectionId, since) AS (VALUES ` + strings.Join(rows, ",") + `)
+SELECT connectionId,
+	COALESCE(SUM(CASE WHEN promptTokens > cachedTokens THEN promptTokens - cachedTokens ELSE 0 END), 0),
+	COALESCE(SUM(completionTokens), 0),
+	COALESCE(SUM(cachedTokens), 0)
+FROM (
+	SELECT w.connectionId AS connectionId,
+		COALESCE(u.promptTokens, 0) AS promptTokens,
+		COALESCE(u.completionTokens, 0) AS completionTokens,
+		CASE WHEN (` + sqlCachedTokensExpr + `) > 0 THEN (` + sqlCachedTokensExpr + `) ELSE 0 END AS cachedTokens
+	FROM w
+	LEFT JOIN usageHistory u
+		ON u.connectionId = w.connectionId
+		AND u.timestamp >= w.since
+		AND u.status IN ('success', 'ok')
+)
+GROUP BY connectionId`
+	result, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("Repo.ConnectionTokenUsageTotalsSince: %w", err)
+	}
+	defer func() { _ = result.Close() }()
+	for result.Next() {
+		var id string
+		var totals TokenUsageTotals
+		if err := result.Scan(&id, &totals.Input, &totals.Output, &totals.Cache); err != nil {
+			return nil, fmt.Errorf("Repo.ConnectionTokenUsageTotalsSince scan: %w", err)
+		}
+		out[id] = totals
+	}
+	if err := result.Err(); err != nil {
+		return nil, fmt.Errorf("Repo.ConnectionTokenUsageTotalsSince iterate: %w", err)
+	}
+	return out, nil
+}
+
 func (r *Repo) ConnectionTokenUsageSince(ctx context.Context, ids []string, since string) (map[string]TokenUsageTotals, error) {
 	out := make(map[string]TokenUsageTotals, len(ids))
 	ids = lo.Uniq(lo.Compact(ids))

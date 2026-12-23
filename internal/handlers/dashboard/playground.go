@@ -42,14 +42,7 @@ func (h *DashboardHandler) HandlePlaygroundChat(w http.ResponseWriter, r *http.R
 	}
 	defer func() { _ = r.Body.Close() }()
 
-	var req struct {
-		Model       string `json:"model"`
-		Messages    []any  `json:"messages"`
-		Stream      bool   `json:"stream"`
-		Temperature *any   `json:"temperature"`
-		MaxTokens   *int   `json:"maxTokens"`
-		KeyID       string `json:"keyId"`
-	}
+	var req playgroundRequest
 	if len(body) == 0 || json.Unmarshal(body, &req) != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON")
 		return
@@ -84,17 +77,7 @@ func (h *DashboardHandler) HandlePlaygroundChat(w http.ResponseWriter, r *http.R
 
 	// The exact body the public lane would have received, rebuilt from the
 	// dashboard's own fields so the panel and the wire agree.
-	payload := map[string]any{
-		"model":    req.Model,
-		"messages": req.Messages,
-		"stream":   req.Stream,
-	}
-	if req.MaxTokens != nil {
-		payload["max_tokens"] = *req.MaxTokens
-	}
-	if req.Temperature != nil {
-		payload["temperature"] = *req.Temperature
-	}
+	payload := playgroundPayload(req)
 	// Deterministic: chat.go hashes the raw body for the prompt cache, so the
 	// same turn must always produce the same bytes to hit it.
 	encoded, err := json.Marshal(payload, json.Deterministic(true))
@@ -119,4 +102,63 @@ func (h *DashboardHandler) HandlePlaygroundChat(w http.ResponseWriter, r *http.R
 	inner.Header.Del("Authorization")
 
 	h.ChatH.HandleChatCompletions(w, inner)
+}
+
+// playgroundRequest is the dashboard's turn shape: the Chat Completions
+// fields the playground may set. Optional fields are pointers so "unset"
+// (keep the provider default) is distinct from a zero value.
+type playgroundRequest struct {
+	Model            string `json:"model"`
+	Messages         []any  `json:"messages"`
+	Stream           bool   `json:"stream"`
+	Temperature      *any   `json:"temperature"`
+	MaxTokens        *int   `json:"maxTokens"`
+	TopP             *any   `json:"topP"`
+	TopK             *int   `json:"topK"`
+	PresencePenalty  *any   `json:"presencePenalty"`
+	FrequencyPenalty *any   `json:"frequencyPenalty"`
+	Stop             any    `json:"stop"`
+	Seed             *int   `json:"seed"`
+	KeyID            string `json:"keyId"`
+}
+
+// playgroundPayload rebuilds the exact body the public lane would have
+// received, from the dashboard's own fields, so the panel and the wire agree.
+// Only fields the caller set are forwarded: an unset parameter keeps the
+// provider's own default, which is what a playground is for.
+func playgroundPayload(req playgroundRequest) map[string]any {
+	payload := map[string]any{
+		"model":    req.Model,
+		"messages": req.Messages,
+		"stream":   req.Stream,
+	}
+	if req.MaxTokens != nil {
+		payload["max_tokens"] = *req.MaxTokens
+	}
+	if req.Temperature != nil {
+		payload["temperature"] = *req.Temperature
+	}
+	// The rest of the Chat Completions sampling allowlist. Only fields the
+	// caller actually set are forwarded, so an unset parameter keeps the
+	// provider's own default (which is what a playground is for: testing the
+	// model as a client would meet it).
+	if req.TopP != nil {
+		payload["top_p"] = *req.TopP
+	}
+	if req.TopK != nil {
+		payload["top_k"] = *req.TopK
+	}
+	if req.PresencePenalty != nil {
+		payload["presence_penalty"] = *req.PresencePenalty
+	}
+	if req.FrequencyPenalty != nil {
+		payload["frequency_penalty"] = *req.FrequencyPenalty
+	}
+	if req.Stop != nil {
+		payload["stop"] = req.Stop
+	}
+	if req.Seed != nil {
+		payload["seed"] = *req.Seed
+	}
+	return payload
 }

@@ -283,6 +283,7 @@ var modelsListURL = map[string]string{
 	"hoonify":  "https://api.hoonify.ai/v1/models",
 	"subq":     "https://api.subq.ai/v1/models",
 	"inferway": "https://api.inferway.ai/v1/models",
+	"mlai":     "https://code.ml.ai/api/model/v1/models",
 }
 
 // modelsListHeaders carries the extra headers one live-catalogue endpoint
@@ -1408,9 +1409,11 @@ var KnownProviders = map[string]ProviderConfig{
 		ImageURL: "http://localhost:7860/sdapi/v1/txt2img",
 	},
 	"searxng": {
-		BaseURL:      "http://localhost:4000/search",
-		NoAuth:       true,
-		SearchURL:    "http://localhost:4000/search",
+		BaseURL: "http://localhost:4000/search",
+		NoAuth:  true,
+		// format=json is required: the image serves HTML by default, and the
+		// gateway needs the machine-readable results.
+		SearchURL:    "http://localhost:4000/search?format=json",
 		SearchMethod: "GET",
 	},
 	"comfyui": {
@@ -1576,6 +1579,11 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"inferway": {
 		BaseURL:    "https://api.inferway.ai/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	"mlai": {
+		BaseURL:    "https://code.ml.ai/api/model/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},

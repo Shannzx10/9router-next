@@ -306,6 +306,7 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Delete("/api/connections/{id}/token-stock", dashH.HandleDeleteConnectionTokenStock)
 	// The daily free allowance (Inferway): same mirroring rule as above.
 	r.Get("/api/connections/daily-quota", dashH.HandleGetProviderDailyQuota)
+	r.Get("/api/connections/mlai-usage", dashH.HandleGetMlaiUsage)
 	r.Post("/api/connections/model-assignment", dashH.HandleAssignPerKeyModels)
 	r.Put("/api/connections/{id}", dashH.HandleUpdateConnection)
 	r.Put("/api/providers/{id}", dashH.HandleUpdateConnection)
@@ -454,6 +455,9 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	// DELETE /api/models/custom/{key}.
 	r.Delete("/api/providers/{id}/models", dashH.HandleDeleteProviderModels)
 	r.Get("/api/providers/{id}/overrides", dashH.HandleGetProviderOverrides)
+	// Cited-source favicons are fetched by the gateway, never by the browser
+	// from a third-party origin (§6.G).
+	r.Get("/api/providers/favicon", dashH.HandleProviderFavicon)
 	r.Put("/api/providers/{id}/overrides", dashH.HandleSaveProviderOverrides)
 	// Per-model capability overrides. Registered here as well as in
 	// dashboard.RegisterRoutes because that table is mounted by tests only: a
@@ -668,6 +672,8 @@ func mountOAuthRoutes(r interface {
 	// agy-acp: same Google consumer OAuth client, its own connection rows.
 	r.Get("/api/oauth/agy-acp/authorize", oauthH.HandleAGYACPAuthorize)
 	r.Post("/api/oauth/agy-acp/exchange", oauthH.HandleAGYACPExchange)
+	r.Get("/api/oauth/mlai/authorize", oauthH.HandleMlaiAuthorize)
+	r.Post("/api/oauth/mlai/exchange", oauthH.HandleMlaiExchange)
 	r.Get("/api/oauth/cline/authorize", oauthH.HandleClineAuthorize)
 	r.Post("/api/oauth/cline/exchange", oauthH.HandleClineExchange)
 	r.Get("/api/oauth/pkce/authorize", oauthH.HandlePKCEAuthorize)
@@ -982,6 +988,11 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	// reachable with a valid API key or the local CLI token (upstream parity).
 	// It reads the cache through the engine's chat handler: versionH was built
 	// before any traffic, so the cache on that instance never fills.
+	// The playground's web-search tool runs on the dashboard session: the
+	// public /search lane is mounted under RequireApiKey, and the playground is
+	// deliberately keyless. A dashboard-scoped media handler serves it (the
+	// same nil-token-saver shape as the dashboard probes above).
+	playgroundMediaH := media.NewMediaHandler(repo, nil, engineChatH)
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireDashboardAuth(repo))
 		// The audit trail records every mutating dashboard request (plus the
@@ -991,6 +1002,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		// "auditing off" for a router built by hand in a unit test.
 		r.Use(dashboard.AuditMiddleware(repo))
 		SetupDashboardRoutes(r, repo, engineChatH)
+		r.Post("/api/playground/search", playgroundMediaH.HandleSearch)
 		// The log itself: list, export, verify the chain, and the recorder
 		// counters. Mounted in this group (not inside SetupDashboardRoutes) so
 		// the endpoints are present in a production boot even though the tests
