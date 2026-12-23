@@ -1069,6 +1069,14 @@ func init() {
 		"qwen/qwen4-35b-a3b-uncensored": {ContextWindow: 1048576, MaxOutput: 262144},
 	}
 
+	// ML AI Code (code.ml.ai): the vendor documents mlai-code as a 1M-context
+	// multimodal reasoning model (vision + thinking verified live per the
+	// installation guide). MaxOutput is deliberately left unset — the guide
+	// publishes no output cap — so the resolver does not invent one.
+	providerCapabilities["mlai"] = map[string]Capabilities{
+		"mlai-code": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1048576},
+	}
+
 	// llama-3.3-70b / llama-3.2-3b / Hermes-3 / QwQ carry the vendor 131072
 	// window (models.dev openrouter meta-llama entries); the reseller lanes
 	// (hyperbolic/nebius/fireworks/cerebras/openadapter/venice) had no row and

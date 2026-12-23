@@ -45,6 +45,21 @@ const oauthEndpoints = {
       method: 'POST',
       body: JSON.stringify({ provider, code, codeVerifier, redirectUri, name }),
     }),
+  // ML AI Code: PKCE browser login -> device token -> minted 12-hour run token.
+  // The run token is stored as the API key; the device token is stored so the
+  // gateway renews it automatically before expiry and on 401.
+  mlaiAuthorize: () =>
+    request<{ url: string; authUrl: string; state: string; codeVerifier: string; codeChallenge: string; redirectUri: string }>(
+      '/api/oauth/mlai/authorize'
+    ),
+  mlaiExchange: (code: string, codeVerifier: string, name?: string) =>
+    request<{ status: string; id?: string; connectionId: string; name?: string; expiresAt?: string; error?: string }>(
+      '/api/oauth/mlai/exchange',
+      {
+        method: 'POST',
+        body: JSON.stringify({ code, codeVerifier, name }),
+      }
+    ),
   // MiniMax Code lease auth: borrow the desktop app's sign-in over its local
   // broker instead of a browser login. No refresh token is stored.
   minimaxLeaseStatus: (providerId: string, dataDir?: string) =>

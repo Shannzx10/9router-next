@@ -136,18 +136,18 @@ func TestEnsureClaudeMessages_UnrepresentableImageDropped(t *testing.T) {
 
 func TestConvertClaudeImageParts_NoImageIsUntouched(t *testing.T) {
 	in := []any{map[string]any{"type": "text", "text": "hi"}}
-	out := convertClaudeImageParts(in).([]any)
+	out := convertClaudeMediaParts(in).([]any)
 	if len(out) != 1 || &out[0] != &in[0] {
 		t.Fatalf("a content array without images must be returned as-is")
 	}
-	if convertClaudeImageParts("plain") != "plain" {
+	if convertClaudeMediaParts("plain") != "plain" {
 		t.Fatalf("string content must be returned as-is")
 	}
 }
 
 func TestConvertClaudeImageParts_DoesNotMutateInput(t *testing.T) {
 	in := []any{map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:image/png;base64," + pngB64}}}
-	_ = convertClaudeImageParts(in)
+	_ = convertClaudeMediaParts(in)
 	if in[0].(map[string]any)["type"] != "image_url" {
 		t.Fatalf("input was mutated: %#v", in)
 	}
@@ -169,7 +169,7 @@ func TestEnsureClaudeMessages_AllDroppedUserTurnIsRemoved(t *testing.T) {
 		if c, ok := m.(map[string]any)["content"].([]any); ok && len(c) == 0 {
 			t.Fatalf("message %d still has empty content: %#v", i, msgs)
 		}
-		if _, leaked := m.(map[string]any)[imageEmptiedMarker]; leaked {
+		if _, leaked := m.(map[string]any)[mediaEmptiedMarker]; leaked {
 			t.Fatalf("internal marker leaked into message %d: %#v", i, m)
 		}
 	}
@@ -193,7 +193,7 @@ func TestEnsureClaudeMessages_AllDroppedOnlyTurnIsKept(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("an emptied-only conversation must keep its turn, got %#v", msgs)
 	}
-	if _, leaked := msgs[0].(map[string]any)[imageEmptiedMarker]; leaked {
+	if _, leaked := msgs[0].(map[string]any)[mediaEmptiedMarker]; leaked {
 		t.Fatalf("internal marker leaked: %#v", msgs[0])
 	}
 }
@@ -209,13 +209,13 @@ func TestEnsureClaudeMessages_PartiallyDroppedTurnSurvives(t *testing.T) {
 
 // A message the client itself sent with an empty array is not ours to repair.
 func TestEmptiedByImageDrop_ClientEmptyArrayIsNotReported(t *testing.T) {
-	if emptiedByImageDrop([]any{}, []any{}) {
+	if emptiedByMediaDrop([]any{}, []any{}) {
 		t.Fatalf("a client-sent empty array must not be reported as emptied by the drop")
 	}
-	if emptiedByImageDrop("plain", "plain") {
+	if emptiedByMediaDrop("plain", "plain") {
 		t.Fatalf("string content must not be reported")
 	}
-	if !emptiedByImageDrop([]any{map[string]any{"type": "image_url"}}, []any{}) {
+	if !emptiedByMediaDrop([]any{map[string]any{"type": "image_url"}}, []any{}) {
 		t.Fatalf("an array reduced to nothing must be reported")
 	}
 }

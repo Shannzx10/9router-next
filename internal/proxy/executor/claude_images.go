@@ -53,26 +53,65 @@ func claudeImageBlock(part map[string]any) (block map[string]any, ok bool) {
 	return nil, false
 }
 
-// convertClaudeImageParts rewrites every OpenAI `image_url` part of a content
-// array into a Claude `image` block, and returns the content unchanged when it
-// is not an array or holds none. It never mutates its input.
+// claudeDocumentBlock converts one OpenAI `file` content part into the Claude
+// Messages API document block for an inline PDF:
 //
-// Anthropic rejects the OpenAI shape with
+//	{"type":"file","file":{"file_data":"data:application/pdf;base64,..."}}
+//	  -> {"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"..."}}
+//
+// Mirrors upstream open-sse/translator/request/openai-to-claude.js (FILE
+// branch, merged v0.6.5): only application/pdf is representable as a Claude
+// document. Any other mime (or a malformed data URI) returns ok=false and the
+// part is dropped rather than forwarded — Anthropic rejects a `file` tag and a
+// non-PDF document poisons every later turn of the session.
+func claudeDocumentBlock(part map[string]any) (block map[string]any, ok bool) {
+	file, isMap := part["file"].(map[string]any)
+	if !isMap {
+		return nil, false
+	}
+	fileData, _ := file["file_data"].(string)
+	rest, found := strings.CutPrefix(strings.TrimSpace(fileData), "data:")
+	if !found {
+		return nil, false
+	}
+	meta, data, found := strings.Cut(rest, ",")
+	mediaType, params, _ := strings.Cut(meta, ";")
+	if !found || params != "base64" || mediaType != "application/pdf" || data == "" {
+		return nil, false
+	}
+	return map[string]any{
+		"type": "document",
+		"source": map[string]any{
+			"type":       "base64",
+			"media_type": mediaType,
+			"data":       data,
+		},
+	}, true
+}
+
+// convertClaudeMediaParts rewrites every OpenAI `image_url` part of a content
+// array into a Claude `image` block and every OpenAI `file` part into a Claude
+// `document` block, returning the content unchanged when it is not an array or
+// holds none. It never mutates its input.
+//
+// Anthropic rejects the OpenAI shapes with
 // "messages.<n>.content.<i>: Input tag 'image_url' found using 'type' does not
-// match any of the expected tags", and because the message stays in the
-// client's history, every later request of the conversation failed too. A part
-// Claude cannot represent (see claudeImageBlock) is dropped rather than
-// forwarded: forwarding it would only reproduce that 400 for the whole session.
+// match any of the expected tags" (and likewise for `file`), and because the
+// message stays in the client's history, every later request of the
+// conversation failed too. A part Claude cannot represent (see
+// claudeImageBlock / claudeDocumentBlock) is dropped rather than forwarded:
+// forwarding it would only reproduce that 400 for the whole session.
 // Used for user turns, replayed assistant turns, and tool_result content, which
-// all accept image blocks.
-func convertClaudeImageParts(content any) any {
+// all accept image and document blocks.
+func convertClaudeMediaParts(content any) any {
 	parts, ok := content.([]any)
 	if !ok {
 		return content
 	}
 	changed := false
 	for _, p := range parts {
-		if m, isMap := p.(map[string]any); isMap && m["type"] == "image_url" {
+		m, isMap := p.(map[string]any)
+		if isMap && (m["type"] == "image_url" || m["type"] == "file") {
 			changed = true
 			break
 		}
@@ -83,28 +122,38 @@ func convertClaudeImageParts(content any) any {
 	out := make([]any, 0, len(parts))
 	for _, p := range parts {
 		m, isMap := p.(map[string]any)
-		if !isMap || m["type"] != "image_url" {
+		if !isMap {
 			out = append(out, p)
 			continue
 		}
-		if block, ok := claudeImageBlock(m); ok {
-			out = append(out, block)
+		switch m["type"] {
+		case "image_url":
+			if block, ok := claudeImageBlock(m); ok {
+				out = append(out, block)
+			}
+		case "file":
+			if block, ok := claudeDocumentBlock(m); ok {
+				out = append(out, block)
+			}
+		default:
+			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// imageEmptiedMarker tags an intermediate message whose content array held
-// only image parts that Claude cannot represent, so convertClaudeImageParts left
-// it with nothing. It never reaches the wire: dropImageEmptiedMessages removes
-// the message, or the marker, before the body is built.
-const imageEmptiedMarker = "\x00imageEmptied"
+// mediaEmptiedMarker tags an intermediate message whose content array held
+// only media parts (image/file) that Claude cannot represent, so
+// convertClaudeMediaParts left it with nothing. It never reaches the wire:
+// dropMediaEmptiedMessages removes the message, or the marker, before the body
+// is built.
+const mediaEmptiedMarker = "\x00mediaEmptied"
 
-// emptiedByImageDrop reports whether converting `before` into `after` removed
-// every part: a non-empty array of image parts that all turned out to be
+// emptiedByMediaDrop reports whether converting `before` into `after` removed
+// every part: a non-empty array of media parts that all turned out to be
 // unrepresentable. A message the client itself sent with an empty array is not
 // ours to repair and is not reported.
-func emptiedByImageDrop(before, after any) bool {
+func emptiedByMediaDrop(before, after any) bool {
 	in, ok := before.([]any)
 	if !ok || len(in) == 0 {
 		return false
@@ -113,7 +162,7 @@ func emptiedByImageDrop(before, after any) bool {
 	return ok && len(out) == 0
 }
 
-// dropImageEmptiedMessages removes the messages convertClaudeImageParts emptied.
+// dropMediaEmptiedMessages removes the messages convertClaudeMediaParts emptied.
 // Anthropic rejects `content: []` ("messages.<n>: content must not be empty"),
 // and the bad turn stays in the client's history, so every later request of the
 // conversation fails the same way. Only messages emptied by this conversion are
@@ -124,22 +173,22 @@ func emptiedByImageDrop(before, after any) bool {
 // marker): an empty `messages` array is its own rejection, and the caller that
 // sent only unrepresentable images should get the provider's reason rather than
 // a silently rewritten request.
-func dropImageEmptiedMessages(messages []map[string]any) []map[string]any {
+func dropMediaEmptiedMessages(messages []map[string]any) []map[string]any {
 	kept := make([]map[string]any, 0, len(messages))
 	for _, m := range messages {
-		if m[imageEmptiedMarker] != nil {
+		if m[mediaEmptiedMarker] != nil {
 			continue
 		}
 		kept = append(kept, m)
 	}
 	if len(kept) == 0 {
 		for _, m := range messages {
-			delete(m, imageEmptiedMarker)
+			delete(m, mediaEmptiedMarker)
 		}
 		return messages
 	}
 	for _, m := range kept {
-		delete(m, imageEmptiedMarker)
+		delete(m, mediaEmptiedMarker)
 	}
 	return kept
 }

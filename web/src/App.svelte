@@ -821,7 +821,7 @@
               <PoliciesView />
             {:else if activeTab === 'models'}
               {#await import('./components/ModelsView.svelte') then mod}
-                <mod.default navigate={(tab) => navigate(tab)} />
+                <mod.default navigate={(tab) => navigate(tab)} {providerNodes} />
               {/await}
             {:else if activeTab === 'jailbreak'}
               {#await import('./components/JailbreakView.svelte') then mod}

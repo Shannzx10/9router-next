@@ -102,6 +102,26 @@ export interface DailyQuotaResponse {
   resetsAt: string
   connections: DailyQuotaConnection[]
 }
+/** GET /api/connections/mlai-usage?provider=mlai */
+export interface MlaiUsageConnection {
+  id: string
+  name: string
+  isActive: boolean
+  /** Fresh (uncached) input + output tokens in the current run. */
+  used: number
+  /** Cached prompt tokens reused in the current run (not counted in used). */
+  cached: number
+  remaining: number
+  usedPct: number
+  runStartedAt: string
+  expiresAt?: string
+}
+export interface MlaiUsageResponse {
+  provider: string
+  /** Token allowance for one run token (40,000,000 for ML AI). */
+  limit: number
+  connections: MlaiUsageConnection[]
+}
 
 export interface Combo {
   id: string
@@ -153,6 +173,7 @@ export interface ComboRulesPreview {
 /** Resolved server-side capabilities for one catalog model. */
 export interface ModelCaps {
   vision: boolean
+  pdf: boolean
   search: boolean
   reasoning: boolean
   /** Uncensored / unrestricted — accepts prompts a filtered model refuses. */

@@ -139,10 +139,10 @@ func isLLMModelEntry(outputAlias, staticAlias, providerID, modelID string, fromC
 	return isLLMModelID(modelID)
 }
 
-// nonLLMServiceKinds mirrors upstream MODEL_TYPE_TO_KIND: only these six kinds
-// leave the llm list. A kind outside this set (e.g. the `systemone` marker
-// some registry entries carry) is treated as an LLM, exactly like
-// modelKind() → `MODEL_TYPE_TO_KIND[k] || LLM_KIND`.
+// nonLLMServiceKinds lists the kinds that leave the llm list. A kind outside
+// this set (e.g. the `systemone` marker some registry entries carry) is
+// treated as an LLM, exactly like modelKind() → `MODEL_TYPE_TO_KIND[k] ||
+// LLM_KIND`. webSearch/webFetch are search seats, not chat models.
 var nonLLMServiceKinds = map[string]bool{
 	"image":       true,
 	"tts":         true,
@@ -150,6 +150,10 @@ var nonLLMServiceKinds = map[string]bool{
 	"stt":         true,
 	"imagetotext": true,
 	"video":       true,
+	// Search/fetch seats answer /v1/search and /v1/scrape, not chat
+	// completions; they must not appear in the /v1/models LLM listing.
+	"websearch": true,
+	"webfetch":  true,
 }
 
 func isLLMServiceKind(kind string) bool {
@@ -772,8 +776,29 @@ func (h *ChatHandler) appendConnectionModels(
 	// has not pinned enabledModels on the connection. A nil conn is the
 	// noAuth fake connection (upstream's {id: "noauth"} placeholder): it has
 	// no data to parse and no credentials, so it goes straight to static.
+	//
+	// A compatible node whose operator registered custom models has already
+	// curated its catalogue (the "Available Models" list). Asking its /models
+	// feed anyway would publish every model the endpoint advertises on top of
+	// those rows — the Models page and /v1/models must list only the models the
+	// operator added, same as the Playground model picker. Nodes with no
+	// custom LLM rows still get the live feed discovery.
+	hasConfiguredCustomModels := false
+	if isCompatibleProviderID(providerID) {
+		for _, key := range []string{staticAlias, outputAlias, providerID} {
+			for _, cm := range customs[key] {
+				if cm != nil && strings.TrimSpace(cm.ID) != "" && isLLMCustomModel(cm.Type) {
+					hasConfiguredCustomModels = true
+					break
+				}
+			}
+			if hasConfiguredCustomModels {
+				break
+			}
+		}
+	}
 	liveByID := make(map[string]LiveModel)
-	if len(ids) == 0 && conn != nil && !providers.IsCuratedCatalog(providerID) {
+	if len(ids) == 0 && conn != nil && !providers.IsCuratedCatalog(providerID) && !hasConfiguredCustomModels {
 		for _, live := range h.resolveLiveCatalog(ctx, conn, &sharedData, providerID) {
 			liveByID[live.ID] = live
 			ids = append(ids, live.ID)

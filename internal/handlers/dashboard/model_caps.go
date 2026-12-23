@@ -41,6 +41,7 @@ func isModelFree(provider, modelID string) bool {
 // dashboard uses for the "Thinking: <level>" picker and the "(level)" suffix.
 type modelCaps struct {
 	Vision         bool     `json:"vision"`
+	PDF            bool     `json:"pdf"`
 	Search         bool     `json:"search"`
 	Reasoning      bool     `json:"reasoning"`
 	Jailbreak      bool     `json:"jailbreak"`
@@ -81,6 +82,7 @@ func (h *DashboardHandler) HandleGetModelCaps(w http.ResponseWriter, r *http.Req
 		detail := providers.GetCapabilitiesDetailForModel(resolved, model)
 		entry := modelCaps{
 			Vision:        detail.Vision,
+			PDF:           detail.PDF,
 			Search:        detail.Search,
 			Reasoning:     detail.Reasoning,
 			Jailbreak:     detail.Jailbreak,
@@ -161,6 +163,7 @@ func (h *DashboardHandler) customModelCaps(provider, resolved string, staticMode
 		detail := providers.GetCapabilitiesDetailForModel(cm.ProviderAlias, cm.ID)
 		entry := modelCaps{
 			Vision:        detail.Vision,
+			PDF:           detail.PDF,
 			Search:        detail.Search,
 			Reasoning:     detail.Reasoning,
 			Jailbreak:     detail.Jailbreak,

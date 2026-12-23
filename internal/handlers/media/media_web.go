@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"sort"
 	"strings"
 
 	"9router/proxy/internal/handlerutil"
@@ -15,7 +17,12 @@ import (
 	"9router/proxy/internal/proxy"
 )
 
-// defaultWebSearchModel returns "search-combo" if available, then any webSearch combo, then falls back to tavily/search.
+// defaultWebSearchModel returns "search-combo" if available, then any
+// webSearch combo, then the first registry web-search provider's model
+// (SearXNG needs no credential and is enabled by default). Empty means none
+// exists, and the caller answers with a sentence that says so: the old
+// "gpt-4o" fallback produced "could not resolve model: gpt-4o", which tells
+// an operator nothing about web search being unconfigured.
 func (h *MediaHandler) defaultWebSearchModel() string {
 	if h.Repo != nil {
 		if combo, err := h.Repo.GetComboByName("search-combo"); err == nil && combo != nil && combo.Models != "" {
@@ -29,7 +36,27 @@ func (h *MediaHandler) defaultWebSearchModel() string {
 			}
 		}
 	}
-	return "gpt-4o"
+	return fallbackWebSearchModel()
+}
+
+// fallbackWebSearchModel names the first registry provider that can answer a
+// web search with no credential, as "<provider>/<model>". Sorted so map
+// iteration cannot make the choice wobble between requests.
+func fallbackWebSearchModel() string {
+	ids := make([]string, 0, 4)
+	for id, meta := range providers.ProviderRegistry {
+		if !meta.NoAuth || !slices.Contains(meta.ServiceKinds, "webSearch") {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if models := providers.GetProviderModels(id); len(models) > 0 {
+			return id + "/" + models[0]
+		}
+	}
+	return ""
 }
 
 // defaultWebFetchModel returns "fetch-combo" if available, then any webFetch combo, then falls back to jina-reader.
@@ -58,7 +85,13 @@ func (h *MediaHandler) HandleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
-	h.forwardMediaRequest(w, r, body, h.defaultWebSearchModel(), "/v1/search")
+	modelName := h.defaultWebSearchModel()
+	if modelName == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest,
+			"no web search model is available: connect a web search provider (e.g. SearXNG) or create a webSearch combo")
+		return
+	}
+	h.forwardMediaRequest(w, r, body, modelName, "/v1/search")
 }
 
 // HandleScrape handles /v1/scrape.

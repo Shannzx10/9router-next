@@ -154,11 +154,11 @@
     disabled={disabled}
     onclick={() => (open = !open)}
     onkeydown={onKeydown}
-    class="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-main shadow-sm transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 sm:px-3 sm:text-sm {fullWidth
-      ? 'w-full justify-center py-2.5 text-sm'
+    class="inline-flex items-center gap-2 rounded-xl text-xs font-medium text-text-main transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 sm:text-sm {fullWidth
+      ? 'w-full justify-center border border-border bg-surface px-2.5 py-2.5 shadow-sm hover:bg-surface-2 sm:px-3'
       : iconOnly
-        ? 'w-9 justify-center bg-transparent px-0 py-0 shadow-none'
-        : ''}"
+        ? 'size-8 justify-center border border-transparent bg-transparent px-0 py-0 shadow-none hover:bg-surface-2'
+        : 'border border-border bg-surface px-2.5 py-1.5 shadow-sm hover:bg-surface-2 sm:px-3'}"
   >
     <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">
       {triggerIcon}

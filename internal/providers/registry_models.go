@@ -86,7 +86,9 @@ var ProviderModels = map[string][]string{
 	"cx":          {"gpt-6.2-sol", "gpt-6.2-sol[1m]", "gpt-6.2-astra", "gpt-6.2-astra[1m]", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-astra[1m]", "gpt-6-sol", "gpt-6-sol[1m]", "gpt-6-luna", "gpt-6-luna[1m]", "gpt-5.6-sol", "gpt-5.6-sol[1m]", "gpt-5.6-sol-review", "gpt-5.6-terra", "gpt-5.6-terra[1m]", "gpt-5.6-terra-review", "gpt-5.6-luna", "gpt-5.6-luna[1m]", "gpt-5.6-luna-review", "gpt-daybreak-blue-latest", "gpt-reserve", "codex-auto-review", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.5", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2", "gpt-image-1.5", "gpt-5.6-sol-image", "gpt-5.6-terra-image", "gpt-5.6-luna-image", "transcribe"},
 	"deepgram":    {"nova-3", "nova-2", "whisper-large", "nova"},
 	"subq":        {"subq-savant-1.4"},
+	"searxng":     {"search"},
 	"inferway":    {"qwen/qwen4-35b-a3b-uncensored"},
+	"mlai":        {"mlai-code"},
 	"deepseek":    {"deepseek-v4-pro", "deepseek-v4-pro-max", "deepseek-v4-pro-none", "deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-flash", "deepseek-chat", "deepseek-reasoner"},
 	// deepseek-web mirrors OmniRoute
 	// open-sse/config/providers/registry/deepseek/web/index.ts. These ids belong
@@ -300,6 +302,12 @@ var ProviderModels = map[string][]string{
 // filters on it (modelKind() in src/app/api/v1/models/route.js); without it here
 // media models would leak into the LLM list.
 var ProviderModelKinds = map[string]map[string]string{
+	// SearXNG is a web-search seat, not a chat model: classify its `search`
+	// model so /v1/models (the LLM listing) does not advertise it. The
+	// /v1/search lane still resolves searxng/search through ProviderModels.
+	"searxng": {
+		"search": "webSearch",
+	},
 	"grok-web": {
 		"grok-image": "image",
 		"grok-video": "video",
