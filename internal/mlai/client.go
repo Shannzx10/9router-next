@@ -226,7 +226,7 @@ func (c *Client) post(ctx context.Context, path, bearer string, payload any) ([]
 	if err != nil {
 		return nil, fmt.Errorf("mlai: request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
 	if err != nil {
 		return nil, fmt.Errorf("mlai: read response: %w", err)

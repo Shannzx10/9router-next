@@ -199,7 +199,12 @@ func ReadJSONL(path string) ([]string, []map[string]any, error) {
 // chunks of BatchSize inside a transaction, so re-running against a
 // partially-populated database is safe.
 func Import(ctx context.Context, dsn, dir string) ([]string, error) {
-	db, err := sql.Open("pgx", dsn)
+	// Open through the db package's connector so the ? -> $n placeholder
+	// rebind layer wraps the connection. Schema bootstrap and its policy
+	// template seeding issue SQLite-style ? queries; a raw sql.Open("pgx")
+	// bypassed that wrapper and PostgreSQL rejected the first seed INSERT
+	// with "syntax error at or near ,".
+	db, err := coredb.OpenDatabase(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("dbmigrate: open pg: %w", err)
 	}

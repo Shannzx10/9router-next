@@ -45,12 +45,18 @@ func TestImportPreservesSeededValues(t *testing.T) {
 
 	// Fresh target DB: isolate with a unique schema via search_path is not
 	// possible for a DSN, so clear the two seeded tables before the run.
-	pg, err := sql.Open("pgx", dsn)
+	pg, err := coredb.OpenDatabase(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pg.Close()
-	if _, err := pg.Exec(`DELETE FROM settings; DELETE FROM _meta`); err != nil {
+	if err := coredb.EnsureSchemaPostgres(pg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Exec(`DELETE FROM settings`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Exec(`DELETE FROM _meta`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Import(context.Background(), dsn, dump); err != nil {
@@ -89,13 +95,15 @@ func TestResetSequencesSkipsTextPrimaryKey(t *testing.T) {
 	if dsn == "" {
 		t.Skip("TEST_PG_DSN not set; needs a live PostgreSQL")
 	}
-	pg, err := sql.Open("pgx", dsn)
+	pg, err := coredb.OpenDatabase(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pg.Close()
-	if _, err := pg.Exec(`DROP TABLE IF EXISTS dbmigrate_text_pk;
-		CREATE TABLE dbmigrate_text_pk (id TEXT PRIMARY KEY, data TEXT)`); err != nil {
+	if _, err := pg.Exec(`DROP TABLE IF EXISTS dbmigrate_text_pk`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Exec(`CREATE TABLE dbmigrate_text_pk (id TEXT PRIMARY KEY, data TEXT)`); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = pg.Exec(`DROP TABLE dbmigrate_text_pk`) }()

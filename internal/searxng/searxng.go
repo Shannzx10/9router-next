@@ -22,7 +22,7 @@ import (
 
 const (
 	// DefaultPort is where the gateway's searxng registry entry points.
-	DefaultPort = 4000
+	DefaultPort   = 4000
 	containerName = "9router-searxng"
 )
 
