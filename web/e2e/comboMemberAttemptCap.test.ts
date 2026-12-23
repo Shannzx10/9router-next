@@ -20,9 +20,8 @@ function capInput(page: Page) {
   return page.locator('#combo-member-cap')
 }
 
-function settingsGet(page: Page) {
-  return (r: { url(): string; request(): { method(): string }; ok(): boolean }) =>
-    r.url().includes('/api/settings') && r.request().method() === 'GET' && r.ok()
+function isSettingsGet(r: { url(): string; request(): { method(): string }; ok(): boolean }) {
+  return r.url().includes('/api/settings') && r.request().method() === 'GET' && r.ok()
 }
 
 /** Wait for the settings view to finish loading the seeded value. */
@@ -38,7 +37,7 @@ async function openSettings(page: Page, expectValue: string): Promise<void> {
 
 /** Reload, wait for the settings view and return what the API persisted. */
 async function reloadSettings(page: Page): Promise<Record<string, unknown>> {
-  const loaded = page.waitForResponse(settingsGet(page))
+  const loaded = page.waitForResponse(isSettingsGet)
   await page.reload()
   await loaded
   await capInput(page).waitFor()
