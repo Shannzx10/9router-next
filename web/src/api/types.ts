@@ -102,6 +102,26 @@ export interface DailyQuotaResponse {
   resetsAt: string
   connections: DailyQuotaConnection[]
 }
+/** GET /api/connections/mlai-usage?provider=mlai */
+export interface MlaiUsageConnection {
+  id: string
+  name: string
+  isActive: boolean
+  /** Fresh (uncached) input + output tokens in the current run. */
+  used: number
+  /** Cached prompt tokens reused in the current run (not counted in used). */
+  cached: number
+  remaining: number
+  usedPct: number
+  runStartedAt: string
+  expiresAt?: string
+}
+export interface MlaiUsageResponse {
+  provider: string
+  /** Token allowance for one run token (40,000,000 for ML AI). */
+  limit: number
+  connections: MlaiUsageConnection[]
+}
 
 export interface Combo {
   id: string
@@ -153,6 +173,7 @@ export interface ComboRulesPreview {
 /** Resolved server-side capabilities for one catalog model. */
 export interface ModelCaps {
   vision: boolean
+  pdf: boolean
   search: boolean
   reasoning: boolean
   /** Uncensored / unrestricted — accepts prompts a filtered model refuses. */
@@ -215,6 +236,39 @@ export interface APIKey {
 }
 
 export type BudgetPeriod = 'daily' | 'weekly' | 'monthly' | 'total'
+
+/** One permission a Developer API management token can hold. */
+export interface DeveloperScope {
+  id: string
+  label: string
+  description: string
+}
+
+/**
+ * A Developer API management token (`9rd_…`). The secret is only present in
+ * the create response (`token`); list responses never carry it or its hash.
+ */
+export interface DeveloperToken {
+  id: string
+  name: string
+  /** First 12 characters of the secret, e.g. `9rd_AbCdEfGh`. */
+  prefix: string
+  /**
+   * Stored plaintext token, returned to the operator list response so the
+   * dashboard can mask, reveal and copy it like an API key. Empty for tokens
+   * minted before the column existed.
+   */
+  token?: string
+  scopes: string[]
+  createdAt: string
+  lastUsedAt?: string
+  expiresAt?: string
+}
+
+/** POST /api/developer/tokens response: `token` is shown exactly once. */
+export interface DeveloperTokenCreated extends DeveloperToken {
+  token: string
+}
 
 /**
  * A key policy: the single reusable bundle of limits every API key is

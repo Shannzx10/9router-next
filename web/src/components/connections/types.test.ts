@@ -110,6 +110,10 @@ describe('getIconPath', () => {
     expect(getIconPath('qdteam')).toBe('/providers/qoder-cn.png')
   })
 
+  test('cache-busts revised provider artwork', () => {
+    expect(getIconPath('mlai')).toBe('/providers/mlai.png?v=2')
+  })
+
   test('keeps the generic glyphs for compatible nodes and unknown ids', () => {
     expect(getIconPath('openai-compatible-chat-x')).toBe('/providers/oai-cc.png')
     expect(getIconPath('openai-compatible-chat-x', 'responses')).toBe('/providers/oai-r.png')

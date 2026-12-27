@@ -99,6 +99,8 @@
   import TokenStockBars from './TokenStockBars.svelte'
   import DailyQuotaCard from './DailyQuotaCard.svelte'
   import DailyQuotaBars from './DailyQuotaBars.svelte'
+  import MlaiUsageCard from './MlaiUsageCard.svelte'
+  import MlaiUsageBars from './MlaiUsageBars.svelte'
   import TokenStockSummaryCard from './TokenStockSummaryCard.svelte'
   import ModelImportPreview from './ModelImportPreview.svelte'
   import { buildImportPreviewActiveIds, type ImportPreviewModel } from './modelImportPreview'
@@ -106,7 +108,7 @@
   import { buildEditedRow, pruneDisabledAfterDelete } from '../../lib/customModelEdit'
   import AddCustomModelModal, { type ModelCaps as ModelCapModes } from './AddCustomModelModal.svelte'
   import { nodeLimitsDraftOf, nodeLimitsSummary, nodeLimitsUsageSummary } from '../../lib/node-limits'
-  import type { ProviderNodeLimitsPatch, DailyQuotaResponse } from '../../api/client'
+  import type { ProviderNodeLimitsPatch, DailyQuotaResponse, MlaiUsageResponse } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { PauseCircle } from 'lucide-svelte'
@@ -194,6 +196,8 @@
   let noticeButtonUrl = $derived(providerNoticeApiKeyUrl || providerWebsite)
   let isOAuth = $derived(selectedCatalogItem?.category === 'oauth')
   let isClineOAuth = $derived(providerId === 'cline' || providerId === 'clinepass')
+  let isMlaiOAuth = $derived(providerId === 'mlai')
+  let isCallbackPasteOAuth = $derived(isClineOAuth || isMlaiOAuth)
   let isPKCEOAuth = $derived(providerId === 'claude' || providerId === 'codex' || providerId === 'xai' || providerId === 'gitlab')
   let isAuthCodeOAuth = $derived(providerId === 'gemini-cli' || providerId === 'iflow' || providerId === 'autoclaw')
   let isCustomOAuth = $derived(providerId === 'trae' || providerId === 'windsurf' || providerId === 'zed')
@@ -399,6 +403,30 @@
     if (providerId !== 'inferway') return
     void tokenStockConnectionIds
     void loadDailyQuota()
+  })
+  // Estimated ML AI run-token budget usage: keyed on the connection set like
+  // the two estimates above, so a fresh login or removed key re-reads.
+  let mlaiUsage = $state<MlaiUsageResponse | null>(null)
+  let mlaiUsageById = $derived(
+    Object.fromEntries((mlaiUsage?.connections ?? []).map((c) => [c.id, c])),
+  )
+  async function loadMlaiUsage() {
+    if (providerId !== 'mlai') {
+      mlaiUsage = null
+      return
+    }
+    const pid = providerId
+    try {
+      const res = await api.getMlaiUsage(pid)
+      if (pid === providerId) mlaiUsage = res
+    } catch {
+      if (pid === providerId) mlaiUsage = null
+    }
+  }
+  $effect(() => {
+    if (providerId !== 'mlai') return
+    void tokenStockConnectionIds
+    void loadMlaiUsage()
   })
 
 
@@ -1055,6 +1083,8 @@
   let isConnecting = $state(false)
   let clineCodeVerifier = $state('')
   let clineRedirectUri = $state('')
+  let mlaiCodeVerifier = $state('')
+  let mlaiRedirectUri = $state('')
   let pkceCodeVerifier = $state('')
   let pkceState = $state('')
   let pkceRedirectUri = $state('')
@@ -1138,11 +1168,13 @@
     // Restore session values saved at authorize time.
     if (pending.verifier) {
       if (isClineOAuth) clineCodeVerifier = pending.verifier
+      else if (isMlaiOAuth) mlaiCodeVerifier = pending.verifier
       else if (isPKCEOAuth) pkceCodeVerifier = pending.verifier
       else customVerifier = pending.verifier
     }
     if (pending.redirectUri) {
       if (isClineOAuth) clineRedirectUri = pending.redirectUri
+      else if (isMlaiOAuth) mlaiRedirectUri = pending.redirectUri
       else pkceRedirectUri = pending.redirectUri
     }
     const extra = pending.extra || {}
@@ -2230,6 +2262,8 @@
       startFreebuffFlow()
     } else if (isClineOAuth) {
       openClineOAuth()
+    } else if (isMlaiOAuth) {
+      openMlaiOAuth()
     } else if (isPKCEOAuth) {
       openPKCEOAuth()
     } else if (isAuthCodeOAuth) {
@@ -2809,6 +2843,8 @@
     copiedAuthUrl = false
     clineCodeVerifier = ''
     clineRedirectUri = ''
+    mlaiCodeVerifier = ''
+    mlaiRedirectUri = ''
     showOAuthModal = true
   }
 
@@ -2828,6 +2864,25 @@
       }
     } catch (err) {
       notifications.error(`Failed to initiate authorization: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  async function openMlaiOAuth() {
+    oauthError = null
+    callbackInput = ''
+    copiedAuthUrl = false
+    try {
+      const res = await api.mlaiAuthorize()
+      oauthAuthUrl = res.url || res.authUrl
+      mlaiCodeVerifier = res.codeVerifier || ''
+      mlaiRedirectUri = res.redirectUri || ''
+      rememberPending({ state: res.state || '', verifier: mlaiCodeVerifier, redirectUri: mlaiRedirectUri })
+      showOAuthModal = true
+      if (typeof window !== 'undefined' && oauthAuthUrl) {
+        window.open(oauthAuthUrl, '_blank', 'width=600,height=700')
+      }
+    } catch (err) {
+      notifications.error(`Failed to initiate ML AI login: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -2914,6 +2969,24 @@
         } catch {
           break
         }
+      }
+      if (isMlaiOAuth) {
+        if (!mlaiCodeVerifier) {
+          oauthError = 'The ML AI login session has not been started yet. Close this modal and click Login again.'
+          return
+        }
+        try {
+          const res = await api.mlaiExchange(raw, mlaiCodeVerifier)
+          if (!res || (res as { error?: string })?.error || (res as { status?: string })?.status === 'error') {
+            oauthError = (res as { error?: string })?.error || 'Authorization failed'
+          } else {
+            showOAuthModal = false
+            onRefresh()
+          }
+        } catch (err) {
+          oauthError = err instanceof Error ? err.message : String(err)
+        }
+        return
       }
       if (isClineOAuth) {
         if (!clineCodeVerifier) {
@@ -3967,17 +4040,22 @@
   <!-- 1. Risk Notice (for OAuth / subscription providers whose registry
        notice is not already a risk notice of its own) -->
   {#if showGenericRiskBox}
-    <div class="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-yellow-500/10 border border-yellow-500/30">
-      <span class="material-symbols-outlined text-[16px] text-yellow-500 mt-0.5 shrink-0">warning</span>
-      <p class="text-xs text-red-600 dark:text-yellow-400 leading-relaxed">
-        ⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.
-      </p>
+    <div data-risk-notice class="flex flex-col gap-3 rounded-[10px] border border-yellow-500/25 bg-yellow-500/[0.07] p-3.5 sm:flex-row sm:items-center sm:gap-3.5">
+      <div class="flex min-w-0 flex-1 items-start gap-3">
+        <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-yellow-500/15 text-yellow-500">
+          <span class="material-symbols-outlined text-[18px]">warning</span>
+        </div>
+        <p class="min-w-0 flex-1 pt-1 text-xs leading-relaxed text-text-muted">
+          <span class="font-semibold text-yellow-600 dark:text-yellow-400">Risk Notice:</span>
+          This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.
+        </p>
+      </div>
     </div>
   {/if}
 
   <!-- 1b. Provider notice from upstream registry (apiKeyUrl → Get API Key button) -->
   {#if providerNoticeText}
-    <div class="flex flex-col gap-3 rounded-[10px] border border-blue-500/25 bg-blue-500/[0.07] p-3.5 sm:flex-row sm:items-center sm:gap-3.5">
+    <div data-provider-notice class="flex flex-col gap-3 rounded-[10px] border border-blue-500/25 bg-blue-500/[0.07] p-3.5 sm:flex-row sm:items-center sm:gap-3.5">
       <div class="flex min-w-0 flex-1 items-start gap-3">
         <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-500">
           <span class="material-symbols-outlined text-[18px]">info</span>
@@ -4200,6 +4278,9 @@
   {#if providerId === 'inferway'}
     <DailyQuotaCard quota={dailyQuota} />
   {/if}
+  {#if providerId === 'mlai'}
+    <MlaiUsageCard usage={mlaiUsage} />
+  {/if}
 
   <!-- 3. Connections Card -->
   <div class="bg-surface border border-border-subtle rounded-[10px] shadow-[var(--shadow-soft)] p-4 sm:p-5">
@@ -4407,7 +4488,7 @@
            connect button can never appear twice on the same card. -->
       <div class="flex flex-col items-center gap-2 px-4 py-8 text-center">
         <div class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <span class="material-symbols-outlined text-[20px]">{isOAuth ? 'lock' : 'key'}</span>
+          <span class="material-symbols-outlined text-[20px]">{isOAuth || providerId === 'mlai' ? 'lock' : 'key'}</span>
         </div>
         {#if isPerKeyProvider && modelTabConnections.length === 0}
           {@const emptyModelName = perKeyModelTabs.find((m) => m.id === activeModelTab)?.name}
@@ -4794,6 +4875,9 @@
               {#if providerId === 'inferway'}
                 <DailyQuotaBars row={dailyQuotaById[conn.id] ?? null} limit={dailyQuota?.limit ?? 0} />
               {/if}
+              {#if providerId === 'mlai'}
+                <MlaiUsageBars row={mlaiUsageById[conn.id] ?? null} limit={mlaiUsage?.limit ?? 40_000_000} />
+              {/if}
             </div>
           </div>
         {/if}
@@ -4861,6 +4945,15 @@
         >
           <span class="material-symbols-outlined text-[18px]">key</span>
           {apiKeyButtonLabel}
+        </button>
+      {:else if providerId === 'mlai'}
+        <button
+          type="button"
+          onclick={handleAddConnectionClick}
+          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-[18px]">login</span>
+          Login with ML AI
         </button>
       {:else if providerId === 'antigravity' || providerId === 'agy-acp'}
         <!-- A Google-consumer provider has no API key to "Add": the
@@ -5581,9 +5674,11 @@
             ? 'Authorization link & manual check'
             : isClineOAuth
               ? 'Log in via Cline, then paste the callback'
-              : oauthAuthUrl
-                ? 'Or paste callback URL manually'
-                : 'Manual token import'}
+              : isMlaiOAuth
+                ? 'Log in via ML AI, then paste the callback'
+                : oauthAuthUrl
+                  ? 'Or paste callback URL manually'
+                  : 'Manual token import'}
         </span>
         <div class="flex-1 h-px bg-border"></div>
       </div>
@@ -5711,7 +5806,7 @@
           <p class="text-sm font-medium mb-1">
             {providerId === 'freebuff'
               ? 'Step 2: Finish in the browser / paste URL / Code / Token'
-              : isClineOAuth
+              : isCallbackPasteOAuth
                 ? 'Step 2: Paste the callback URL here'
                 : oauthAuthUrl
                   ? 'Step 2: Paste the callback URL here'
@@ -5721,7 +5816,9 @@
             bind:value={callbackInput}
             placeholder={providerId === 'freebuff'
               ? 'https://freebuff.com/onboard?auth_code=... or paste authToken'
-              : `${dashboardCallback()}?code=...&state=...`}
+              : isMlaiOAuth
+                ? `${mlaiRedirectUri || 'http://127.0.0.1:38441/'}?code=...&state=...`
+                : `${dashboardCallback()}?code=...&state=...`}
             class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
           />
           <p class="text-[11px] text-text-muted mt-1">
@@ -5729,9 +5826,11 @@
               ? 'If the browser lands on /onboard, finish onboarding in the Freebuff tab, then paste the URL above or click Check & Connect.'
               : isClineOAuth
                 ? 'Log in via the Cline tab that opened — the connection completes automatically. If it fails, copy the redirect URL (containing code=...) here and click Connect.'
-                : oauthAuthUrl
-                  ? 'Complete the login in the browser tab — the connection completes automatically. If it fails, copy the full URL from the browser here.'
-                  : 'Paste the access token here, then click Connect.'}
+                : isMlaiOAuth
+                  ? 'Approve the login in the tab that opened. The browser will then land on a 127.0.0.1 address that fails to load — copy that full URL from the address bar, paste it above, and click Connect.'
+                  : oauthAuthUrl
+                    ? 'Complete the login in the browser tab — the connection completes automatically. If it fails, copy the full URL from the browser here.'
+                    : 'Paste the access token here, then click Connect.'}
           </p>
         </div>
         {/if}

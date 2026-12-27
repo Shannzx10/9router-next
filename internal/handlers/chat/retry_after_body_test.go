@@ -195,3 +195,17 @@ func TestRetryAfterWaitFarFutureIsNoWait(t *testing.T) {
 		}
 	}
 }
+
+// TestRetryableCooldownSec_MlaiTransientFaultCapsAtShortPark pins the mlai
+// exception: a transient upstream 5xx on the single run-scoped ML AI
+// connection parks for the short window, not the classifier baseline,
+// while other providers keep the baseline.
+func TestRetryableCooldownSec_MlaiTransientFaultCapsAtShortPark(t *testing.T) {
+	ue := &upstreamError{StatusCode: 500, Body: []byte("A server error has occurred")}
+	if got := retryableCooldownSec(500, 30*time.Second, ue, "mlai"); got != mlaiTransientCooldownSec {
+		t.Errorf("mlai 500 cooldown = %ds, want %ds", got, mlaiTransientCooldownSec)
+	}
+	if got := retryableCooldownSec(500, 30*time.Second, ue, "openai"); got != 30 {
+		t.Errorf("openai 500 cooldown = %ds, want 30s", got)
+	}
+}

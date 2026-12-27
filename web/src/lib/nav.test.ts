@@ -223,14 +223,14 @@ describe('sidebar arrangement', () => {
   })
 
   it('moves a row one place inside its own container', () => {
-    // Declaration order is endpoint, policies, models, playground,
+    // Declaration order is endpoint, policies, developer, models, playground,
     // connections; moving connections up one swaps it with playground.
     expect(moveNavEntry([], 'connections', -1).slice(0, 5)).toEqual([
       'endpoint',
       'policies',
+      'developer',
       'models',
       'connections',
-      'playground',
     ])
     // Past an end: unchanged, which is what a disabled arrow relies on.
     expect(moveNavEntry([], 'endpoint', -1).slice(0, 2)).toEqual(['endpoint', 'policies'])

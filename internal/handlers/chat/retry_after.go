@@ -122,6 +122,12 @@ func retryableCooldownSec(statusCode int, base time.Duration, ue *upstreamError,
 	} else if dur, ok := extractResetDuration(ue.Body); ok {
 		cooldown = dur
 	}
+	// ML AI has a single run-scoped connection, so a transient 5xx park
+	// longer than the short mlai window only locks the sole path (see
+	// recordModelCooldown).
+	if provider == "mlai" && statusCode >= 500 && statusCode <= 504 {
+		cooldown = min(cooldown, mlaiTransientCooldownSec*time.Second)
+	}
 	return ceilSeconds(min(cooldown, maxCooldownFor(provider)))
 }
 

@@ -65,6 +65,47 @@ func TestHandleGetModelCaps_ProviderFreeFlag(t *testing.T) {
 	}
 }
 
+// The Playground gates attachments on the selected model's capabilities:
+// a PDF attachment is only offered when the model reports pdf: true, and the
+// endpoint must publish the flag for both static catalog rows and custom rows
+// whose saved caps enable it.
+func TestHandleGetModelCaps_PDFFlag(t *testing.T) {
+	t.Run("static catalog", func(t *testing.T) {
+		code, caps := fetchCaps(t, "claude")
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		got, ok := caps["claude-opus-5"]
+		if !ok {
+			t.Fatalf("claude-opus-5 missing from caps")
+		}
+		if !got.PDF {
+			t.Error("claude-opus-5 PDF = false, want true")
+		}
+		if !got.Vision {
+			t.Error("claude-opus-5 Vision = false, want true")
+		}
+	})
+	t.Run("custom row declares pdf", func(t *testing.T) {
+		repo := setupTestRepoForCaps(t)
+		if err := repo.SetKV("customModels", "deepseek|deepseek-docs|llm",
+			`{"providerAlias":"deepseek","id":"deepseek-docs","type":"llm","caps":{"pdf":true}}`); err != nil {
+			t.Fatalf("seed custom model: %v", err)
+		}
+		code, caps := fetchCapsWithRepo(t, repo, "deepseek")
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		got, ok := caps["deepseek-docs"]
+		if !ok {
+			t.Fatalf("deepseek-docs missing from caps: %v", caps)
+		}
+		if !got.PDF {
+			t.Error("deepseek-docs PDF = false, want true")
+		}
+	})
+}
+
 // TestHandleGetModelCaps_CommandCode covers what the provider detail page
 // consumes: the vision/reasoning icons, the declared limits, and the thinking
 // level list the "Thinking:" picker offers.

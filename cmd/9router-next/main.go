@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -16,7 +17,9 @@ import (
 	"go.uber.org/fx"
 
 	"9router/proxy/internal/app"
+	"9router/proxy/internal/config"
 	"9router/proxy/internal/daemon"
+	"9router/proxy/internal/searxng"
 	"9router/proxy/internal/shutdown"
 	"9router/proxy/internal/updater"
 )
@@ -240,6 +243,27 @@ func buildApp(self string) *cli.App {
 			doctorCommand(),
 			benchCommand(),
 			{
+				Name:  "searxng",
+				Usage: "Manage a local SearXNG instance for the web-search lane (9router-next only)",
+				Subcommands: []*cli.Command{
+					{
+						Name:   "up",
+						Usage:  "Write the SearXNG config and start its container on 127.0.0.1:4000",
+						Action: searxngUp,
+					},
+					{
+						Name:   "down",
+						Usage:  "Stop the SearXNG container (configuration is kept)",
+						Action: searxngDown,
+					},
+					{
+						Name:   "status",
+						Usage:  "Show whether SearXNG is reachable on 127.0.0.1:4000",
+						Action: searxngStatus,
+					},
+				},
+			},
+			{
 				Name:  "logs",
 				Usage: "Print the tail of the background run log",
 				Flags: []cli.Flag{
@@ -387,4 +411,59 @@ func runServer(cCtx *cli.Context) error {
 	// The listener is closed now, so a restart hook can bind the same port.
 	shutdown.RunAfterStop()
 	return stopErr
+}
+
+// searxngDir keeps the generated configuration inside the gateway's data dir,
+// so it travels with the operator's state (and backups) rather than /tmp.
+func searxngDir() string {
+	return filepath.Join(config.ResolveDataDir(), "searxng")
+}
+
+// runDocker runs one Docker command with its output on the terminal: compose's
+// own progress lines are the best explanation when something fails.
+func runDocker(ctx context.Context, dir string, name string, args ...string) error {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+	}
+	return nil
+}
+
+func requireDocker() error {
+	if _, err := exec.LookPath("docker"); err != nil {
+		return fmt.Errorf("docker is not installed: SearXNG runs as a container. Install Docker, or point the searxng provider at another endpoint")
+	}
+	return nil
+}
+
+func searxngUp(cCtx *cli.Context) error {
+	if err := requireDocker(); err != nil {
+		return err
+	}
+	dir := searxngDir()
+	fmt.Printf("Preparing SearXNG in %s...\n", dir)
+	if err := searxng.Up(cCtx.Context, dir, runDocker); err != nil {
+		return err
+	}
+	fmt.Printf("SearXNG is starting on http://127.0.0.1:%d (JSON output enabled).\n", searxng.DefaultPort)
+	return nil
+}
+
+func searxngDown(cCtx *cli.Context) error {
+	if err := requireDocker(); err != nil {
+		return err
+	}
+	return searxng.Down(cCtx.Context, searxngDir(), runDocker)
+}
+
+func searxngStatus(cCtx *cli.Context) error {
+	if searxng.Reachable(cCtx.Context) {
+		fmt.Printf("SearXNG is reachable on http://127.0.0.1:%d.\n", searxng.DefaultPort)
+		return nil
+	}
+	fmt.Printf("SearXNG is NOT reachable on http://127.0.0.1:%d. Run: %s searxng up\n", searxng.DefaultPort, binaryName())
+	return nil
 }

@@ -453,6 +453,26 @@ var postgresTables = []pgTableDef{
 		},
 		primaryKey: "PRIMARY KEY (provider, model)",
 	},
+	{
+		// Mirror of keiRouterTables' developer_tokens (fork-only Developer API
+		// tokens). All columns stay TEXT like the other tables; scopes is a
+		// JSON array encoded by the repo.
+		name: "developer_tokens",
+		columns: []pgColumn{
+			{"id", "TEXT PRIMARY KEY"},
+			{"name", "TEXT NOT NULL"},
+			{"token_hash", "TEXT NOT NULL"},
+			{"token_prefix", "TEXT NOT NULL"},
+			{"token", "TEXT NOT NULL DEFAULT ''"},
+			{"scopes", "TEXT NOT NULL DEFAULT '[]'"},
+			{"created_at", "TEXT NOT NULL"},
+			{"last_used_at", "TEXT NOT NULL DEFAULT ''"},
+			{"expires_at", "TEXT NOT NULL DEFAULT ''"},
+		},
+		indexes: []string{
+			"CREATE UNIQUE INDEX IF NOT EXISTS idx_devtoken_hash ON developer_tokens(token_hash)",
+		},
+	},
 }
 
 // postgresAdditiveColumns is the PG mirror of goOnlyColumns. Added

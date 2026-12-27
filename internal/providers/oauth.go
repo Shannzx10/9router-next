@@ -143,6 +143,9 @@ var RefreshLeadMs = map[string]time.Duration{
 	// (registry `oauth.refreshLeadMs`, decolua/9router minimax-code.js).
 	"minimax-code":        10 * time.Minute,
 	"minimax-code-global": 10 * time.Minute,
+	// ML AI run tokens last exactly 12 hours; the guide's production renewal
+	// pattern mints a fresh run when less than 90 minutes remain.
+	"mlai": 90 * time.Minute,
 }
 
 // RefreshLead reports how long before expiresAt a connection is refreshed.

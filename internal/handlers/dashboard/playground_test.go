@@ -3,6 +3,7 @@ package dashboard
 import (
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -63,5 +64,47 @@ func TestHandlePlaygroundChat_NilRepoWithKeyIDReturns503(t *testing.T) {
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
+// TestPlaygroundPayload_Allowlist: the wire body carries exactly the fields
+// the caller set. An unset parameter must stay absent so the provider's own
+// default applies (that is the point of a playground), and nothing outside the
+// allowlist can be smuggled through.
+func TestPlaygroundPayload_Allowlist(t *testing.T) {
+	temp := any(0.5)
+	maxTokens, topK, seed := 512, 20, 42
+	stop := []string{"\n\n"}
+
+	full := playgroundPayload(playgroundRequest{
+		Model:            "subq/subq-savant-1.4",
+		Messages:         []any{map[string]any{"role": "user", "content": "hi"}},
+		Stream:           true,
+		Temperature:      &temp,
+		MaxTokens:        &maxTokens,
+		TopP:             &temp,
+		TopK:             &topK,
+		PresencePenalty:  &temp,
+		FrequencyPenalty: &temp,
+		Stop:             stop,
+		Seed:             &seed,
+	})
+	want := []string{
+		"frequency_penalty", "max_tokens", "messages", "model", "presence_penalty",
+		"seed", "stop", "stream", "temperature", "top_k", "top_p",
+	}
+	got := make([]string, 0, len(full))
+	for k := range full {
+		got = append(got, k)
+	}
+	sort.Strings(got)
+	sort.Strings(want)
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("payload keys = %v, want %v", got, want)
+	}
+
+	minimal := playgroundPayload(playgroundRequest{Model: "m", Messages: []any{}})
+	if len(minimal) != 3 {
+		t.Errorf("minimal payload = %v, want only model, messages, stream", minimal)
 	}
 }

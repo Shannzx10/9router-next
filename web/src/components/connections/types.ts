@@ -94,6 +94,13 @@ const ICON_ALIASES: Record<string, string> = {
   'qdteam': 'qoder-cn',
 }
 
+// Revised artwork whose original URL is already cached at the edge (Cloudflare
+// caches /providers/*.png for hours) gets a fresh query key so clients pick up
+// the new file on the next page load instead of waiting for the edge TTL.
+const ICON_REVISIONS: Record<string, string> = {
+  mlai: '2',
+}
+
 export function getIconPath(id?: string | null, apiType?: string): string {
   if (!id) return '/providers/oai-cc.png'
   const clean = id.trim()
@@ -108,7 +115,8 @@ export function getIconPath(id?: string | null, apiType?: string): string {
   const fileId = ICON_ALIASES[clean]
     ?? (PROVIDER_CATALOG_MAP.has(clean) ? clean : PROVIDER_CATALOG.find((p) => p.alias === clean)?.id)
   if (fileId) {
-    return `/providers/${fileId}.png`
+    const rev = ICON_REVISIONS[fileId]
+    return `/providers/${fileId}.png${rev ? `?v=${rev}` : ''}`
   }
   return apiType === 'responses' ? '/providers/oai-r.png' : '/providers/oai-cc.png'
 }

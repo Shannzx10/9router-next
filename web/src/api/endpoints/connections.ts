@@ -1,6 +1,7 @@
 import type {
   ConnectionTokenStock,
   DailyQuotaResponse,
+  MlaiUsageResponse,
   CreateConnectionPayload,
   ProviderConnection,
   TokenStockAmounts,
@@ -136,6 +137,15 @@ const connectionsEndpoints = {
   getDailyQuota: (provider: string) =>
     request<DailyQuotaResponse>(
       `/api/connections/daily-quota?provider=${encodeURIComponent(provider)}`
+    ),
+  /**
+   * Estimated ML AI run-token budget usage per connection, measured from the
+   * gateway's own usage since each 12-hour run token was minted. One 40M-token
+   * budget per run; usage outside the gateway is not counted.
+   */
+  getMlaiUsage: (provider = 'mlai') =>
+    request<MlaiUsageResponse>(
+      `/api/connections/mlai-usage?provider=${encodeURIComponent(provider)}`
     ),
   /**
    * Token stock for every configured connection of one provider, keyed by

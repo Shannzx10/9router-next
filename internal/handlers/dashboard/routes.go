@@ -142,6 +142,9 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		// The daily free allowance (Inferway) has no provider API to read:
 		// it is estimated from the gateway's own usage ledger.
 		r.Get("/connections/daily-quota", h.HandleGetProviderDailyQuota)
+		// ML AI run tokens expire every 12h with a 40M-token budget each;
+		// the estimate per connection is measured from that run's mint time.
+		r.Get("/connections/mlai-usage", h.HandleGetMlaiUsage)
 		// Per-key model assignment: heal connections whose model tab
 		// assignment is not yet persisted as an enabledModels pin.
 		r.Post("/connections/model-assignment", h.HandleAssignPerKeyModels)
@@ -157,6 +160,7 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		// stays at DELETE /models/custom/{key}.
 		r.Delete("/providers/{id}/models", h.HandleDeleteProviderModels)
 		r.Get("/providers/{id}/overrides", h.HandleGetProviderOverrides)
+		r.Get("/providers/favicon", h.HandleProviderFavicon)
 		r.Put("/providers/{id}/overrides", h.HandleSaveProviderOverrides)
 		// Per-model capability overrides (model editor). The model segment is
 		// percent-encoded because an id carries slashes and colons.
@@ -194,6 +198,14 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Post("/combos/reconcile", h.HandleReconcileSmartCombos)
 		r.Post("/combos/{id}/smart/preview", h.HandleComboSmartPreview)
 		r.Post("/combos/{id}/smart/load", h.HandleComboSmartLoad)
+		// Developer API credentials: management tokens with explicit scopes,
+		// separate from engine client API keys. The versioned developer surface
+		// itself authenticates those tokens, not the dashboard session.
+		r.Get("/developer/scopes", h.HandleListDeveloperScopes)
+		r.Get("/developer/tokens", h.HandleListDeveloperTokens)
+		r.Post("/developer/tokens", h.HandleCreateDeveloperToken)
+		r.Delete("/developer/tokens/{id}", h.HandleDeleteDeveloperToken)
+		h.MountDeveloperAPI(r, "/developer/v1")
 		r.Get("/models/meta", h.HandleGetModelMeta)
 		// Playground: one chat turn from the dashboard through the engine's own
 		// dispatch (dashboard/playground.go).

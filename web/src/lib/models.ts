@@ -97,6 +97,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "minimax": "minimax",
   "minimax-cn": "minimax-cn",
   "minimax-code": "mmc",
+  "mlai": "mlai",
   "minimax-code-global": "mmg",
   "mistral": "mistral",
   "mmf": "mmf",
@@ -1443,6 +1444,19 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "qwen/qwen4-35b-a3b-uncensored",
       "name": "Qwen4 35B A3B Uncensored"
+    }
+  ],
+  // ML AI Code (9router-next only): single documented model, 1,048,576-token
+  // context, vision + reasoning. Login mints the 12-hour run token the chat
+  // lane uses; the dashboard lists the one model so it is pickable before any
+  // live fetch runs.
+  "mlai": [
+    {
+      "id": "mlai-code",
+      "name": "ML AI Code",
+      "thinking": true,
+      "capabilities": ["vision", "reasoning"],
+      "contextLength": 1048576
     }
   ],
   "tokenharbor": [
@@ -6090,6 +6104,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "sensenova-intl": [
     {
+      "id": "sensenova-6.9-flash",
+      "name": "SenseNova 6.9 Flash"
+    },
+    {
       "id": "sensenova-6.8-flash",
       "name": "SenseNova 6.8 Flash"
     },
@@ -6098,25 +6116,8 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "SenseNova 6.8 Flash Lite"
     },
     {
-      "id": "sensenova-6.7-flash-lite",
-      "name": "SenseNova 6.7 Flash Lite"
-    },
-    {
-      "id": "sensenova-u1.5-lite",
-      "name": "SenseNova U1.5 Lite",
-      "kind": "image",
-      "params": [
-        "n",
-        "size",
-        "output_format",
-        "response_format",
-        "watermark",
-        "prompt_extend"
-      ]
-    },
-    {
-      "id": "sensenova-u1-fast",
-      "name": "SenseNova U1 Fast",
+      "id": "sensenova-u1.6-lite",
+      "name": "SenseNova U1.6 Lite",
       "kind": "image",
       "params": [
         "n",

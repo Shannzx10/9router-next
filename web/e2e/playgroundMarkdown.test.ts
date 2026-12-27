@@ -45,6 +45,10 @@ const MARKDOWN_REPLY = [
   '',
   'See [the manual](https://example.com/manual).',
   '',
+  '```javascript',
+  'const total = 42',
+  '```',
+  '',
   '<img src=x onerror="window.__playgroundXss = true">',
 ].join('\n')
 
@@ -166,14 +170,42 @@ describe('playground markdown', () => {
       const xss = await page.evaluate(() => (window as any).__playgroundXss)
       expect(xss).toBeUndefined()
 
+      // Fenced code renders in the modern header + highlighted body + copy
+      // block, and the inline artifact card sits with equal spacing above and
+      // below between the reply and the action badges.
+      const codeBlock = log.locator('[data-code-block]').first()
+      await codeBlock.waitFor({ state: 'visible' })
+      expect((await codeBlock.locator('.code-block-lang').innerText()).toLowerCase()).toContain('javascript')
+      expect(await codeBlock.locator('.tok-keyword').first().innerText()).toBe('const')
+      const copyCode = codeBlock.locator('[data-copy-code]')
+      expect(await copyCode.locator('svg').count()).toBe(1)
+      await copyCode.click()
+      await codeBlock.locator('[data-copy-code][data-copied="true"]').waitFor({ state: 'visible' })
+      expect(await codeBlock.locator('[data-copy-label]').innerText()).toBe('Copied')
+      const artifacts = log.locator('[data-turn-artifacts]').first()
+      await artifacts.waitFor({ state: 'visible' })
+      // The alias `javascript` maps to the .js file extension on the artifact.
+      await artifacts.getByText('artifact-1.js', { exact: true }).waitFor({ state: 'visible' })
+      const spacing = await log.evaluate((root) => {
+        const artifact = root.querySelector('[data-turn-artifacts]') as HTMLElement
+        const actions = root.querySelector('[data-turn-actions]') as HTMLElement
+        const previous = artifact.previousElementSibling as HTMLElement
+        const a = artifact.getBoundingClientRect()
+        const p = previous.getBoundingClientRect()
+        const act = actions.getBoundingClientRect()
+        return { top: Math.round(a.top - p.bottom), bottom: Math.round(act.top - a.bottom) }
+      })
+      expect(spacing.top).toBe(spacing.bottom)
       // The raw view shows the source, so the operator can copy exactly what
       // the model wrote.
-      await page.getByRole('button', { name: 'Raw' }).click()
+      // The composer toggle shows the current view label; clicking Markdown
+      // switches to the raw source.
+      await page.getByRole('button', { name: 'Markdown' }).click()
       await log.getByText('**Al-Khwarizmi**', { exact: false }).first().waitFor({ timeout: SLOW })
       expect(await log.locator('strong').count()).toBe(0)
 
       // And back to the rendered form.
-      await page.getByRole('button', { name: 'Markdown' }).click()
+      await page.getByRole('button', { name: 'Raw' }).click()
       await log.locator('strong', { hasText: 'Al-Khwarizmi' }).waitFor({ timeout: SLOW })
 
       if (CAPTURE) {

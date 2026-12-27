@@ -83,7 +83,11 @@ func SelectConnectionsNeedingRefresh(conns []*models.ProviderConnection, now tim
 		if err != nil {
 			continue
 		}
-		if exp.Sub(now) < backgroundRefreshLead {
+		lead := backgroundRefreshLead
+		if providerLead := providers.RefreshLead(c.Provider); providerLead > lead {
+			lead = providerLead
+		}
+		if exp.Sub(now) < lead {
 			out = append(out, ConnectionNeedingRefresh{
 				ID:                   c.ID,
 				Provider:             c.Provider,

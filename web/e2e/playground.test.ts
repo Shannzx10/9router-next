@@ -151,6 +151,46 @@ describe('playground', () => {
         timeout: SLOW,
       })
 
+      // The model picker, new-conversation + and session settings live inside
+      // one boxed second header instead of floating bare over the transcript.
+      const headerBox = page.locator('[data-playground-header]')
+      await headerBox.waitFor({ state: 'visible', timeout: SLOW })
+      expect(await headerBox.getByRole('button', { name: 'Select a model' }).count()).toBe(1)
+      expect(await headerBox.getByRole('button', { name: 'New conversation' }).count()).toBe(1)
+      expect(await headerBox.getByRole('button', { name: 'Session settings' }).count()).toBe(1)
+      const headerBoxStyle = await headerBox.evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          borderTopWidth: cs.borderTopWidth,
+          borderTopStyle: cs.borderTopStyle,
+          borderRadius: cs.borderRadius,
+          backgroundColor: cs.backgroundColor,
+        }
+      })
+      expect(headerBoxStyle.borderTopWidth).not.toBe('0px')
+      expect(headerBoxStyle.borderTopStyle).not.toBe('none')
+      expect(parseFloat(headerBoxStyle.borderRadius)).toBeGreaterThan(0)
+      expect(headerBoxStyle.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+      // The negative-margin full-bleed bar must not be clipped by an
+      // overflow-hidden ancestor: its own left/right edge must be hit-testable
+      // and inside the viewport.
+      const headerClip = await page.evaluate(() => {
+        const el = document.querySelector('[data-playground-header]') as HTMLElement
+        const r = el.getBoundingClientRect()
+        const leftHit = document.elementFromPoint(r.left + 2, r.top + r.height / 2)
+        const rightHit = document.elementFromPoint(r.right - 2, r.top + r.height / 2)
+        return {
+          left: r.left,
+          right: r.right,
+          viewport: window.innerWidth,
+          leftInside: !!leftHit && el.contains(leftHit),
+          rightInside: !!rightHit && el.contains(rightHit),
+        }
+      })
+      expect(headerClip.left).toBeGreaterThanOrEqual(0)
+      expect(headerClip.right).toBeLessThanOrEqual(headerClip.viewport)
+      expect(headerClip.leftInside).toBe(true)
+      expect(headerClip.rightInside).toBe(true)
       // The model control is a trigger + shared ModelPickerModal now (it used
       // to be a free-form input labelled "Model to chat with"). The pill's
       // accessible name is the catalog's human name for deepseek-chat; its
@@ -189,9 +229,60 @@ describe('playground', () => {
       const panel = await page.evaluate(() => document.body.innerText)
       expect(panel).toContain('deepseek-chat')
       expect(panel).toContain('stop')
-      expect(panel).toContain('11 tok')
-      // Reasoning the provider emitted is kept, in its own collapsible block.
+      // The turn-summary badge is gone from the boxed header; only artifacts,
+      // new-conversation and settings controls remain there.
+      const headerText = await page.locator('[data-playground-header]').innerText()
+      expect(headerText).not.toMatch(/\bturn\b/i)
+      expect(headerText).not.toContain('tok')
+      // Copy and Retry are compact badges matching the version pager: same
+      // fixed height, subtle bordered surface, small inline SVG icons.
+      for (const action of ['copy', 'retry'] as const) {
+        const button = page.locator(`[data-turn-action="${action}"]`).first()
+        await button.waitFor({ state: 'visible' })
+        const style = await button.evaluate((el) => {
+          const cs = getComputedStyle(el)
+          return {
+            height: el.getBoundingClientRect().height,
+            border: cs.borderTopWidth,
+            radius: cs.borderRadius,
+            svgs: el.querySelectorAll('svg').length,
+            materialIcons: el.querySelectorAll('.material-symbols-outlined').length,
+          }
+        })
+        expect(Math.round(style.height)).toBe(24)
+        expect(style.border).not.toBe('0px')
+        expect(parseFloat(style.radius)).toBeGreaterThan(0)
+        expect(style.svgs).toBe(1)
+        expect(style.materialIcons).toBe(0)
+      }
+      // Reasoning the provider emitted is kept in a modern accordion: no
+      // native disclosure triangle, custom chevron, opens on click.
       expect(panel).toContain('Reasoning')
+      const userBubble = page.locator('[data-user-bubble]').first()
+      await userBubble.waitFor({ state: 'visible' })
+      const bubbleStyle = await userBubble.evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return { radius: cs.borderRadius, border: cs.borderTopWidth, bg: cs.backgroundColor }
+      })
+      expect(parseFloat(bubbleStyle.radius)).toBeGreaterThanOrEqual(12)
+      expect(bubbleStyle.border).not.toBe('0px')
+      expect(bubbleStyle.bg).not.toBe('rgba(0, 0, 0, 0)')
+      const reasoning = page.locator('[data-reasoning]').first()
+      await reasoning.waitFor({ state: 'visible' })
+      const reasoningStyle = await reasoning.evaluate((el) => {
+        const summary = el.querySelector('summary') as HTMLElement
+        return {
+          markerHidden: getComputedStyle(summary).listStyleType === 'none',
+          width: el.getBoundingClientRect().width,
+          icons: summary.querySelectorAll('.material-symbols-outlined').length,
+        }
+      })
+      expect(reasoningStyle.markerHidden).toBe(true)
+      // It is a tiny inline toggle, not a full-width card or icon tile.
+      expect(reasoningStyle.width).toBeLessThan(220)
+      expect(reasoningStyle.icons).toBe(1)
+      await reasoning.locator('summary').click()
+      expect(await reasoning.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(true)
 
       // The upstream saw a stream request, not a buffered one.
       expect(upstreamBodies.at(-1)?.stream).toBe(true)

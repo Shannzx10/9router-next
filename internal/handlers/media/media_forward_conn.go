@@ -169,12 +169,19 @@ func (h *MediaHandler) tryMediaForwardConn(
 	attemptBody := baseFinalBody
 	// Brave's search lane is a GET whose parameters live in the query
 	// string; forwarding the JSON body earns a 422 for the missing q.
-	if endpoint == "/v1/search" && providerCfg.SearchMethod == "GET" && modelInfo.Provider == "brave-search" {
-		braveURL, err := braveSearchParams(targetURL, body)
-		if err != nil {
-			return &mediaForwardAttemptErr{status: http.StatusBadRequest, jsonMsg: err.Error(), retryable: false}
+	// A GET search lane keeps its parameters in the query string (see the
+	// same block in media_forward.go): Brave has its own mapping, every other
+	// GET lane gets the generic one, and without q SearXNG answers HTML.
+	if endpoint == "/v1/search" && method == http.MethodGet {
+		var urlErr error
+		if modelInfo.Provider == "brave-search" {
+			targetURL, urlErr = braveSearchParams(targetURL, body)
+		} else {
+			targetURL, urlErr = genericSearchParams(targetURL, body)
 		}
-		targetURL = braveURL
+		if urlErr != nil {
+			return &mediaForwardAttemptErr{status: http.StatusBadRequest, jsonMsg: urlErr.Error(), retryable: false}
+		}
 		attemptBody = nil
 	}
 	if endpoint == "/v1/search" && modelInfo.Provider == "keenable" {

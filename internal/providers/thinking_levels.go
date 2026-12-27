@@ -125,6 +125,11 @@ var patternThinking = []thinkingPattern{
 	// all answer 400). The openai format default [none..xhigh] would let the
 	// picker and the writer emit levels Groq rejects.
 	{Provider: "groq", Pattern: "*gpt-oss*", Levels: []string{"low", "medium", "high"}},
+	// ML AI Code (code.ml.ai) accepts reasoning_effort none|low|medium|high
+	// (probed live 2026-12-23; minimal/xhigh/max answer upstream 400, none
+	// disables thinking). The openai format default would advertise
+	// minimal/xhigh, so the declared set clamps them to low/high.
+	{Provider: "mlai", Pattern: "mlai-code", Levels: []string{"none", "low", "medium", "high"}},
 	// OpenCode Free (oc) MiMo rides the same OpenRouter-backed route as the
 	// rest of that lane and takes the full OpenAI effort enum verbatim (all
 	// seven values 200, anything else 400 "Invalid option"), so it owns the

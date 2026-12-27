@@ -247,9 +247,13 @@ var oauthProbeConfigs = map[string]oauthProbeConfig{
 		body:         `{"model":"` + providers.NousValidationModel + `","messages":[{"role":"user","content":"` + probeMessageContent + `"}],"max_tokens":1,"stream":false}`,
 		refreshable:  true,
 	},
-	"cursor":         {tokenExists: true},
-	"kilocode":       {url: kilocodeProbeURL, method: http.MethodGet, authHeader: "Authorization", authPrefix: "Bearer "},
-	"cline":          {refreshable: true},
+	"cursor":   {tokenExists: true},
+	"kilocode": {url: kilocodeProbeURL, method: http.MethodGet, authHeader: "Authorization", authPrefix: "Bearer "},
+	"cline":    {refreshable: true},
+	// ML AI's model API lists its catalogue without auth, so /models cannot
+	// prove a run token; expiry plus the refresher on 401 is the probe, like
+	// minimax-code. RefreshLead(mlai)=90m renews before the 12h run expires.
+	"mlai":           {checkExpiry: true, refreshable: true},
 	"clinepass":      {refreshable: true},
 	"freebuff":       {},
 	"gitlab":         {url: "https://gitlab.com/api/v4/user", method: http.MethodGet, authHeader: "Authorization", authPrefix: "Bearer "},

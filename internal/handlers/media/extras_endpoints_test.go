@@ -95,21 +95,45 @@ func TestHandleSearch_HonorsSearchURL(t *testing.T) {
 	}
 }
 
-func TestHandleSearch_MissingModel(t *testing.T) {
+// The contract changed with the keyless web-search fallback (see
+// .changes/searxng-cli.md): a /v1/search without "model" used to answer 400
+// because there was no default, and now resolves to the built-in keyless
+// SearXNG lane. This pins the request reaching that lane with q/FORMAT intact
+// against a fake upstream, so the test never depends on a local SearXNG.
+func TestHandleSearch_MissingModelFallsBackToDefaultWebSearch(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/search" {
+			t.Errorf("expected /search, got %s", r.URL.Path)
+		}
+		if r.URL.Query().Get("q") != "hello" {
+			t.Errorf("q = %q, want hello", r.URL.Query().Get("q"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"results":[{"title":"Fallback result","url":"https://example.com/f"}]}`))
+	}))
+	defer upstream.Close()
+	orig := providers.KnownProviders["searxng"]
+	custom := orig
+	custom.BaseURL = upstream.URL + "/search"
+	custom.SearchURL = upstream.URL + "/search?format=json"
+	providers.KnownProviders["searxng"] = custom
+	defer func() { providers.KnownProviders["searxng"] = orig }()
+
 	database, cleanup := setupMultimodalTestDB(t)
 	defer cleanup()
 	repo := db.NewRepo(database)
 	handler := newTestMediaHandler(repo)
-
 	body := `{"query":"hello"}`
 	req := httptest.NewRequest("POST", "/v1/search", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-
 	handler.HandleSearch(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("expected 400, got %d", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 from the fallback lane, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Fallback result") {
+		t.Errorf("expected the fake SearXNG result, got %s", rec.Body.String())
 	}
 }
 

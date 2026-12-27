@@ -616,6 +616,180 @@ body {
   font-size: 0.85em;
   line-height: 1.5;
 }
+.markdown-body pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+/* Modern fenced code blocks: a slim language bar with a copy action above a
+   darker scrollable body, plus a small warm syntax palette shared by every
+   theme family (all themes are dark). */
+.markdown-body .code-block {
+  margin: 0.85rem 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-brand-lg, 14px);
+  background: var(--color-bg-alt);
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.markdown-body .code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem 0.4rem 0.85rem;
+  background: color-mix(in srgb, var(--color-surface-2) 55%, transparent);
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-family: var(--font-code);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+.markdown-body .code-block-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.markdown-body .code-block-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-brand-500);
+  opacity: 0.85;
+  flex: none;
+}
+.markdown-body .code-block-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 22px;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.markdown-body .code-block-copy svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.markdown-body .code-block-copy:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-main);
+  border-color: var(--color-border-subtle);
+}
+.markdown-body .code-block-copy[data-copied='true'] {
+  color: var(--color-success);
+}
+.markdown-body .code-block pre {
+  margin: 0;
+  padding: 0.8rem 0.95rem 0.9rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-3) transparent;
+}
+.markdown-body .code-block pre::-webkit-scrollbar {
+  height: 8px;
+}
+.markdown-body .code-block pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+.markdown-body .code-block pre::-webkit-scrollbar-thumb {
+  background: var(--color-surface-3);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.markdown-body .code-block pre code {
+  display: block;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  color: var(--color-text-main);
+  font-family: var(--font-code);
+  font-size: 0.84em;
+  line-height: 1.65;
+  tab-size: 2;
+}
+.markdown-body .code-block .tok-keyword {
+  color: #f4a17f;
+}
+.markdown-body .code-block .tok-string {
+  color: #a8d59c;
+}
+.markdown-body .code-block .tok-comment {
+  color: #8d8178;
+  font-style: italic;
+}
+.markdown-body .code-block .tok-number {
+  color: #e8c07a;
+}
+.markdown-body .code-block .tok-fn {
+  color: #8cc8ff;
+}
+.markdown-body .code-block .tok-type {
+  color: #7ad9cf;
+}
+.markdown-body .code-block .tok-builtin {
+  color: #e3b8d9;
+}
+.markdown-body .code-block .tok-variable {
+  color: #c9b6a3;
+}
+.markdown-body .code-block .tok-tag {
+  color: #8cc8ff;
+}
+.markdown-body .code-block .tok-attr {
+  color: #e8c07a;
+}
+.markdown-body .code-block .tok-punct {
+  color: #a89a90;
+}
+.code-preview .tok-keyword {
+  color: #f4a17f;
+}
+.code-preview .tok-string {
+  color: #a8d59c;
+}
+.code-preview .tok-comment {
+  color: #8d8178;
+  font-style: italic;
+}
+.code-preview .tok-number {
+  color: #e8c07a;
+}
+.code-preview .tok-fn {
+  color: #8cc8ff;
+}
+.code-preview .tok-type {
+  color: #7ad9cf;
+}
+.code-preview .tok-builtin {
+  color: #e3b8d9;
+}
+.code-preview .tok-variable {
+  color: #c9b6a3;
+}
+.code-preview .tok-tag {
+  color: #8cc8ff;
+}
+.code-preview .tok-attr {
+  color: #e8c07a;
+}
+.code-preview .tok-punct {
+  color: #a89a90;
+}
 .markdown-body blockquote {
   border-left: 2px solid var(--color-border-subtle);
   padding-left: 0.75rem;

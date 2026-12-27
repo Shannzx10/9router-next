@@ -239,16 +239,22 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 					}
 				}
 			}
-			// Brave's search lane is a GET whose parameters live in the query
-			// string; forwarding the JSON body earns a 422 for the missing q.
-			if endpoint == "/v1/search" && providerCfg.SearchMethod == "GET" && subInfo.Provider == "brave-search" {
-				braveURL, err := braveSearchParams(targetURL, body)
-				if err != nil {
-					lastErr = err.Error()
+			// A GET search lane keeps its parameters in the query string;
+			// forwarding the JSON body earns a 422 (Brave) or an HTML page
+			// (SearXNG) for the missing q. Brave has its own mapping; every
+			// other GET lane gets the generic one.
+			if endpoint == "/v1/search" && method == http.MethodGet {
+				var urlErr error
+				if subInfo.Provider == "brave-search" {
+					targetURL, urlErr = braveSearchParams(targetURL, body)
+				} else {
+					targetURL, urlErr = genericSearchParams(targetURL, body)
+				}
+				if urlErr != nil {
+					lastErr = urlErr.Error()
 					lastStatus = http.StatusBadRequest
 					continue
 				}
-				targetURL = braveURL
 				finalBody = nil
 			}
 			req, err := http.NewRequestWithContext(r.Context(), method, targetURL, bytes.NewReader(finalBody))

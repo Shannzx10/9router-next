@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { escapeHtml, renderMarkdown, safeUrl } from './markdown'
+import { escapeHtml, highlightCodeHtml, renderMarkdown, safeUrl } from './markdown'
 
 describe('escapeHtml', () => {
   test('escapes the characters that would otherwise open a tag or attribute', () => {
@@ -98,5 +98,36 @@ describe('renderMarkdown', () => {
   test('leaves plain text alone', () => {
     const html = renderMarkdown('just words')
     expect(html).toContain('just words')
+  })
+  test('wraps fenced code blocks in the modern header + copy block', () => {
+    const html = renderMarkdown('```js\nconst x = "hi" // note\n```')
+    expect(html).toContain('class="code-block"')
+    expect(html).toContain('data-code-block')
+    expect(html).toContain('>JavaScript<')
+    expect(html).toContain('data-copy-code')
+    expect(html).toContain('<span class="tok-keyword">const</span>')
+    expect(html).toContain('<span class="tok-string">&quot;hi&quot;</span>')
+    expect(html).toContain('<span class="tok-comment">// note</span>')
+  })
+  test('escapes code content inside a fenced block', () => {
+    const html = renderMarkdown('```html\n<script>alert(1)</script>\n```')
+    expect(html).not.toContain('<script>')
+    expect(html).not.toContain('</script>')
+    expect(html).toContain('&lt;')
+  })
+  test('highlights source snippets for the attachment preview safely', () => {
+    const html = highlightCodeHtml('const n = 1 // ok', 'js')
+    expect(html).toContain('<span class="tok-keyword">const</span>')
+    expect(html).toContain('<span class="tok-number">1</span>')
+    expect(html).toContain('<span class="tok-comment">// ok</span>')
+    expect(highlightCodeHtml('<img src=x onerror=alert(1)>', 'txt')).not.toContain('<img')
+  })
+  test('highlights HTML tags, attributes and embedded script code', () => {
+    const html = renderMarkdown('```html\n<h3 id="hasil">Hi</h3>\n<script>const n = 1</script>\n```')
+    expect(html).toContain('<span class="tok-tag">h3</span>')
+    expect(html).toContain('<span class="tok-attr">id</span>')
+    expect(html).toContain('<span class="tok-string">&quot;hasil&quot;</span>')
+    expect(html).toContain('<span class="tok-keyword">const</span>')
+    expect(html).toContain('HTML</span>')
   })
 })

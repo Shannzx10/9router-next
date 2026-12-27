@@ -141,6 +141,18 @@ func NormalizeOpenAILevel(level string, supported []string) string {
 			}
 		}
 	}
+	// Models whose declared set tops out below xhigh (mlai-code: high is the
+	// ceiling, xhigh answers upstream 400) clamp to their highest declared
+	// level instead of emitting an xhigh they reject.
+	best, bestRank := "", -1
+	for _, s := range supported {
+		if r := effortRank(s); r > bestRank && s != "none" {
+			best, bestRank = s, r
+		}
+	}
+	if best != "" && bestRank < effortRank("xhigh") {
+		return best
+	}
 	return "xhigh"
 }
 

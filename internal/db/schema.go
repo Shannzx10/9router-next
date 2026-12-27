@@ -624,6 +624,26 @@ var keiRouterTables = []tableDef{
 		},
 		primaryKey: "PRIMARY KEY (provider, model)",
 	},
+	{
+		// Developer API management credentials (fork-only). Only the SHA-256
+		// lookup hash is stored; the plaintext 9rd_ token is shown once at
+		// creation. Scopes are a JSON array of canonical scope ids.
+		name: "developer_tokens",
+		columns: [][2]string{
+			{"id", "TEXT PRIMARY KEY"},
+			{"name", "TEXT NOT NULL"},
+			{"token_hash", "TEXT NOT NULL"},
+			{"token_prefix", "TEXT NOT NULL"},
+			{"token", "TEXT NOT NULL DEFAULT ''"},
+			{"scopes", "TEXT NOT NULL DEFAULT '[]'"},
+			{"created_at", "TEXT NOT NULL"},
+			{"last_used_at", "TEXT NOT NULL DEFAULT ''"},
+			{"expires_at", "TEXT NOT NULL DEFAULT ''"},
+		},
+		indexes: []string{
+			"CREATE UNIQUE INDEX IF NOT EXISTS idx_devtoken_hash ON developer_tokens(token_hash)",
+		},
+	},
 }
 
 // usageLedgerTables are Go-only tables backing the ledger retention in

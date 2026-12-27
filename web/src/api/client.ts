@@ -3,6 +3,7 @@ import nodesEndpoints from './endpoints/nodes.ts'
 import combosEndpoints from './endpoints/combos.ts'
 import keysEndpoints from './endpoints/keys.ts'
 import policiesEndpoints from './endpoints/policies.ts'
+import developerEndpoints from './endpoints/developer.ts'
 import modelsEndpoints from './endpoints/models.ts'
 import settingsEndpoints from './endpoints/settings.ts'
 import oauthEndpoints from './endpoints/oauth.ts'
@@ -25,6 +26,7 @@ export const api = {
   ...combosEndpoints,
   ...keysEndpoints,
   ...policiesEndpoints,
+  ...developerEndpoints,
   ...modelsEndpoints,
   ...settingsEndpoints,
   ...oauthEndpoints,

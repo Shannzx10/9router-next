@@ -46,6 +46,24 @@ Base URL: `http://localhost:20130` (ganti dengan host kamu). 9router-next berbic
 | `GET /api/usage/export` | Ekspor usage |
 | `GET /api/changelog` | Changelog untuk modal di dashboard |
 
+## Developer API
+Base URL: `http://localhost:20130`. Khusus otomasi/manajemen (membuat API key, policy, combo) dari project lain, gunakan **developer token** `9rd_...` yang dibuat di halaman **Developer API**. Token ini terpisah dari API key inferensi `sk-...` dan dibatasi per scope.
+
+- Auth: `Authorization: Bearer 9rd_...` atau `X-API-Key: 9rd_...`.
+- Base path: `/api/developer/v1`.
+- Scope: `keys:read`, `keys:write`, `policies:read`, `policies:write`, `combos:read`, `combos:write`.
+- Endpoint: `GET /me`, `GET/POST/PUT/DELETE /keys...`, `GET/POST/PUT/DELETE /policies...`, `GET/POST/PUT/DELETE /combos...` (contoh `curl` lengkap ada di halaman Developer API).
+- Token dikelola lewat sesi dashboard (`/api/developer/tokens`); API key inferensi tidak bisa membuat atau mencabut developer token.
+
+Contoh membuat API key:
+```bash
+curl -sS -X POST "http://localhost:20130/api/developer/v1/keys" \
+  -H "Authorization: Bearer $9ROUTER_DEV_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"my-app"}'
+```
+`policyId` opsional; jika kosong memakai `template-unlimited`. Key `sk-...` yang dikembalikan dipakai untuk endpoint inferensi (`/v1/chat/completions`, `/v1/models`, dst.).
+
 ## Model id
 
 Model dialamatkan sebagai `provider/model`, nama combo, atau alias buatanmu. Combo mengembang ke model-model anggotanya mengikuti strategi routing combo itu. Lihat [Client Setup](client-setup.html) untuk contoh pemakaian dan [Combos](combos.html) untuk strategi routingnya.
