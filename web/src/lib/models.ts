@@ -6104,6 +6104,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "sensenova-intl": [
     {
+      "id": "sensenova-6.9-flash",
+      "name": "SenseNova 6.9 Flash"
+    },
+    {
       "id": "sensenova-6.8-flash",
       "name": "SenseNova 6.8 Flash"
     },
@@ -6112,25 +6116,8 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "SenseNova 6.8 Flash Lite"
     },
     {
-      "id": "sensenova-6.7-flash-lite",
-      "name": "SenseNova 6.7 Flash Lite"
-    },
-    {
-      "id": "sensenova-u1.5-lite",
-      "name": "SenseNova U1.5 Lite",
-      "kind": "image",
-      "params": [
-        "n",
-        "size",
-        "output_format",
-        "response_format",
-        "watermark",
-        "prompt_extend"
-      ]
-    },
-    {
-      "id": "sensenova-u1-fast",
-      "name": "SenseNova U1 Fast",
+      "id": "sensenova-u1.6-lite",
+      "name": "SenseNova U1.6 Lite",
       "kind": "image",
       "params": [
         "n",

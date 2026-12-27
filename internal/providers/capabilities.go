@@ -663,14 +663,14 @@ var providerCapabilities = map[string]map[string]Capabilities{
 		"laguna-s-2.1":  {Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1000000, MaxOutput: 32000},
 		"laguna-xs-2.1": {Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 200000, MaxOutput: 32000},
 	},
-	// sensenova-intl serves the same OpenAI wire as the China lane; the 6.8 pair
-	// mirrors the sensenova rows above and u1.5-lite is the image-gen id served
-	// through the image lane (upstream registry/sensenova-intl.js, 14b27dc7).
+	// sensenova-intl serves the same OpenAI wire as the China lane; roster and
+	// windows verified against token.sensenova.ai/v1/models on 2026-12-24:
+	// 6.9-flash (1M ctx), the 6.8 pair (262k), u1.6-lite image-gen.
 	"sensenova-intl": {
+		"sensenova-6.9-flash":      {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1048576, MaxOutput: 393216},
 		"sensenova-6.8-flash":      {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 262144, MaxOutput: 65536},
 		"sensenova-6.8-flash-lite": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 262144, MaxOutput: 65536},
-		"sensenova-6.7-flash-lite": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 262144, MaxOutput: 65536},
-		"sensenova-u1.5-lite":      {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai"},
+		"sensenova-u1.6-lite":      {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai"},
 	},
 	// Devin CLI's registry declares 200k for these GPT variants; the generic
 	// gpt-5.4/5.5 rows now publish the 1.05M API window, so the gateway's own
@@ -1063,10 +1063,23 @@ func init() {
 	}
 
 	// Inferway (9router-next only): context and output are the vendor's own
-	// published numbers, operator-verified 2026-12-19. Vision and tools are
-	// deliberately NOT claimed before they are tested live.
+	// published numbers, operator-verified 2026-12-19. Vision, tools and
+	// reasoning verified live 2026-12-27 through the gateway (image answer,
+	// tool call, reasoning tokens; chat_template_kwargs enable_thinking
+	// false drops reasoning tokens to 0, reasoning_effort is ignored).
 	providerCapabilities["inferway"] = map[string]Capabilities{
-		"qwen/qwen4-35b-a3b-uncensored": {ContextWindow: 1048576, MaxOutput: 262144},
+		"qwen/qwen4-35b-a3b-uncensored": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "qwen", ContextWindow: 1048576, MaxOutput: 262144},
+	}
+
+	// Abliteration large-flash pair: vendor docs (docs.abliteration.ai/models)
+	// list text+image input, 1048576 context, 262144 max output for both
+	// (v2 up to 393216 once its model list reports it; use 262144 until
+	// then). Vision, tools and reasoning verified live 2026-12-27 through
+	// the gateway for both models.
+	abliterationFlash := Capabilities{Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ThinkingEffortSupported: true, ContextWindow: 1048576, MaxOutput: 262144}
+	providerCapabilities["abliteration"] = map[string]Capabilities{
+		"abliterated-model-large-flash":    abliterationFlash,
+		"abliterated-model-large-flash-v2": abliterationFlash,
 	}
 
 	// ML AI Code (code.ml.ai): the vendor documents mlai-code as a 1M-context
@@ -1074,7 +1087,7 @@ func init() {
 	// installation guide). MaxOutput is deliberately left unset — the guide
 	// publishes no output cap — so the resolver does not invent one.
 	providerCapabilities["mlai"] = map[string]Capabilities{
-		"mlai-code": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ContextWindow: 1048576},
+		"mlai-code": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "openai", ThinkingEffortSupported: true, ContextWindow: 1048576},
 	}
 
 	// llama-3.3-70b / llama-3.2-3b / Hermes-3 / QwQ carry the vendor 131072

@@ -64,6 +64,19 @@ func TestMlaiCapabilities(t *testing.T) {
 	if caps.ThinkingFormat != "openai" {
 		t.Errorf("ThinkingFormat = %q, want openai", caps.ThinkingFormat)
 	}
+	if !caps.ThinkingEffortSupported {
+		t.Error("ThinkingEffortSupported = false, want true (reasoning_effort probed live)")
+	}
+	levels := GetThinkingLevels("mlai", "mlai-code")
+	want := []string{"none", "low", "medium", "high"}
+	if len(levels) != len(want) {
+		t.Fatalf("GetThinkingLevels = %v, want %v", levels, want)
+	}
+	for i := range want {
+		if levels[i] != want[i] {
+			t.Fatalf("GetThinkingLevels = %v, want %v", levels, want)
+		}
+	}
 	detail := GetCapabilitiesDetailForModel("mlai", "mlai-code")
 	if detail.ContextWindow != 1_048_576 {
 		t.Errorf("ContextWindow = %d, want 1048576 (the vendor's 1,048,576 context)", detail.ContextWindow)

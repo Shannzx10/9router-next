@@ -61,15 +61,13 @@ func TestGeminiOmniWireLevel(t *testing.T) {
 		}
 	})
 
-	// Pre-existing: NormalizeOpenAILevel sends "max"/"ultra" to "xhigh"
-	// whenever the declared set holds neither, without checking what the set
-	// does hold. Every gemini-level model is affected, so Omni inherits it.
-	// Pinned so the day the normalizer learns to clamp onto the declared set,
-	// this test fails and gets updated deliberately.
-	t.Run("max escapes to xhigh (pre-existing, affects all gemini-level models)", func(t *testing.T) {
+	// NormalizeOpenAILevel clamps "max"/"ultra" onto the declared set: Omni
+	// declares high only, so max lands on high instead of escaping to an
+	// xhigh the model rejects (mlai-code probed live 2026-12-23).
+	t.Run("max clamps to declared ceiling", func(t *testing.T) {
 		body := `{"model":"` + model + `","reasoning_effort":"max","messages":[{"role":"user","content":"hi"}]}`
-		if got := effortFromBody(t, ApplyJSON([]byte(body), "openai", provider, model, nil)); got != "xhigh" {
-			t.Errorf("reasoning_effort max -> %q, want xhigh (pinning current behaviour)", got)
+		if got := effortFromBody(t, ApplyJSON([]byte(body), "openai", provider, model, nil)); got != "high" {
+			t.Errorf("reasoning_effort max -> %q, want high (declared ceiling)", got)
 		}
 	})
 

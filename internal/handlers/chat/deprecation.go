@@ -114,9 +114,19 @@ func (h *ChatHandler) recordModelCooldown(ctx context.Context, provider, model, 
 	// windows on this connection, so the lock would only block the next
 	// request. (The model cooldown badge below is still written, so the
 	// dashboard keeps showing the upstream condition.)
+	// ML AI serves one model from one run-scoped connection: a transient
+	// upstream 5xx there has no sibling account to fail over to, so the
+	// standard 5-minute park only locks the sole path while the dashboard
+	// test (which bypasses cooldown) already succeeds. Park briefly and
+	// skip the cooldown badge for that case; terminal mlai signals
+	// (401/402/409) never reach here and keep triggering auto-mint.
+	mlaiTransient := provider == "mlai" && isGatewayFault
 	if connID != "" && !h.connectionIgnoresRateLimitByID(connID) {
 		lockKey := canonicalLockModel(provider, model)
 		cooldownSec := providers.ModelCooldownSec
+		if mlaiTransient {
+			cooldownSec = mlaiTransientCooldownSec
+		}
 		if err := h.Repo.LockConnectionModel(ctx, connID, lockKey, cooldownSec, 0); err != nil {
 			log.Warn("cooldown", "model lock failed", "conn", connID, "provider", provider, "model", model, "error", err)
 		}
@@ -129,6 +139,10 @@ func (h *ChatHandler) recordModelCooldown(ctx context.Context, provider, model, 
 	// the TTL cache dedups repeated failures at the same model within one
 	// request window, so one request that walks three failed accounts writes a
 	// single cooldown badge, not three.
+	if mlaiTransient {
+		log.Info("cooldown", "mlai transient fault, short park", "provider", provider, "model", model, "for", mlaiTransientCooldownSec, "seconds")
+		return
+	}
 	if !h.cooldownDue(provider, model) {
 		return
 	}
@@ -146,6 +160,10 @@ func (h *ChatHandler) recordModelCooldown(ctx context.Context, provider, model, 
 // for the upstream call, and short enough that the pair is re-probed daily in
 // case the provider restores it.
 const modelDeprecationCooldownSec = 24 * 60 * 60
+
+// mlaiTransientCooldownSec is the short park after a transient ML AI
+// upstream 5xx (see recordModelCooldown).
+const mlaiTransientCooldownSec = 15
 
 // deprecationDue reports whether enough time has passed since this
 // provider/model pair was last written.

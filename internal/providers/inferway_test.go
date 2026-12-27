@@ -15,9 +15,12 @@ func TestInferwayModelLimits(t *testing.T) {
 	if caps.MaxOutput != 262_144 {
 		t.Errorf("MaxOutput = %d, want 262144", caps.MaxOutput)
 	}
-	// Unverified capabilities stay unclaimed.
-	if caps.Vision || caps.Tools {
-		t.Errorf("Vision/Tools claimed without a live test: %+v", caps)
+	// Vision, tools and reasoning verified live 2026-12-27.
+	if !caps.Vision || !caps.Tools || !caps.Reasoning {
+		t.Errorf("Vision/Tools/Reasoning = %v/%v/%v, want all true: %+v", caps.Vision, caps.Tools, caps.Reasoning, caps)
+	}
+	if caps.ThinkingFormat != "qwen" {
+		t.Errorf("ThinkingFormat = %q, want qwen", caps.ThinkingFormat)
 	}
 
 	meta, ok := GetProviderMeta("inferway")

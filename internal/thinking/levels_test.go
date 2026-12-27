@@ -52,6 +52,9 @@ func TestLevelMaps(t *testing.T) {
 	if got := NormalizeOpenAILevel("ultra", []string{"max"}); got != "max" {
 		t.Fatalf("NormalizeOpenAILevel ultra→max = %q", got)
 	}
+	if got := NormalizeOpenAILevel("max", []string{"none", "low", "medium", "high"}); got != "high" {
+		t.Fatalf("NormalizeOpenAILevel max above declared ceiling = %q, want high", got)
+	}
 	if got := NormalizeOpenAILevel("ultra", []string{"ultra"}); got != "ultra" {
 		t.Fatalf("NormalizeOpenAILevel ultra kept = %q", got)
 	}
