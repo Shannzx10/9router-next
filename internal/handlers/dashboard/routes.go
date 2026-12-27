@@ -198,6 +198,14 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Post("/combos/reconcile", h.HandleReconcileSmartCombos)
 		r.Post("/combos/{id}/smart/preview", h.HandleComboSmartPreview)
 		r.Post("/combos/{id}/smart/load", h.HandleComboSmartLoad)
+		// Developer API credentials: management tokens with explicit scopes,
+		// separate from engine client API keys. The versioned developer surface
+		// itself authenticates those tokens, not the dashboard session.
+		r.Get("/developer/scopes", h.HandleListDeveloperScopes)
+		r.Get("/developer/tokens", h.HandleListDeveloperTokens)
+		r.Post("/developer/tokens", h.HandleCreateDeveloperToken)
+		r.Delete("/developer/tokens/{id}", h.HandleDeleteDeveloperToken)
+		h.MountDeveloperAPI(r, "/developer/v1")
 		r.Get("/models/meta", h.HandleGetModelMeta)
 		// Playground: one chat turn from the dashboard through the engine's own
 		// dispatch (dashboard/playground.go).

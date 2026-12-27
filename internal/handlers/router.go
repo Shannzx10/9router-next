@@ -282,6 +282,13 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	if chatH != nil {
 		r.Get("/api/changelog", chatH.HandleChangelog)
 	}
+	// Developer API token management lives inside the dashboard-session group
+	// below, and RequireOperatorAuth keeps an engine API key out of minting or
+	// revoking developer tokens even though other dashboard reads accept it.
+	r.With(middleware.RequireOperatorAuth(repo)).Get("/api/developer/scopes", dashH.HandleListDeveloperScopes)
+	r.With(middleware.RequireOperatorAuth(repo)).Get("/api/developer/tokens", dashH.HandleListDeveloperTokens)
+	r.With(middleware.RequireOperatorAuth(repo)).Post("/api/developer/tokens", dashH.HandleCreateDeveloperToken)
+	r.With(middleware.RequireOperatorAuth(repo)).Delete("/api/developer/tokens/{id}", dashH.HandleDeleteDeveloperToken)
 
 	r.Get("/api/connections", dashH.HandleGetConnections)
 	r.Get("/api/providers", dashH.HandleGetProvidersClient)
@@ -819,6 +826,11 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		dashH.SemanticCache = versionH.SemanticCache
 		dashH.Resilience = versionH.Resilience
 	}
+	// The versioned Developer API authenticates its own scoped 9rd_ tokens, so
+	// it is mounted on the outer router, NOT inside the dashboard-session group
+	// below: nesting it under RequireDashboardAuth would demand a cookie/CLI
+	// token and refuse the developer token this surface exists for.
+	dashH.MountDeveloperAPI(r, "/api/developer/v1")
 	// Operator-supplied dashboard assets (the white-label logo). Behind the
 	// same page gate as /dashboard/*, so an install that requires a login does
 	// not serve its branding to an anonymous caller.

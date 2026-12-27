@@ -28,6 +28,7 @@ export type ActiveTab =
   | 'settings'
   | 'security'
   | 'policies'
+  | 'developer'
   | 'models'
   | 'jailbreak'
   | 'prompt-injection'
@@ -60,6 +61,7 @@ export const TAB_ROUTES: Record<ActiveTab, string> = {
   settings: '/dashboard/profile',
   security: '/dashboard/security',
   policies: '/dashboard/policies',
+  developer: '/dashboard/developer',
   models: '/dashboard/models',
   jailbreak: '/dashboard/jailbreak',
   'prompt-injection': '/dashboard/prompt-injection',
@@ -186,6 +188,8 @@ const ROUTE_TO_TAB: Record<string, ActiveTab> = {
   // policies: the one bundle of limits every API key is governed by. The old
   // Plans paths land here too — a bookmarked /dashboard/plans is the same page.
   '/dashboard/policies': 'policies',
+  '/dashboard/developer': 'developer',
+  '/developer': 'developer',
   '/policies': 'policies',
   '/dashboard/plans': 'policies',
   '/plans': 'policies',
@@ -265,6 +269,7 @@ export function pathToTab(pathname: string): ActiveTab {
   if (normalized.includes('/models') || normalized === 'models') return 'models'
   if (normalized.includes('security')) return 'security'
   if (normalized.includes('policies') || normalized.includes('plans')) return 'policies'
+  if (normalized.includes('developer')) return 'developer'
   if (normalized.includes('profile') || normalized.includes('settings')) return 'settings'
   return 'endpoint'
 }

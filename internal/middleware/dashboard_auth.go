@@ -123,6 +123,12 @@ func RequireConsoleLogAuth(repo *db.Repo) func(http.Handler) http.Handler {
 // An engine client key is the single excluded caller: it is handed to a client
 // app, and F-6 existed so it could not dump the rest of the key set.
 func CallerIsDashboardPrivileged(repo *db.Repo, r *http.Request) bool {
+	// A Developer API token is never a dashboard operator credential: even on
+	// an install with requireLogin disabled, list endpoints must keep masking
+	// stored secrets for it.
+	if DeveloperTokenFromContext(r.Context()) != nil {
+		return false
+	}
 	if !auth.RequireLogin(repo) {
 		return true
 	}
